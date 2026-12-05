@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     text_model: str = ""
     embedding_model: str = ""
 
+    # Cost guard: a voice session is closed after this many seconds.
+    max_session_seconds: int = 180
+
     knowledge_dir: Path = Path("knowledge")
     data_dir: Path = Path("data")
 

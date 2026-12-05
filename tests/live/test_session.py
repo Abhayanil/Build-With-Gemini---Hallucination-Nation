@@ -395,3 +395,15 @@ async def test_connect_failure_is_reported():
     assert await ws.next() == {"type": "error", "message": "model not found"}
     await finish(task)
     assert ws.closed
+
+
+async def test_session_time_limit_closes_the_session():
+    ws, upstream = FakeWebSocket(), FakeUpstream()
+    ws.push_json(type="start", language="en")
+    limited = Settings(_env_file=None, gemini_api_key="", max_session_seconds=0)
+    task = start(ws, upstream, settings=limited)
+
+    error = await ws.next_of_type("error")
+    assert "time limit" in error["message"]
+    await finish(task)
+    assert ws.closed and upstream.exited

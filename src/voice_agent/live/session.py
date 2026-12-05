@@ -256,7 +256,15 @@ async def run_live_session(
         )
         async with connect(default_live_model(settings), build_live_config(language)) as upstream:
             await emit({"type": "ready", "session_id": session_id})
-            await _Bridge(websocket, upstream, dispatcher, emit).run()
+            try:
+                # Hard cap: a Live session bills per second of audio, so never let one run on.
+                async with asyncio.timeout(settings.max_session_seconds):
+                    await _Bridge(websocket, upstream, dispatcher, emit).run()
+            except TimeoutError:
+                raise RuntimeError(
+                    f"Session time limit reached ({settings.max_session_seconds} seconds). "
+                    "Start a new session to continue."
+                ) from None
     except Exception as exc:
         logger.warning("live session ended with an error", exc_info=True)
         with contextlib.suppress(Exception):  # the browser may already be gone
