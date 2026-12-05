@@ -761,3 +761,16 @@ body[data-state="error"] .status {
     transition: none;
   }
 }
+
+/* Response latency: time from the end of the user's speech to the first agent audio. */
+.latency {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.latency strong {
+  color: var(--text, inherit);
+  font-weight: 600;
+}

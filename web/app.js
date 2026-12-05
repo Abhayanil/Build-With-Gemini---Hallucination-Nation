@@ -9,6 +9,7 @@ import { PcmPlayer } from "./audio-player.js";
 
 const READY_TIMEOUT_MS = 15000;
 const MAX_BUFFERED_BYTES = 256 * 1024; // drop mic audio rather than lag behind
+const VOICE_PEAK = 0.06; // mic peak above this counts as the user speaking
 const MAX_TRANSCRIPT_ITEMS = 200;
 const MAX_ACTIONS = 50;
 const LANGUAGES = ["auto", "hi", "kn", "ta", "en"];
@@ -17,6 +18,7 @@ const $ = (id) => document.getElementById(id);
 const dom = {
   body: document.body,
   conn: $("conn"),
+  latency: $("latency"),
   langs: $("langs"),
   health: $("health"),
   alert: $("alert"),
@@ -385,6 +387,10 @@ function start() {
     readyTimer: 0,
     sessionId: "",
     serverError: "",
+    // Response latency: end of the user's speech (or a typed send) to first agent audio.
+    lastVoiceAt: 0,
+    agentTurnOpen: false,
+    latencies: [],
   };
   session = s;
 
@@ -432,7 +438,10 @@ function start() {
   ws.addEventListener("message", (event) => {
     if (session !== s) return;
     if (typeof event.data === "string") onServerText(s, event.data);
-    else if (event.data instanceof ArrayBuffer) s.player.enqueue(event.data);
+    else if (event.data instanceof ArrayBuffer) {
+      onAgentAudioStart(s);
+      s.player.enqueue(event.data);
+    }
   });
   ws.addEventListener("close", () => {
     if (session !== s || s.stopping) return;
@@ -453,8 +462,34 @@ function start() {
 function onMicChunk(s, pcm) {
   if (session !== s || !s.ready || s.ws.readyState !== WebSocket.OPEN) return;
   if (s.ws.bufferedAmount > MAX_BUFFERED_BYTES) return;
-  dom.talk.style.setProperty("--level", Math.min(1, pcmPeak(pcm) * 2.5).toFixed(2));
+  const peak = pcmPeak(pcm);
+  dom.talk.style.setProperty("--level", Math.min(1, peak * 2.5).toFixed(2));
+  // Ignore the mic while the agent talks, so its echo is not mistaken for the user.
+  if (peak > VOICE_PEAK && !s.agentTurnOpen) s.lastVoiceAt = performance.now();
   s.ws.send(pcm);
+}
+
+// Called for every agent audio frame; only the first frame of a turn is timed.
+function onAgentAudioStart(s) {
+  if (s.agentTurnOpen) return;
+  s.agentTurnOpen = true;
+  if (!s.lastVoiceAt) return;
+  s.latencies.push(performance.now() - s.lastVoiceAt);
+  s.lastVoiceAt = 0;
+  renderLatency(s);
+}
+
+function renderLatency(s) {
+  const last = s.latencies[s.latencies.length - 1];
+  const avg = s.latencies.reduce((a, b) => a + b, 0) / s.latencies.length;
+  const seconds = (ms) => `${(ms / 1000).toFixed(2)} s`;
+  const value = el("strong", "", seconds(last));
+  dom.latency.replaceChildren(
+    "Response time ",
+    value,
+    s.latencies.length > 1 ? ` · average ${seconds(avg)} over ${s.latencies.length} replies` : "",
+  );
+  dom.latency.hidden = false;
 }
 
 function onServerText(s, raw) {
@@ -480,11 +515,13 @@ function onServerText(s, raw) {
     case "interrupted":
       // Barge-in: drop queued audio before anything else happens.
       s.player.flush();
+      s.agentTurnOpen = false;
       closeBubble("agent", true);
       closeBubble("user");
       render();
       break;
     case "turn_complete":
+      s.agentTurnOpen = false;
       closeBubble("user");
       closeBubble("agent");
       hideTool();
@@ -519,6 +556,7 @@ function onServerText(s, raw) {
 }
 
 function sendText(s, text) {
+  s.lastVoiceAt = performance.now();
   sendJson(s, { type: "text", text });
 }
 
