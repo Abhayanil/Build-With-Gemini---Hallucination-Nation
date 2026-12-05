@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f4f6f3" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#101412" media="(prefers-color-scheme: dark)" />
+    <title>Knowledge Agent</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body data-state="idle">
+    <div class="app">
+      <header class="top">
+        <div class="brand">
+          <h1>Knowledge Agent</h1>
+          <p id="conn" class="conn">Not connected</p>
+        </div>
+        <fieldset id="langs" class="langs">
+          <legend class="sr-only">Language you will speak</legend>
+          <label><input type="radio" name="lang" value="auto" checked /><span>Auto</span></label>
+          <label><input type="radio" name="lang" value="hi" /><span lang="hi">हिन्दी</span></label>
+          <label><input type="radio" name="lang" value="kn" /><span lang="kn">ಕನ್ನಡ</span></label>
+          <label><input type="radio" name="lang" value="ta" /><span lang="ta">தமிழ்</span></label>
+          <label><input type="radio" name="lang" value="en" /><span>English</span></label>
+        </fieldset>
+      </header>
+
+      <div class="banners">
+      <p id="health" class="health" role="status" hidden>
+        The server has no Gemini credentials, so the agent cannot answer yet.
+      </p>
+      <div id="alert" class="alert" role="alert" hidden>
+        <p id="alert-text"></p>
+        <button id="alert-close" type="button" aria-label="Dismiss">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+      </div>
+
+      <section class="convo" aria-label="Conversation">
+        <div id="scroller" class="scroller" tabindex="0">
+          <p id="transcript-empty" class="empty">
+            Tap the button and ask a question. You can speak Hindi, Kannada, Tamil or English, and
+            talk over the agent to interrupt it.
+          </p>
+          <ol id="transcript" class="transcript" aria-live="polite" aria-relevant="additions"></ol>
+        </div>
+        <p id="tool" class="tool" role="status" hidden></p>
+      </section>
+
+      <aside class="side" aria-label="Sources and actions">
+        <div id="gap" class="gap" role="status" hidden>
+          <strong>Not in the approved knowledge base</strong>
+          <p>This question was logged for the content team:</p>
+          <p id="gap-question" class="gap-question"></p>
+        </div>
+
+        <section class="card">
+          <h2>Sources</h2>
+          <p id="sources-empty" class="empty">The entries behind the latest answer appear here.</p>
+          <ul id="sources" class="sources"></ul>
+        </section>
+
+        <details id="actions-box" class="card actions-box">
+          <summary>
+            <h2>Actions</h2>
+            <span id="actions-count" class="count">0</span>
+          </summary>
+          <p id="actions-empty" class="empty">Tickets and device faults you confirm appear here.</p>
+          <ul id="actions" class="actions"></ul>
+        </details>
+      </aside>
+
+      <footer class="dock">
+        <div class="talk-row">
+          <button id="talk" class="talk" type="button" aria-pressed="false" aria-describedby="status">
+            <svg class="icon-mic" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="3" width="6" height="11" rx="3" />
+              <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" />
+            </svg>
+            <svg class="icon-stop" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="7" y="7" width="10" height="10" rx="1.5" />
+            </svg>
+            <span id="talk-label" class="sr-only">Start talking</span>
+          </button>
+          <p id="status" class="status" aria-live="polite">Tap to talk</p>
+        </div>
+        <form id="ask" class="ask" autocomplete="off">
+          <label class="sr-only" for="ask-input">Type a question</label>
+          <input id="ask-input" type="text" inputmode="text" enterkeyhint="send" maxlength="500" placeholder="Or type a question" />
+          <button type="submit">Send</button>
+        </form>
+      </footer>
+    </div>
+    <noscript>This page needs JavaScript to talk to the agent.</noscript>
+  </body>
+</html>

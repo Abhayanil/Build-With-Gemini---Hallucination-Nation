@@ -34,6 +34,7 @@ Browser (web/)                 Backend (src/voice_agent/)               Google
 | `knowledge/drafts/` | Captured tips awaiting review; never indexed |
 | `src/voice_agent/contracts.py` | Shared models and interfaces |
 | `src/voice_agent/config.py` | Settings from environment / `.env` |
+| `src/voice_agent/genai_client.py` | The one place a Gemini client is created (Vertex AI or API key) |
 | `src/voice_agent/kb/` | Entry loading, validation, chunking, embeddings, vector index, gaps, tips |
 | `src/voice_agent/ticketing/` | Mock ticketing store and REST routes |
 | `src/voice_agent/live/` | Gemini Live bridge, tools, system prompt, answering and verifier |
@@ -43,7 +44,7 @@ Browser (web/)                 Backend (src/voice_agent/)               Google
 | `tests/` | One folder per component |
 | `data/` | Runtime files (vector index, ticket database); git-ignored |
 
-Components depend on `contracts.py` and `config.py` only, never on each other. `app.py` is the one place they meet.
+Components depend on `contracts.py`, `config.py` and `genai_client.py` only, never on each other. `app.py` is the one place they meet.
 
 ## Guardrails
 

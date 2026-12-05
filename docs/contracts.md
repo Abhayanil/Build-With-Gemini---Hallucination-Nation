@@ -52,14 +52,14 @@ Endpoint: `GET /ws/live` (WebSocket).
 | --- | --- |
 | text | `{"type": "ready", "session_id": "..."}`. Session is live; start streaming audio. |
 | binary | Agent audio: raw PCM, 16-bit little-endian, mono, 24 kHz. |
-| text | `{"type": "transcript", "role": "user" \| "agent", "text": "...", "final": false}` |
+| text | `{"type": "transcript", "role": "user" \| "agent", "text": "...", "final": false}`. `text` is an incremental chunk: append it to the current utterance for that role until `final` is true. |
 | text | `{"type": "interrupted"}`. User barged in; the client must drop queued audio at once. |
 | text | `{"type": "turn_complete"}` |
 | text | `{"type": "tool", "name": "...", "status": "started" \| "done" \| "failed"}` |
 | text | `{"type": "sources", "sources": [{"entry_id", "title", "version", "path"}]}` |
 | text | `{"type": "action", "kind": "ticket" \| "fault", "record": {...}}`. A confirmed action was taken. |
 | text | `{"type": "gap", "question": "..."}`. An unanswered question was logged. |
-| text | `{"type": "error", "message": "..."}` |
+| text | `{"type": "error", "message": "..."}`. Sent before the server closes the socket on a failure. |
 
 ## Agent tools (Live model function calls)
 

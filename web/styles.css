@@ -1,0 +1,763 @@
+/* Voice Knowledge Agent client. Mobile first; no external assets. */
+
+:root {
+  color-scheme: light dark;
+
+  --bg: #f4f6f3;
+  --surface: #ffffff;
+  --surface-2: #e9eeea;
+  --border: #cfd8d2;
+  --text: #17201c;
+  --muted: #55625c;
+  --accent: #0a6b5c;
+  --on-accent: #ffffff;
+  --listening: #14713a;
+  --speaking: #2f47a8;
+  --danger: #a8231b;
+  --danger-bg: #fdecea;
+  --warn: #7a4b00;
+  --warn-bg: #fff3d6;
+  --warn-border: #e2b34a;
+  --user-bg: #dcefe9;
+  --agent-bg: #ffffff;
+
+  /* System fonts first, then the script-specific faces each platform ships
+     for Devanagari, Kannada and Tamil, so no glyph falls back to a box. */
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari",
+    "Noto Sans Kannada", "Noto Sans Tamil", "Nirmala UI", "Kohinoor Devanagari", "Kannada Sangam MN",
+    "Tamil Sangam MN", "Lohit Devanagari", "Lohit Kannada", "Lohit Tamil", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+  --radius: 14px;
+  --gutter: 16px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101412;
+    --surface: #191f1c;
+    --surface-2: #232b27;
+    --border: #36413b;
+    --text: #e8eeea;
+    --muted: #a3b0a9;
+    --accent: #58c9b3;
+    --on-accent: #06211c;
+    --listening: #5fcf86;
+    --speaking: #9fb0ff;
+    --danger: #ff9a90;
+    --danger-bg: #3a1a17;
+    --warn: #ffd27a;
+    --warn-bg: #33270c;
+    --warn-border: #7d6220;
+    --user-bg: #16382f;
+    --agent-bg: #191f1c;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 1rem;
+  /* Indic scripts stack marks above and below the line; give them room. */
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+h1,
+h2,
+p,
+ul,
+ol,
+fieldset {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---- Layout ------------------------------------------------------------ */
+
+.app {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  /* The transcript keeps at least a few lines even when banners stack up. */
+  grid-template-rows: auto auto minmax(132px, 1fr) auto auto;
+  grid-template-areas: "top" "alert" "convo" "side" "dock";
+  height: 100vh;
+  height: 100dvh;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+.top {
+  grid-area: top;
+  padding: calc(10px + env(safe-area-inset-top)) var(--gutter) 10px;
+  display: grid;
+  gap: 8px;
+}
+
+.brand {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+h1 {
+  font-size: 1.125rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.conn {
+  font-size: 0.875rem;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.conn::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--border);
+}
+
+body[data-state="listening"] .conn::before,
+body[data-state="speaking"] .conn::before,
+body[data-state="micoff"] .conn::before {
+  background: var(--listening);
+}
+
+body[data-state="connecting"] .conn::before {
+  background: var(--warn-border);
+}
+
+/* Language chips */
+
+.langs {
+  border: 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.langs label {
+  flex: 1 1 auto;
+  position: relative;
+  min-width: 0;
+}
+
+.langs input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.langs span {
+  display: block;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  text-align: center;
+  font-size: 0.9375rem;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+
+.langs input:checked + span {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.langs input:focus-visible + span {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.langs:disabled span {
+  opacity: 0.55;
+}
+
+.langs:disabled input {
+  cursor: default;
+}
+
+.langs:disabled input:checked + span {
+  opacity: 1;
+}
+
+/* Error banner */
+
+.banners {
+  grid-area: alert;
+  min-width: 0;
+}
+
+.health {
+  margin: 0 var(--gutter) 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius);
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: 0.9375rem;
+}
+
+.alert {
+  margin: 0 var(--gutter) 8px;
+  padding: 10px 6px 10px 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-weight: 550;
+}
+
+.alert p {
+  flex: 1;
+  min-width: 0;
+}
+
+.alert button {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin: -6px 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.alert svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* ---- Conversation ------------------------------------------------------ */
+
+.convo {
+  grid-area: convo;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.scroller {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px var(--gutter) 12px;
+}
+
+.empty {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.msg {
+  max-width: 88%;
+  padding: 8px 12px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--agent-bg);
+  align-self: flex-start;
+}
+
+.msg--user {
+  align-self: flex-end;
+  background: var(--user-bg);
+  border-color: transparent;
+}
+
+.msg .who {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.msg .text {
+  font-size: 1.0625rem;
+  white-space: pre-wrap;
+}
+
+.msg--interim .text {
+  color: var(--muted);
+}
+
+.msg--interim .text::after {
+  content: " …";
+}
+
+.msg--cut .who::after {
+  content: " · interrupted";
+  font-weight: 400;
+}
+
+.note {
+  align-self: center;
+  max-width: 100%;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.note--gap {
+  background: var(--warn-bg);
+  color: var(--warn);
+  border-radius: var(--radius);
+}
+
+.note--done {
+  color: var(--listening);
+  font-weight: 600;
+}
+
+.tool {
+  margin: 0 var(--gutter) 8px;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.tool--failed {
+  color: var(--danger);
+}
+
+/* ---- Sources and actions ----------------------------------------------- */
+
+.side {
+  grid-area: side;
+  min-height: 0;
+  max-height: 27vh;
+  max-height: 27dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--gutter) 8px;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.card,
+.gap {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 10px 14px;
+  min-width: 0;
+}
+
+h2 {
+  font-size: 0.8125rem;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.gap {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn);
+  font-size: 0.9375rem;
+}
+
+.gap-question {
+  color: var(--text);
+}
+
+.sources,
+.actions {
+  display: grid;
+  gap: 8px;
+}
+
+.sources:not(:empty),
+.actions:not(:empty) {
+  margin-top: 6px;
+}
+
+.source-head,
+.action-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.source-title {
+  font-weight: 600;
+  min-width: 0;
+}
+
+.source-path {
+  display: block;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  color: var(--muted);
+  word-break: break-all;
+}
+
+.badge {
+  flex: none;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.badge--kind {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.action--fault .badge--kind {
+  background: var(--speaking);
+}
+
+.badge--high {
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.actions-box > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.actions-box > summary::-webkit-details-marker {
+  display: none;
+}
+
+.actions-box > summary::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  margin-right: 4px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+}
+
+.actions-box[open] > summary::after {
+  transform: rotate(-135deg);
+}
+
+.count {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.actions-box > .empty {
+  margin-top: 6px;
+}
+
+.action + .action {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.action-id {
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.action-title {
+  font-weight: 600;
+}
+
+.action-desc,
+.action-meta {
+  font-size: 0.9375rem;
+  color: var(--muted);
+}
+
+.action-desc {
+  white-space: pre-wrap;
+}
+
+/* ---- Dock: talk button and typed fallback ------------------------------ */
+
+.dock {
+  grid-area: dock;
+  padding: 10px var(--gutter) calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  display: grid;
+  gap: 10px;
+}
+
+.talk-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.talk {
+  --level: 0;
+  flex: none;
+  width: 84px;
+  height: 84px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  /* Ring that grows with the microphone level while listening. */
+  box-shadow: 0 0 0 calc(var(--level) * 14px) var(--ring, transparent);
+  transition: background-color 0.15s ease, box-shadow 0.08s linear;
+}
+
+.talk svg {
+  width: 40px;
+  height: 40px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.talk .icon-stop {
+  display: none;
+  fill: currentColor;
+  stroke: none;
+}
+
+body:not([data-state="idle"]):not([data-state="error"]) .talk .icon-mic {
+  display: none;
+}
+
+body:not([data-state="idle"]):not([data-state="error"]) .talk .icon-stop {
+  display: block;
+}
+
+body[data-state="connecting"] .talk {
+  background: var(--muted);
+  color: var(--bg);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+body[data-state="listening"] .talk {
+  background: var(--listening);
+  --ring: color-mix(in srgb, var(--listening) 35%, transparent);
+}
+
+body[data-state="speaking"] .talk {
+  background: var(--speaking);
+  color: var(--bg);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+body[data-state="micoff"] .talk {
+  background: var(--muted);
+  color: var(--bg);
+}
+
+body[data-state="error"] .talk {
+  background: var(--danger);
+  color: var(--bg);
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.6;
+  }
+}
+
+.status {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+body[data-state="listening"] .status {
+  color: var(--listening);
+}
+
+body[data-state="speaking"] .status {
+  color: var(--speaking);
+}
+
+body[data-state="error"] .status {
+  color: var(--danger);
+}
+
+.ask {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ask input {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  /* 16px or more stops iOS zooming the page on focus. */
+  font-size: 1rem;
+}
+
+.ask input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.ask button {
+  flex: none;
+  height: 46px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ---- Wide screens ------------------------------------------------------ */
+
+@media (min-width: 900px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr) 360px;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "top top"
+      "alert alert"
+      "convo side"
+      "dock side";
+    column-gap: 8px;
+  }
+
+  .side {
+    max-height: none;
+    padding: 4px var(--gutter) var(--gutter) 0;
+  }
+
+  .dock {
+    margin: 0 0 var(--gutter) var(--gutter);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+
+  .msg {
+    max-width: 72%;
+  }
+}
+
+/* Short screens (landscape phones, keyboard open): shrink the fixed parts. */
+@media (max-height: 560px) {
+  .talk {
+    width: 60px;
+    height: 60px;
+  }
+
+  .talk svg {
+    width: 30px;
+    height: 30px;
+  }
+
+  .side {
+    max-height: 22vh;
+    max-height: 22dvh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .talk {
+    animation: none !important;
+    transition: none;
+  }
+}

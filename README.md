@@ -17,6 +17,7 @@ knowledge/
 src/voice_agent/
   contracts.py      Shared models and interfaces
   config.py         Settings
+  genai_client.py   Gemini client factory (Vertex AI or API key)
   kb/               Knowledge loading, validation, retrieval
   ticketing/        Mock ticketing REST API
   live/             Gemini Live bridge, tools, answering and verifier
@@ -35,18 +36,29 @@ Requires [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 for you).
 
 ```bash
 uv sync
-cp .env.example .env   # then set GEMINI_API_KEY
+cp .env.example .env
 ```
+
+Then give the app Gemini access, one of:
+
+- **Vertex AI (uses Google Cloud credits):** run `gcloud auth application-default login`,
+  enable the Vertex AI API on your project, and set `GOOGLE_CLOUD_PROJECT` in `.env`.
+- **Gemini API key:** set `GEMINI_API_KEY` in `.env` and `GOOGLE_GENAI_USE_VERTEXAI=false`.
+
+Without either, tests and the knowledge search still work offline, but voice sessions cannot start.
 
 ## Run
 
 ```bash
 uv run python scripts/validate_kb.py
 uv run python scripts/build_index.py
-uv run uvicorn voice_agent.app:app --reload
+uv run uvicorn --app-dir src voice_agent.app:app --reload
 ```
 
 Open http://127.0.0.1:8000 and allow microphone access.
+
+Rebuild the index (`scripts/build_index.py`) whenever entries change or you switch
+Gemini credentials or embedding model.
 
 ## Test
 

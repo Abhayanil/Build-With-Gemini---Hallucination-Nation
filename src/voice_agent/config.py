@@ -11,6 +11,13 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    # Option A (recommended, uses Google Cloud credits): Vertex AI.
+    # Auth comes from Application Default Credentials, not a key.
+    google_genai_use_vertexai: bool = False
+    google_cloud_project: str = ""
+    google_cloud_location: str = "us-central1"
+
+    # Option B: Gemini Developer API key (AI Studio).
     gemini_api_key: str = ""
 
     # Empty means "use the default chosen in the component that owns the model".
@@ -23,6 +30,15 @@ class Settings(BaseSettings):
 
     host: str = "127.0.0.1"
     port: int = 8000
+
+    @property
+    def use_vertexai(self) -> bool:
+        return self.google_genai_use_vertexai and bool(self.google_cloud_project)
+
+    @property
+    def genai_configured(self) -> bool:
+        """True when a Gemini client can be created (Vertex AI or API key)."""
+        return self.use_vertexai or bool(self.gemini_api_key)
 
 
 @lru_cache

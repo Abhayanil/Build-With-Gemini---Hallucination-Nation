@@ -1,0 +1,45 @@
+"""Split an entry body into retrieval chunks on `##` headings."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from voice_agent.contracts import KnowledgeEntry
+
+
+@dataclass(frozen=True)
+class Chunk:
+    id: str
+    entry_id: str
+    title: str
+    version: str
+    category: str
+    path: str
+    text: str
+
+
+def chunk_entry(entry: KnowledgeEntry) -> list[Chunk]:
+    """One chunk per `##` section, plus one for any text before the first heading.
+
+    Every chunk starts with the entry title so a section read on its own still
+    says what it is about.
+    """
+    sections: list[list[str]] = [[]]
+    for line in entry.body.splitlines():
+        if line.startswith("## "):
+            sections.append([])
+        sections[-1].append(line)
+
+    texts = [text for text in ("\n".join(lines).strip() for lines in sections) if text]
+    return [
+        Chunk(
+            id=f"{entry.id}#{number}",
+            entry_id=entry.id,
+            title=entry.title,
+            version=entry.version,
+            category=entry.category,
+            path=entry.path,
+            text=f"# {entry.title}\n\n{text}",
+        )
+        for number, text in enumerate(texts)
+    ]

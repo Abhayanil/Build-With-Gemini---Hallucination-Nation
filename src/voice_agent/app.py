@@ -1,0 +1,48 @@
+"""FastAPI app: the one place the components meet."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi import FastAPI, WebSocket
+from fastapi.staticfiles import StaticFiles
+
+from voice_agent.config import Settings, get_settings
+from voice_agent.kb import build_knowledge_base
+from voice_agent.live import GeminiTextModel, run_live_session
+from voice_agent.ticketing import build_router, build_ticket_store
+
+WEB_DIR = Path(__file__).resolve().parents[2] / "web"
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+
+    kb = build_knowledge_base(settings)
+    tickets = build_ticket_store(settings)
+    text_model = GeminiTextModel(settings)
+
+    app = FastAPI(title="Voice Knowledge & Decision Agent")
+    app.include_router(build_router(tickets))
+
+    @app.get("/api/health")
+    def health() -> dict[str, object]:
+        return {
+            "status": "ok",
+            "gemini_configured": settings.genai_configured,
+            "backend": "vertexai" if settings.use_vertexai else "gemini-api",
+        }
+
+    @app.websocket("/ws/live")
+    async def ws_live(websocket: WebSocket) -> None:
+        # run_live_session accepts and closes the socket itself.
+        await run_live_session(
+            websocket, settings=settings, kb=kb, tickets=tickets, text_model=text_model
+        )
+
+    # Mounted last so /api and /ws take precedence.
+    app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
+    return app
+
+
+app = create_app()
