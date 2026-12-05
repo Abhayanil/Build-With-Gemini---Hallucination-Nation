@@ -5,10 +5,12 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+import time
 from collections import Counter
 from typing import Protocol
 
 from google import genai
+from google.genai import errors as genai_errors
 from google.genai import types
 
 from voice_agent.config import Settings
@@ -18,6 +20,8 @@ from voice_agent.genai_client import make_client
 # currently serve the same stable text model under the same id.
 DEFAULT_EMBEDDING_MODEL = "gemini-embedding-001"  # Gemini Developer API
 VERTEX_EMBEDDING_MODEL = "gemini-embedding-001"  # Vertex AI
+
+_MAX_ATTEMPTS = 8
 
 _TOKEN = re.compile(r"\w+")
 _STOPWORDS = frozenset(
@@ -89,6 +93,21 @@ class GeminiEmbedder:
     def embed_query(self, text: str) -> list[float]:
         return self._embed([text], query=True)[0]
 
+    def _embed_with_retry(self, contents: list, config: types.EmbedContentConfig):
+        """Retry rate limits, server errors, and the 403 Vertex AI returns
+        intermittently while a billing or API change is still propagating."""
+        for attempt in range(_MAX_ATTEMPTS):
+            try:
+                return self._client.models.embed_content(
+                    model=self.model, contents=contents, config=config
+                )
+            except genai_errors.APIError as exc:
+                retryable = exc.code in (403, 429) or (exc.code or 0) >= 500
+                if not retryable or attempt == _MAX_ATTEMPTS - 1:
+                    raise
+                time.sleep(min(0.5 * 2**attempt, 4.0))
+        raise AssertionError("unreachable")
+
     def _embed(self, texts: list[str], *, query: bool) -> list[list[float]]:
         if self._prefix_style:
             prefix = "task: search result | query: " if query else "title: none | text: "
@@ -102,9 +121,7 @@ class GeminiEmbedder:
                 task_type="RETRIEVAL_QUERY" if query else "RETRIEVAL_DOCUMENT",
                 output_dimensionality=self.dimensions,
             )
-        response = self._client.models.embed_content(
-            model=self.model, contents=contents, config=config
-        )
+        response = self._embed_with_retry(contents, config)
         embeddings = response.embeddings or []
         if len(embeddings) != len(texts):
             raise RuntimeError(

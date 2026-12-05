@@ -72,7 +72,7 @@ def default_live_model(settings: Settings) -> str:
 
 def gemini_connect(settings: Settings) -> Connect:
     """The real seam implementation: `client.aio.live.connect` (Vertex AI or API key)."""
-    client = make_client(settings)
+    client = make_client(settings, location=settings.live_location or None)
 
     def connect(model: str, config: types.LiveConnectConfig) -> AbstractAsyncContextManager[Any]:
         return client.aio.live.connect(model=model, config=config)

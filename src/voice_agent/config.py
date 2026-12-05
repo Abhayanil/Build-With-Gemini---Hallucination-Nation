@@ -16,6 +16,11 @@ class Settings(BaseSettings):
     google_genai_use_vertexai: bool = False
     google_cloud_project: str = ""
     google_cloud_location: str = "us-central1"
+    # Vertex AI serves models in different places: on this project the text model
+    # is only on "global" and the embedding model only on regional endpoints.
+    # Empty means "use google_cloud_location".
+    text_location: str = "global"
+    live_location: str = ""
 
     # Option B: Gemini Developer API key (AI Studio).
     gemini_api_key: str = ""

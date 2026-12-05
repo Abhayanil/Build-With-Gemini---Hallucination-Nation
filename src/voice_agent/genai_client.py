@@ -11,12 +11,13 @@ from google import genai
 from voice_agent.config import Settings
 
 
-def make_client(settings: Settings) -> genai.Client:
+def make_client(settings: Settings, *, location: str | None = None) -> genai.Client:
+    """`location` overrides the Vertex AI region; models are not all served everywhere."""
     if settings.use_vertexai:
         return genai.Client(
             vertexai=True,
             project=settings.google_cloud_project,
-            location=settings.google_cloud_location,
+            location=location or settings.google_cloud_location,
         )
     if settings.gemini_api_key:
         return genai.Client(api_key=settings.gemini_api_key)
