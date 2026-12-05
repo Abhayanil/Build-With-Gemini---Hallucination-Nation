@@ -190,6 +190,9 @@ class GeminiTextModel:
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
                 response_json_schema=schema,
+                # These are short extraction and checking tasks; thinking adds
+                # seconds of latency before the agent can speak.
+                thinking_config=types.ThinkingConfig(thinking_budget=0),
             ),
         )
         data = json.loads(response.text or "")
