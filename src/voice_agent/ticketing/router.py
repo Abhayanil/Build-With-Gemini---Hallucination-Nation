@@ -2,9 +2,19 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException, status
+from pydantic import BaseModel, Field
 
 from voice_agent.contracts import DeviceFault, DeviceFaultCreate, Ticket, TicketCreate, TicketStore
+
+
+class TicketUpdate(BaseModel):
+    """What may change on a ticket after it is raised: it can be cancelled, and notes added."""
+
+    status: Literal["open", "cancelled"] | None = None
+    note: str | None = Field(default=None, min_length=1)
 
 
 def build_router(store: TicketStore) -> APIRouter:
@@ -23,6 +33,13 @@ def build_router(store: TicketStore) -> APIRouter:
     @router.get("/tickets/{ticket_id}")
     def get_ticket(ticket_id: str) -> Ticket:
         ticket = store.get_ticket(ticket_id)
+        if ticket is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, f"Ticket {ticket_id} not found")
+        return ticket
+
+    @router.patch("/tickets/{ticket_id}")
+    def update_ticket(ticket_id: str, change: TicketUpdate) -> Ticket:
+        ticket = store.update_ticket(ticket_id, status=change.status, note=change.note)
         if ticket is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, f"Ticket {ticket_id} not found")
         return ticket

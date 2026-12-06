@@ -49,6 +49,28 @@ class FirestoreTicketStore:
     def list_tickets(self) -> list[Ticket]:
         return [Ticket(**fields) for fields in self._list(TICKETS)]
 
+    def update_ticket(
+        self, ticket_id: str, *, status: str | None = None, note: str | None = None
+    ) -> Ticket | None:
+        seq = parse_id(TICKET_PREFIX, ticket_id)
+        if seq is None:
+            return None
+        document = self._db.collection(TICKETS).document(format_id(TICKET_PREFIX, seq))
+        snapshot = document.get()
+        if not snapshot.exists:
+            return None
+        stored = dict(snapshot.to_dict())
+        if status:
+            stored["status"] = status
+        if note:
+            stored["notes"] = [*stored.get("notes", []), note]
+        # Read, then write the whole document: two instances adding a note to the same
+        # ticket in the same instant could lose one. Fine for a mock; a real system would
+        # use a transaction or ArrayUnion here.
+        document.set(stored)
+        stored.pop("seq", None)
+        return Ticket(**stored, id=snapshot.id)
+
     # -- device faults -----------------------------------------------------
 
     def log_fault(self, data: DeviceFaultCreate) -> DeviceFault:

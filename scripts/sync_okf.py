@@ -8,6 +8,11 @@ and removes generated files whose OKF entry is gone. Entries written by hand (no
 The output does not depend on today's date: every OKF entry is written with its effective
 window, and the agent's search serves only the entries in force on the day it is asked.
 
+It also writes `knowledge/compiled/facts.json`: the same OKF facts as typed values with
+each entry's version and effective window. Code that must decide something exactly (for
+example, whether a device is still under warranty) reads its numbers from there, never
+from the prose.
+
 Usage:
   uv run python scripts/sync_okf.py           # write the changes
   uv run python scripts/sync_okf.py --check   # change nothing; exit 1 if anything differs
@@ -16,6 +21,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -32,6 +38,8 @@ from voice_agent.kb.entries import render_entry
 
 OKF_KB = ROOT / "okf-poc" / "kb"
 KNOWLEDGE = ROOT / "knowledge"
+# Relative to the knowledge directory. Read by voice_agent/workflows/facts.py.
+FACTS_FILE = Path("compiled") / "facts.json"
 
 # OKF status -> agent status. Superseded and deprecated entries are never served.
 STATUS = {
@@ -97,6 +105,27 @@ def render(entry: Entry, okf_path: str) -> str:
     return render_entry(meta, f"{prose}\n\n{section}" if prose else section)
 
 
+def facts_record(entry: Entry) -> dict[str, object]:
+    """One entry's facts as typed values, for code that decides rather than speaks."""
+    return {
+        "entry_id": entry.id,
+        "version": f"{entry.version}.0.0",  # the version the agent cites, as in `render`
+        "title": entry.title,
+        "type": entry.type.value,
+        "entity": entry.entity,
+        "status": STATUS[entry.status.value],
+        "effective_from": entry.effective_from.isoformat(),
+        "effective_to": entry.effective_to.isoformat() if entry.effective_to else None,
+        "facts": {fact.key: fact.value for fact in entry.facts},
+    }
+
+
+def render_facts(entries: list[Entry]) -> str:
+    """The text of facts.json. Sorted by id, so the same entries always give the same file."""
+    records = [facts_record(entry) for entry in sorted(entries, key=lambda entry: entry.id)]
+    return json.dumps(records, indent=2, ensure_ascii=False) + "\n"
+
+
 def _generated_from(file: Path) -> str | None:
     """The OKF path a generated agent entry came from, or None for a hand-written one."""
     text = file.read_text(encoding="utf-8")
@@ -131,7 +160,9 @@ def plan(okf_kb: Path, knowledge: Path) -> tuple[dict[Path, str], list[Path], li
     generated = {file for file in existing if _generated_from(file)}
     hand_written = {file.stem: file for file in existing if file not in generated}
 
-    wanted: dict[Path, str] = {}
+    wanted: dict[Path, str] = {
+        knowledge / FACTS_FILE: render_facts([entry for _, entry in entries])
+    }
     for file, entry in entries:
         if entry.id in hand_written:
             problems.append(

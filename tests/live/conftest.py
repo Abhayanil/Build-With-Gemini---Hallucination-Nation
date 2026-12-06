@@ -93,6 +93,16 @@ class FakeTickets:
     def list_tickets(self) -> list[Ticket]:
         return list(self.tickets)
 
+    def update_ticket(
+        self, ticket_id: str, *, status: str | None = None, note: str | None = None
+    ) -> Ticket | None:
+        ticket = self.get_ticket(ticket_id)
+        if ticket is not None:
+            ticket.status = status or ticket.status
+            if note:
+                ticket.notes.append(note)
+        return ticket
+
     def log_fault(self, data: DeviceFaultCreate) -> DeviceFault:
         fault = DeviceFault(
             id=f"FLT-{len(self.faults) + 1:04d}", created_at=NOW, **data.model_dump()

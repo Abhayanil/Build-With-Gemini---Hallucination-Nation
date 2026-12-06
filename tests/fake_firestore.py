@@ -37,6 +37,9 @@ class FakeDocument:
     def get(self) -> FakeSnapshot:
         return FakeSnapshot(self._id, self._docs.get(self._id))
 
+    def delete(self) -> None:
+        self._docs.pop(self._id, None)
+
 
 class FakeQuery:
     def __init__(self, docs: dict[str, dict[str, Any]]) -> None:

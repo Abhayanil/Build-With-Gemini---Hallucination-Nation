@@ -146,3 +146,53 @@ def test_build_ticket_store_creates_data_dir(tmp_path: Path) -> None:
     store.create_ticket(TicketCreate(summary="s"))
     store.close()
     assert (data_dir / "ticketing.db").is_file()
+
+
+def test_a_ticket_can_be_cancelled_and_noted_but_keeps_everything_else() -> None:
+    store = SqliteTicketStore()
+    created = store.create_ticket(
+        TicketCreate(
+            summary="s", asset_serial="P12-483901", fault_id="FLT-0001", chargeable_inr=2900
+        )
+    )
+
+    store.update_ticket(created.id, note="visit not booked")
+    updated = store.update_ticket(created.id, status="cancelled", note="plan failed")
+
+    assert updated == store.get_ticket(created.id)
+    assert (updated.status, updated.notes) == ("cancelled", ["visit not booked", "plan failed"])
+    assert (updated.asset_serial, updated.fault_id, updated.chargeable_inr) == (
+        "P12-483901",
+        "FLT-0001",
+        2900,
+    )
+    assert updated.summary == "s" and updated.created_at == created.created_at
+    assert store.update_ticket("TKT-9999", note="x") is None
+    assert store.update_ticket("nonsense", note="x") is None
+
+
+def test_a_database_from_before_the_workflow_columns_is_upgraded_in_place(tmp_path) -> None:
+    import sqlite3
+
+    db = tmp_path / "ticketing.db"
+    old = sqlite3.connect(db)
+    old.executescript(
+        """
+        CREATE TABLE tickets (
+            seq INTEGER PRIMARY KEY AUTOINCREMENT, summary TEXT NOT NULL,
+            description TEXT NOT NULL, customer TEXT, priority TEXT NOT NULL,
+            session_id TEXT, status TEXT NOT NULL, created_at TEXT NOT NULL
+        );
+        INSERT INTO tickets (summary, description, priority, status, created_at)
+        VALUES ('old ticket', '', 'medium', 'open', '2026-12-01T10:00:00+00:00');
+        """
+    )
+    old.commit()
+    old.close()
+
+    store = SqliteTicketStore(db)
+
+    kept = store.get_ticket("TKT-0001")
+    assert (kept.summary, kept.notes, kept.plan_id) == ("old ticket", [], None)
+    assert store.update_ticket("TKT-0001", note="still works").notes == ["still works"]
+    assert store.create_ticket(TicketCreate(summary="new", plan_id="PLN-0001")).id == "TKT-0002"

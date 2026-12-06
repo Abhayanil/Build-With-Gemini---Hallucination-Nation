@@ -12,6 +12,7 @@ from voice_agent.kb import build_knowledge_base
 from voice_agent.live import GeminiTextModel, run_live_session
 from voice_agent.live.answering import verifier_from_settings
 from voice_agent.ticketing import build_router, build_ticket_store
+from voice_agent.workflows import build_plan_engine, build_workflow_router
 
 WEB_DIR = Path(__file__).resolve().parents[2] / "web"
 
@@ -32,9 +33,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     tickets = build_ticket_store(settings)
     text_model = GeminiTextModel(settings)
     verifier_model = verifier_from_settings(settings)
+    plans = build_plan_engine(settings, tickets)
 
     app = FastAPI(title="Bolo: Voice Knowledge & Decision Agent")
     app.include_router(build_router(tickets))
+    app.include_router(build_workflow_router(plans))
 
     @app.get("/api/health")
     def health() -> dict[str, object]:
@@ -54,6 +57,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             tickets=tickets,
             text_model=text_model,
             verifier_model=verifier_model,
+            plans=plans,
         )
 
     # Mounted last so /api and /ws take precedence.

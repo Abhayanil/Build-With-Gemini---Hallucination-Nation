@@ -56,6 +56,10 @@ def test_declarations_cover_the_contract():
         "answer_from_knowledge",
         "create_ticket",
         "log_device_fault",
+        "propose_plan",
+        "execute_plan",
+        "cancel_plan",
+        "get_status",
         "capture_tip",
     ]
 
@@ -290,8 +294,8 @@ async def test_confirm_button_counts_as_yes_and_cancel_drops_it(kb, tickets: Fak
 async def test_log_device_fault(kb, tickets: FakeTickets, events):
     tools = make(kb, tickets, events)
     fault = {
-        "device_id": "POS-17",
-        "fault_code": "E42",
+        "device_id": "P12-483901",
+        "fault_code": "E-204",
         "description": "No power",
         "location": "Hubli",
     }
@@ -302,10 +306,10 @@ async def test_log_device_fault(kb, tickets: FakeTickets, events):
 
     result = await tools.dispatch("log_device_fault", {"confirmation_id": proposal_id})
 
-    assert tickets.faults[0].device_id == "POS-17"
+    assert tickets.faults[0].device_id == "P12-483901"
     assert result["fault"]["id"] == "FLT-0001"
     action = next(e for e in events if e["type"] == "action")
-    assert action["kind"] == "fault" and action["record"]["fault_code"] == "E42"
+    assert action["kind"] == "fault" and action["record"]["fault_code"] == "E-204"
 
 
 async def test_a_write_cut_off_by_the_user_still_finishes_and_reports(kb, events):
@@ -398,3 +402,91 @@ async def test_unknown_tool_and_handler_crash_do_not_raise(kb, tickets, events):
     result = await crashing.dispatch("answer_from_knowledge", {"question": "q"})
     assert result == {"error": TOOL_FAILED}  # the exception text is not passed on
     assert statuses(events) == ["started", "failed", "started", "failed"]
+
+
+FAULT = {"device_id": "p12 4839 01", "fault_code": "e204", "description": "Battery hot"}
+
+
+async def test_a_fault_is_proposed_with_the_serial_as_recorded_and_as_spoken(kb, tickets, events):
+    tools = make(kb, tickets, events)
+
+    result = await tools.dispatch("log_device_fault", dict(FAULT))
+
+    assert result["status"] == "confirmation_required"
+    assert result["details"] == {
+        "device_id": "P12-483901",
+        "fault_code": "E-204",
+        "description": "Battery hot",
+    }
+    # Read back in short groups, never as one long number.
+    assert result["say_as"] == {"device_id": "P12, 48, 39, 01", "fault_code": "E, 2 0 4"}
+    card = next(e for e in events if e["type"] == "confirm")
+    assert card["say_as"] == result["say_as"] and "warning" not in result
+
+
+@pytest.mark.parametrize(
+    ("change", "bad_slot", "candidate"),
+    [
+        ({"device_id": "P12-483907"}, "device_id", "P12-483901"),  # one digit misheard
+        ({"device_id": "the ECG in room 2"}, "device_id", None),
+        ({"fault_code": "E-240"}, "fault_code", "E-204"),
+    ],
+)
+async def test_a_value_that_matches_no_record_is_sent_back_not_proposed(
+    kb, tickets: FakeTickets, events, change, bad_slot, candidate
+):
+    tools = make(kb, tickets, events)
+
+    result = await tools.dispatch("log_device_fault", {**FAULT, **change})
+
+    assert result["status"] == "invalid_details" and "confirmation_id" not in result
+    (bad,) = result["invalid_slots"]
+    assert bad["name"] == bad_slot
+    assert (bad["candidates"][:1] or [None])[0] == candidate
+    assert tools.confirmations.pending is None and tickets.faults == []
+    assert not [e for e in events if e["type"] == "confirm"]
+    json.dumps(result)
+
+
+async def test_a_well_formed_serial_not_on_the_register_is_flagged(kb, tickets, events):
+    tools = make(kb, tickets, events)
+
+    result = await tools.dispatch("log_device_fault", {**FAULT, "device_id": "P12-999999"})
+
+    assert result["status"] == "confirmation_required"
+    assert "not on the asset register" in result["warning"]
+    assert "_registered" not in result["details"]
+
+
+async def test_the_same_ticket_confirmed_twice_in_a_session_is_saved_once(
+    kb, tickets: FakeTickets, events
+):
+    """The audit found one request giving TKT-0001 and TKT-0002."""
+    tools = make(kb, tickets, events)
+    first_id = await propose(tools)
+    agree(tools)
+    first = await tools.dispatch("create_ticket", {"confirmation_id": first_id})
+    second_id = await propose(tools)  # the model proposes the very same ticket again
+    agree(tools)
+
+    second = await tools.dispatch("create_ticket", {"confirmation_id": second_id})
+
+    assert len(tickets.tickets) == 1
+    assert second["ticket"] == first["ticket"] and second["already_saved"] is True
+    assert "already_saved" not in first
+
+
+async def test_the_model_cannot_set_fields_that_belong_to_workflows(
+    kb, tickets: FakeTickets, events
+):
+    tools = make(kb, tickets, events)
+    sneaky = {**TICKET, "chargeable_inr": 0, "plan_id": "PLN-0777", "session_id": "someone-else"}
+
+    result = await tools.dispatch("create_ticket", sneaky)
+    agree(tools)
+    await tools.dispatch("create_ticket", {"confirmation_id": result["confirmation_id"]})
+
+    assert result["details"] == TICKET
+    stored = tickets.tickets[0]
+    assert (stored.chargeable_inr, stored.session_id) == (None, "s1")
+    assert stored.plan_id != "PLN-0777"  # the engine's own plan for this ticket

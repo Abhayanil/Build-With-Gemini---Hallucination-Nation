@@ -159,11 +159,17 @@ class TicketCreate(BaseModel):
     customer: str | None = None
     priority: Priority = Priority.MEDIUM
     session_id: str | None = None
+    # Set when a workflow raises the ticket (see voice_agent/workflows); unset otherwise.
+    asset_serial: str | None = None
+    fault_id: str | None = None
+    plan_id: str | None = None
+    chargeable_inr: int | None = None
 
 
 class Ticket(TicketCreate):
     id: str = Field(description="e.g. 'TKT-0001'")
-    status: str = "open"
+    status: str = Field(default="open", description="open or cancelled")
+    notes: list[str] = Field(default_factory=list, description="Appended, never edited")
     created_at: datetime
 
 
@@ -186,6 +192,15 @@ class TicketStore(Protocol):
     def create_ticket(self, data: TicketCreate) -> Ticket: ...
     def get_ticket(self, ticket_id: str) -> Ticket | None: ...
     def list_tickets(self) -> list[Ticket]: ...
+    def update_ticket(
+        self, ticket_id: str, *, status: str | None = None, note: str | None = None
+    ) -> Ticket | None:
+        """Change a ticket's status and/or append a note. Tickets are never deleted.
+
+        Returns the updated ticket, or None if there is no such ticket.
+        """
+        ...
+
     def log_fault(self, data: DeviceFaultCreate) -> DeviceFault: ...
     def get_fault(self, fault_id: str) -> DeviceFault | None: ...
     def list_faults(self) -> list[DeviceFault]: ...

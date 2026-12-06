@@ -25,6 +25,7 @@ from voice_agent.live import usage
 from voice_agent.live.answering import GroundedAnswerer
 from voice_agent.live.prompts import build_system_instruction
 from voice_agent.live.tools import Emit, ToolDispatcher, live_tools
+from voice_agent.workflows.engine import PlanEngine
 
 logger = logging.getLogger(__name__)
 
@@ -690,6 +691,7 @@ async def run_live_session(
     text_model: TextModel,
     verifier_model: TextModel | None = None,
     connect: Connect | None = None,
+    plans: PlanEngine | None = None,
 ) -> None:
     """Serve one browser connection on `/ws/live` from accept to close.
 
@@ -722,7 +724,7 @@ async def run_live_session(
             verifier_model=verifier_model,
             number_check=settings.verifier_number_check,
         )
-        dispatcher = ToolDispatcher(kb, tickets, answerer, session_id, language, emit)
+        dispatcher = ToolDispatcher(kb, tickets, answerer, session_id, language, emit, plans)
         profile = started.profile or settings.voice_profile
         resumable = settings.live_session_resumption
         model = default_live_model(settings)

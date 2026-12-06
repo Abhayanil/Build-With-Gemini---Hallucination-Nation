@@ -427,6 +427,10 @@ const TOOL_LABELS = {
   create_ticket: "toolTicket",
   log_device_fault: "toolFault",
   capture_tip: "toolTip",
+  propose_plan: "toolPlan",
+  execute_plan: "toolExecute",
+  cancel_plan: "toolCancel",
+  get_status: "toolStatus",
 };
 
 // The server reports only "started" and "done" for a lookup, so the three
@@ -577,7 +581,77 @@ function formatTime(value) {
   }
 }
 
+const STEP_LABELS = {
+  log_fault: "Log the fault",
+  check_entitlement: "Check warranty and plan",
+  create_ticket: "Raise the ticket",
+  reserve_part: "Reserve the part",
+  book_visit: "Book the engineer",
+  notify_clinic: "Message the clinic",
+};
+const STEP_STATUS = { done: "done", failed: "not done", skipped: "skipped", compensated: "undone", started: "…" };
+
+function rupees(amount) {
+  return `Rs ${Number(amount).toLocaleString("en-IN")}`;
+}
+
+/** One line per step. `steps` come from a proposed plan (summary, chargeable) or from a
+ *  plan that ran (step, status, ref, detail). */
+function stepList(steps) {
+  const list = el("ol", "plan-steps");
+  for (const step of Array.isArray(steps) ? steps : []) {
+    if (!step || typeof step !== "object") continue;
+    const name = str(step.name || step.step);
+    const line = el("li", `plan-step plan-step--${str(step.status) || "planned"}`);
+    line.dataset.step = name;
+    line.append(el("span", "plan-step-name", str(step.summary) || STEP_LABELS[name] || name));
+    if (step.chargeable) line.append(el("span", "badge badge--high", "chargeable"));
+    if (step.ref) line.append(el("span", "action-id", str(step.ref)));
+    if (step.status) line.append(el("span", "badge", STEP_STATUS[step.status] || str(step.status)));
+    if (step.status && step.detail) line.append(el("span", "plan-step-detail", str(step.detail)));
+    list.append(line);
+  }
+  return list;
+}
+
+/** A multi-step plan: either the proposal waiting for a yes, or the outcome after it ran. */
+function planNode(plan) {
+  const ran = Array.isArray(plan.results);
+  const item = el("li", "action action--plan");
+  const head = el("div", "action-head");
+  head.append(el("span", "badge badge--kind", "Plan"));
+  if (plan.id) head.append(el("span", "action-id", str(plan.id)));
+  if (ran && plan.status) {
+    head.append(el("span", `badge badge--${plan.status === "done" ? "plain" : "high"}`, str(plan.status)));
+  }
+  item.append(head);
+  if (plan.title) item.append(el("p", "action-title", str(plan.title)));
+  for (const field of Array.isArray(plan.fields) ? plan.fields : []) {
+    // A serial is shown in the same short groups the agent reads it back in, so the
+    // user can check it digit by digit.
+    const value = field.say_as ? `${str(field.value)}  (${str(field.say_as)})` : str(field.value);
+    item.append(el("p", "action-meta", `${str(field.label)}: ${value}`));
+  }
+  item.append(stepList(ran ? plan.results : plan.steps));
+  if (!ran) {
+    const cost = plan.chargeable_inr > 0 ? `Chargeable: ${rupees(plan.chargeable_inr)}` : "No charge for parts or travel";
+    item.append(el("p", "action-title", plan.labour_quote_needed ? `${cost}, plus labour (quoted by the service desk)` : cost));
+    for (const reason of Array.isArray(plan.reasons) ? plan.reasons : []) {
+      item.append(el("p", "action-meta", str(reason)));
+    }
+    const sources = (Array.isArray(plan.sources) ? plan.sources : [])
+      .map((source) => `${str(source.title)} v${str(source.version)}`)
+      .join(" · ");
+    if (sources) item.append(el("p", "action-meta", `Based on: ${sources}`));
+  }
+  if (ran && plan.say) item.append(el("p", "action-desc", str(plan.say)));
+  const when = formatTime(plan.created_at);
+  if (when) item.append(el("p", "action-meta", when));
+  return item;
+}
+
 function actionNode(kind, record) {
+  if (kind === "plan") return planNode(record);
   const isFault = kind === "fault";
   const item = el("li", `action action--${isFault ? "fault" : "ticket"}`);
 
@@ -593,7 +667,10 @@ function actionNode(kind, record) {
   const title = isFault
     ? [str(record.device_id), str(record.fault_code)].filter(Boolean).join(" · ")
     : str(record.summary);
+  // The grouped form the agent reads back ("P12, 48, 39, 01"), to check digit by digit.
+  const spoken = isFault && record.say_as ? str(record.say_as.device_id) : "";
   if (title) item.append(el("p", "action-title", title));
+  if (spoken) item.append(el("p", "action-meta", `Read back as: ${spoken}`));
   if (record.description) item.append(el("p", "action-desc", str(record.description)));
 
   const meta = [];
@@ -608,16 +685,19 @@ function actionNode(kind, record) {
 // A write the agent wants to make. The server saves nothing until the user says yes or
 // presses Confirm here; the buttons help when the room is too noisy for a spoken yes.
 let confirmCard = null; // { id, item, buttons }
+const CONFIRM_TITLES = { fault: "confirmFault", ticket: "confirmTicket", plan: "confirmPlan" };
+const CONFIRM_KINDS = { fault: "fault", ticket: "ticket" }; // anything else is a workflow plan
 const CONFIRM_OUTCOMES = { declined: "outCancelled", expired: "outExpired", replaced: "outReplaced" };
 
 function showConfirm(s, msg) {
   const id = str(msg.id);
   if (!id || !msg.details || typeof msg.details !== "object") return;
   if (confirmCard) closeConfirm(confirmCard.id, "replaced");
-  const kind = msg.kind === "fault" ? "fault" : "ticket";
-  const item = actionNode(kind, msg.details);
+  const kind = CONFIRM_KINDS[msg.kind] || "plan";
+  const details = msg.say_as ? { ...msg.details, say_as: msg.say_as } : msg.details;
+  const item = actionNode(kind, details);
   item.classList.add("logged", "confirm-card");
-  item.prepend(el("div", "logged-head", t(kind === "fault" ? "confirmFault" : "confirmTicket")));
+  item.prepend(el("div", "logged-head", t(CONFIRM_TITLES[kind])));
   const buttons = el("div", "confirm-buttons");
   const yes = el("button", "confirm-yes", t("confirm"));
   const no = el("button", "confirm-no", t("cancel"));
@@ -639,12 +719,29 @@ function closeConfirm(id, outcome) {
   const { item, buttons } = confirmCard;
   confirmCard = null;
   // A confirmed write shows up as its own "Confirmed and raised" card, so drop this one.
-  if (outcome === "confirmed") item.remove();
+  // A confirmed plan stays, without its buttons, to show each step as it runs.
+  if (outcome === "confirmed" && item.classList.contains("action--plan")) {
+    buttons.remove();
+    item.lastElementChild.textContent = "Confirmed. Working through the steps…";
+    planProgress = item;
+  } else if (outcome === "confirmed") item.remove();
   else {
     buttons.remove();
     item.classList.add("confirm-card--closed");
     item.lastElementChild.textContent = t(CONFIRM_OUTCOMES[outcome] || "outClosed");
   }
+}
+
+// The card of the plan that is running now; `plan_step` frames tick off its steps.
+let planProgress = null;
+
+function onPlanStep(msg) {
+  const line = planProgress && planProgress.querySelector(`[data-step="${CSS.escape(str(msg.step))}"]`);
+  if (!line) return;
+  line.className = `plan-step plan-step--${str(msg.status)}`;
+  line.querySelectorAll(".badge:not(.badge--high), .action-id, .plan-step-detail").forEach((node) => node.remove());
+  if (msg.ref) line.append(el("span", "action-id", str(msg.ref)));
+  line.append(el("span", "badge", STEP_STATUS[msg.status] || str(msg.status)));
 }
 
 /** @returns {boolean} true if the record was new */
@@ -1262,12 +1359,17 @@ function onServerText(s, raw) {
       renderSources(msg.sources);
       break;
     case "action": {
-      const kind = msg.kind === "fault" ? "fault" : "ticket";
+      const kind = msg.kind === "fault" || msg.kind === "plan" ? msg.kind : "ticket";
+      if (kind === "plan" && planProgress) {
+        planProgress.remove(); // the outcome card below replaces the progress card
+        planProgress = null;
+      }
       if (addAction(kind, msg.record, { prepend: true })) {
         const card = actionNode(kind, msg.record);
         card.classList.add("logged");
         const head = el("div", "logged-head");
-        head.append(icon(ICON_CHECK), t(kind === "fault" ? "loggedFault" : "loggedTicket"));
+        const done = { fault: t("loggedFault"), ticket: t("loggedTicket"), plan: `${t("planOutcome")} ${str(msg.record.status)}` };
+        head.append(icon(ICON_CHECK), done[kind]);
         card.prepend(head);
         appendTranscriptItem(card);
       }
@@ -1275,6 +1377,9 @@ function onServerText(s, raw) {
     }
     case "confirm":
       showConfirm(s, msg);
+      break;
+    case "plan_step":
+      onPlanStep(msg);
       break;
     case "confirm_done":
       closeConfirm(str(msg.id), str(msg.outcome));
