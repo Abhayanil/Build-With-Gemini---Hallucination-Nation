@@ -96,6 +96,11 @@ class Settings(BaseSettings):
     github_token: str = ""
     github_repo: str = ""
     github_base: str = "main"
+    # Questions Bolo could not answer open a "Content missing:" issue on github_repo
+    # (voice_agent/kb/gap_issues.py) when the question names a product or fault code.
+    # Needs a token with Issues write; without github_token/github_repo they are only logged.
+    gap_issues: bool = True
+    gap_issues_per_day: int = Field(default=20, ge=0)
 
     host: str = "127.0.0.1"
     port: int = 8000

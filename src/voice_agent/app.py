@@ -16,8 +16,9 @@ from voice_agent.intake import MOUNT_PATH as INTAKE_PATH
 from voice_agent.intake import OKF_ROOT, bolo_page, build_intake_app
 from voice_agent.intake import PAGE as INTAKE_PAGE
 from voice_agent.kb import build_knowledge_base
+from voice_agent.kb.gap_issues import build_gap_reporter
 from voice_agent.live import GeminiTextModel, run_live_session
-from voice_agent.live.answering import verifier_from_settings
+from voice_agent.live.answering import DEFAULT_MIN_SCORE, verifier_from_settings
 from voice_agent.ticketing import build_router, build_ticket_store
 from voice_agent.workflows import build_plan_engine, build_workflow_router, run_sweeper
 
@@ -42,6 +43,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     verifier_model = verifier_from_settings(settings)
     plans = build_plan_engine(settings, tickets)
     intake = build_intake_app(settings)
+    gap_reporter = build_gap_reporter(settings, min_score=DEFAULT_MIN_SCORE)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -77,6 +79,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             text_model=text_model,
             verifier_model=verifier_model,
             plans=plans,
+            gap_reporter=gap_reporter,
         )
 
     if intake is not None:

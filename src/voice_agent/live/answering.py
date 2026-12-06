@@ -25,6 +25,7 @@ from voice_agent.contracts import (
     TextModel,
 )
 from voice_agent.genai_client import make_client
+from voice_agent.kb.gap_issues import GapReporter, Nearest
 from voice_agent.live import usage
 
 logger = logging.getLogger(__name__)
@@ -314,6 +315,7 @@ class GroundedAnswerer:
         top_k: int = 4,
         min_score: float = DEFAULT_MIN_SCORE,
         today: Callable[[], date] = local_today,
+        gap_reporter: GapReporter | None = None,
     ) -> None:
         self._kb = kb
         self._text_model = text_model
@@ -324,6 +326,11 @@ class GroundedAnswerer:
         self._top_k = top_k
         self._min_score = min_score
         self._today = today
+        self._gap_reporter = gap_reporter
+        # The best entries found for a question, kept until the answer is known, for the
+        # content-missing issue; and the reports still running in the background.
+        self._nearest: dict[str, list[Nearest]] = {}
+        self._reports: set[asyncio.Task[None]] = set()
 
     async def answer(
         self, question: str, *, language: str, session_id: str, as_of: date | None = None
@@ -338,17 +345,35 @@ class GroundedAnswerer:
             result = GroundedAnswer(
                 answered=False, failed=True, reason="The lookup could not be completed."
             )
+        nearest = self._nearest.pop(question, [])
         if not result.answered and not result.failed:
             await self._log_gap(question, language=language, session_id=session_id)
+            self._report_gap(question, language, nearest)
         return result
 
-    async def _retrieve(self, question: str, day: date) -> list[RetrievedChunk]:
+    def _report_gap(self, question: str, language: str, nearest: list[Nearest]) -> None:
+        """Open or update the content-missing issue in the background: never delays the answer."""
+        if self._gap_reporter is None:
+            return
+        task = asyncio.create_task(
+            asyncio.to_thread(
+                self._gap_reporter.report, question, language=language, nearest=nearest
+            )
+        )
+        self._reports.add(task)
+        task.add_done_callback(self._reports.discard)
+
+    async def _retrieve(
+        self, question: str, day: date, *, note: bool = False
+    ) -> list[RetrievedChunk]:
         # Whole entries, not single sections: the section that matched best is not always
         # the one that holds the fact.
         usage.record_lookup()
         chunks = await asyncio.to_thread(
             self._kb.search, question, top_k=self._top_k, whole_entries=True, as_of=day
         )
+        if note:
+            self._nearest[question] = [Nearest(c.entry_id, c.score) for c in chunks[:3]]
         return [c for c in chunks if c.score >= self._min_score]
 
     async def _upcoming(
@@ -368,7 +393,7 @@ class GroundedAnswerer:
         return [c for c in later if c.entry_id not in known and _starts_after(c, day)]
 
     async def _pipeline(self, question: str, day: date) -> GroundedAnswer:
-        relevant = await self._retrieve(question, day)
+        relevant = await self._retrieve(question, day, note=True)
         if not relevant:
             return GroundedAnswer(answered=False, reason="No relevant approved passage found.")
         relevant += await self._upcoming(question, day, relevant)
