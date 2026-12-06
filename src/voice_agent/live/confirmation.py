@@ -1,4 +1,4 @@
-"""Server-side confirmation for tools that write (tickets, device faults).
+"""Server-side confirmation for tools that write (tickets, device faults, plans).
 
 The prompt asks the model to read the details back and wait for a yes, but a prompt is a
 request, not a rule. This gate makes it a rule: the first call of a write tool only
@@ -74,6 +74,17 @@ class ConfirmationGate:
         """Start a new proposal. It replaces any earlier one: only the latest can run."""
         self.pending = Proposal(uuid.uuid4().hex[:8], tool, args, self.clock())
         return self.pending
+
+    def open_for(self, tool: str) -> Proposal | None:
+        """The proposal waiting for an answer, if it is this tool's and has not expired."""
+        if self.pending is None or self.pending.tool != tool or self._expired():
+            return None
+        return self.pending
+
+    def withdraw(self, proposal_id: str) -> None:
+        """Drop a proposal that no longer describes what would be done."""
+        if self.pending is not None and self.pending.id == proposal_id:
+            self.pending = None
 
     def agent_spoke(self) -> None:
         if self.pending is not None:

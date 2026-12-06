@@ -37,6 +37,7 @@ Browser (web/)                 Backend (src/voice_agent/)               Google
 | `src/voice_agent/genai_client.py` | The one place a Gemini client is created (Vertex AI or API key) |
 | `src/voice_agent/kb/` | Entry loading, validation, chunking, embeddings, vector index, gaps, tips |
 | `src/voice_agent/ticketing/` | Mock ticketing store and REST routes |
+| `src/voice_agent/workflows/` | Plan engine for multi-step actions, entitlement from facts, slot checks, mock operations systems, audit log |
 | `src/voice_agent/live/` | Gemini Live bridge, tools, system prompt, answering and verifier |
 | `src/voice_agent/app.py` | FastAPI app wiring everything together |
 | `web/` | Static browser client (no build step) |
@@ -44,7 +45,20 @@ Browser (web/)                 Backend (src/voice_agent/)               Google
 | `tests/` | One folder per component |
 | `data/` | Runtime files (vector index, ticket database); git-ignored |
 
-Components depend on `contracts.py`, `config.py` and `genai_client.py` only, never on each other. `app.py` is the one place they meet.
+Components depend on `contracts.py`, `config.py` and `genai_client.py` only, never on each other. `app.py` is the one place they meet. The one exception: `live/` calls `workflows/`, because every write the agent makes goes through the plan engine.
+
+## Actions: the model proposes, the server decides
+
+The Live model fills slots and speaks. Everything else is plain Python in `workflows/`, with no model call:
+
+- **Plan** (`propose_plan`): slots are checked against the records (a serial against the asset register, a fault code against the knowledge base), entitlement is worked out from dated facts, and the server writes the one sentence to read back. Nothing is saved.
+- **Confirm**: `execute_plan` runs only if the confirmation gate (`live/confirmation.py`) saw the agent speak and then the user agree to exactly that plan. A changed slot is a new plan and needs a new yes.
+- **Execute** (`workflows/engine.py`): steps run in order, each under an idempotency key, so a repeat or a retry returns the stored result. If a critical step fails, finished steps are undone newest first (the ticket is cancelled, the part and the slot released). If an optional step fails, the plan ends `partial` and the ticket carries a note. The clinic is messaged last, so it is never told about something that was undone.
+- **Audit** (`workflows/audit.py`): a create-only, hash-chained log per plan, citing the knowledge entries and versions each decision used.
+
+Tickets and plain fault logs take the same path as one-step plans. The asset register, parts stock, engineer diary and SMS outbox are mocks (`workflows/backends.py`) stored through one small document store that runs on SQLite and on Firestore.
+
+Not built yet: the `rma` and `consumables_reorder` workflows, roles and supervisor approval, and a worker that sends the queued messages.
 
 ## Guardrails
 
@@ -52,4 +66,5 @@ Components depend on `contracts.py`, `config.py` and `genai_client.py` only, nev
 - **Verification before speech:** a second model pass checks the draft answer against the passages.
 - **Honest unknowns:** no passage or failed verification means "I don't know" plus a logged gap.
 - **Provenance:** every answer carries entry id, title, version and origin system (document, ticket, wiki or chat), shown in the client.
-- **Confirmed actions:** tickets and fault logs need a spoken read-back and an explicit yes.
+- **Confirmed actions:** tickets, fault logs and plans need a spoken read-back and an explicit yes, checked by the server.
+- **Deterministic entitlement:** warranty, plan cover and charges come from versioned facts and dates, never from the model or from prose.

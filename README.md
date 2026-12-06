@@ -4,7 +4,7 @@ Bolo ("speak" in Hindi) is a voice-to-voice agent on the Gemini Live API for fie
 built by team Hallucination Nation.
 Ask in Hindi, Kannada, Tamil or English; get a spoken answer drawn only from an
 approved, versioned knowledge base, with its source; confirm by voice to raise
-a ticket or log a device fault.
+a ticket, log a device fault or book an engineer visit.
 
 Built for **Build with Gemini** (challenge: Voice-Powered Enterprise Knowledge & Decision Agent).
 
@@ -21,6 +21,7 @@ src/voice_agent/
   genai_client.py   Gemini client factory (Vertex AI or API key)
   kb/               Knowledge loading, validation, retrieval
   ticketing/        Mock ticketing REST API
+  workflows/        Plan engine for multi-step actions, entitlement, audit log
   live/             Gemini Live bridge, tools, answering and verifier
   app.py            FastAPI app
 web/                Browser client (static, no build step)

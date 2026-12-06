@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -607,6 +608,62 @@ async def test_a_different_question_never_gets_a_pending_lookups_answer():
     third = await asyncio.wait_for(upstream.tool_responses.get(), timeout=2)
     assert third[0].response["answer"] == DRAFT_OK["answer"]
     assert len(text_model.prompts) == 4
+
+    ws.push_json(type="end")
+    await finish(task)
+
+
+def plan_call(call_id: str, name: str, **args: Any) -> types.LiveServerMessage:
+    call = types.FunctionCall(id=call_id, name=name, args=args)
+    return types.LiveServerMessage(tool_call=types.LiveServerToolCall(function_calls=[call]))
+
+
+async def test_a_plan_runs_once_even_when_the_user_talks_over_it():
+    """Confirm on screen, then barge in while the plan runs: one of each record, no more."""
+    release = threading.Event()
+
+    class SlowTickets(FakeTickets):
+        def create_ticket(self, data):
+            release.wait(timeout=2)
+            return super().create_ticket(data)
+
+    ws, upstream, tickets = FakeWebSocket(), FakeUpstream(), SlowTickets()
+    ws.push_json(type="start", language="hi")
+    task = start(ws, upstream, tickets=tickets)
+    await ws.next_of_type("ready")
+
+    slots = {"serial": "P12 4839 15", "fault_code": "E-204", "symptom": "battery overheating"}
+    upstream.push(plan_call("c1", "propose_plan", workflow="fault_to_visit", slots=slots))
+    card = await ws.next_of_type("confirm")
+    plan = (await asyncio.wait_for(upstream.tool_responses.get(), timeout=2))[0].response
+    assert plan["status"] == "awaiting_confirmation" and card["kind"] == "fault_to_visit"
+    assert tickets.faults == []
+
+    # Without a yes, the model's execute call is refused.
+    upstream.push(plan_call("c2", "execute_plan", plan_id=plan["plan_id"]))
+    refused = (await asyncio.wait_for(upstream.tool_responses.get(), timeout=2))[0].response
+    assert refused["status"] == "not_confirmed" and tickets.faults == []
+
+    ws.push_json(type="confirm", id=card["id"], accept=True)
+    assert await asyncio.wait_for(upstream.texts.get(), timeout=2) == "Yes, go ahead."
+    upstream.push(plan_call("c3", "execute_plan", plan_id=plan["plan_id"]))
+    assert (await ws.next_of_type("plan_step"))["step"] == "log_fault"
+    # The user talks over the agent: Gemini cancels the call while the ticket is being made.
+    upstream.push(
+        types.LiveServerMessage(
+            tool_call_cancellation=types.LiveServerToolCallCancellation(ids=["c3"])
+        )
+    )
+    await asyncio.sleep(0.05)
+    release.set()
+    action = await ws.next_of_type("action")
+    assert action["kind"] == "plan" and action["record"]["status"] == "done"
+
+    # Asked again, the model gets the stored outcome and nothing is written twice.
+    upstream.push(plan_call("c4", "execute_plan", plan_id=plan["plan_id"]))
+    again = (await asyncio.wait_for(upstream.tool_responses.get(), timeout=2))[0].response
+    assert again["status"] == "done" and "TKT-0001" in again["say"]
+    assert len(tickets.tickets) == len(tickets.faults) == 1
 
     ws.push_json(type="end")
     await finish(task)

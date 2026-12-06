@@ -89,12 +89,29 @@ Endpoint: `GET /ws/live` (WebSocket).
 | text | `{"type": "turn_complete"}` |
 | text | `{"type": "tool", "name": "...", "status": "started" \| "done" \| "failed"}` |
 | text | `{"type": "sources", "sources": [{"entry_id", "title", "version", "path", "source_type", "source_ref"}]}` |
-| text | `{"type": "confirm", "id": "...", "kind": "ticket" \| "fault", "details": {...}, "expires_in": 120}`. The agent proposes a write. Nothing is saved until the user says yes or the browser answers with a `confirm` frame. A new `confirm` replaces the previous one. |
-| text | `{"type": "confirm_done", "id": "...", "outcome": "confirmed" \| "declined" \| "expired"}`. That proposal is closed. |
-| text | `{"type": "action", "kind": "ticket" \| "fault", "record": {...}}`. A confirmed action was taken. |
+| text | `{"type": "confirm", "id": "...", "kind": "ticket" \| "fault" \| "fault_to_visit", "details": {...}, "say_as": {...}, "expires_in": 120}`. The agent proposes a write. Nothing is saved until the user says yes or the browser answers with a `confirm` frame. A new `confirm` replaces the previous one. For a ticket or fault, `details` is the record to be saved; `say_as` (faults only) gives `device_id` and `fault_code` in the short groups the agent reads back, e.g. `"P12, 48, 39, 01"`. Any other `kind` is a workflow plan and `details` is the plan card below. |
+| text | `{"type": "confirm_done", "id": "...", "outcome": "confirmed" \| "declined" \| "expired" \| "replaced"}`. That proposal is closed. `replaced`: the plan changed and no longer matches the card. |
+| text | `{"type": "plan_step", "plan_id": "PLN-0001", "step": "create_ticket", "status": "started" \| "done" \| "failed" \| "compensated", "ref": "TKT-0001", "detail": "..."}`. Progress of a confirmed plan, one frame as each step starts and one as it ends. `compensated`: a step that was done and then undone because a later one failed. `ref` and `detail` are present when there is something to show. |
+| text | `{"type": "action", "kind": "ticket" \| "fault" \| "plan", "record": {...}}`. A confirmed action was taken. For `plan`, `record` is `{id, workflow, title, status: "done" \| "partial" \| "failed", results: [{step, status, ref, detail}], say, created_at}`. |
 | text | `{"type": "gap", "question": "..."}`. An unanswered question was logged. |
 | text | `{"type": "notice", "message": "..."}`. Something the user should see; the session carries on. |
 | text | `{"type": "error", "message": "..."}`. Sent before the server closes the socket on a failure. |
+
+Plan card (`details` of a `confirm` frame for a workflow):
+
+```json
+{
+  "title": "Engineer visit for P12-483901",
+  "fields": [{"label": "Device", "value": "P12-483901", "say_as": "P12, 48, 39, 01"}],
+  "steps": [{"name": "reserve_part", "summary": "reserve battery pack BP-52", "chargeable": true}],
+  "charges": [{"label": "part BP-52", "inr": 2900}],
+  "chargeable_inr": 2900,
+  "labour_quote_needed": true,
+  "reasons": ["the 12-month battery warranty ended on 14 March 2026"],
+  "sources": [{"entry_id": "warranty-policy", "version": "2.0.0", "title": "..."}],
+  "readback": "For P12, 48, 39, 01 at Sharma Clinic: I will ..."
+}
+```
 
 ## Agent tools (Live model function calls)
 
@@ -102,7 +119,40 @@ Endpoint: `GET /ws/live` (WebSocket).
 | --- | --- |
 | `answer_from_knowledge(question)` | Retrieve, synthesise and verify. Returns a `GroundedAnswer`. The model speaks only this answer, in the user's language, or says it does not know. |
 | `create_ticket(summary, description, customer, priority)` | Only after a spoken read-back and an explicit yes. |
-| `log_device_fault(device_id, fault_code, description, location)` | Only after a spoken read-back and an explicit yes. |
+| `log_device_fault(device_id, fault_code, description, location)` | Only after a spoken read-back and an explicit yes. The serial and fault code are checked against the records first; a mismatch returns `{"status": "invalid_details", "invalid_slots": [{name, heard, candidates, say_as}]}` and proposes nothing. |
+| `propose_plan(workflow, slots, plan_id?)` | Plan a multi-step job (`fault_to_visit`). Saves nothing. Returns `{plan_id, status: "collecting" \| "awaiting_confirmation", missing_slots, invalid_slots, steps, entitlement, readback, sources}`. Called again with the same `plan_id` as slots are learned. |
+| `execute_plan(plan_id)` | Run the plan. Refused with `{"status": "not_confirmed"}` unless the server saw the read-back and then the user's yes to exactly this plan. Returns `{status: "done" \| "partial" \| "failed", results, say}`. |
+| `cancel_plan(plan_id)` | Drop a plan that has not run. |
+| `get_status(ref)` | `{kind, ref, status, summary}` for a `TKT-`, `FLT-`, `PLN-`, `RSV-`, `VIS-` or `NTF-` id. |
 | `capture_tip(text)` | Save a spoken tip as a draft entry for review. |
 
 Unanswered questions are logged as content gaps inside `answer_from_knowledge`, not by a separate tool.
+
+## Facts for decisions
+
+`scripts/sync_okf.py` also writes `knowledge/compiled/facts.json`: every OKF entry's facts as
+typed values. `--check` fails if it is out of step, like a generated entry.
+
+```json
+{"entry_id": "warranty-vireo-ecg-3-v2", "version": "1.0.0", "title": "...", "type": "warranty",
+ "entity": "vireo-ecg-3", "status": "approved", "effective_from": "2026-10-01",
+ "effective_to": null, "facts": {"warranty_months": 12, "battery_warranty_months": 6}}
+```
+
+Entitlement (`src/voice_agent/workflows/entitlement.py`) reads its numbers only from these
+records, picked by date: warranty terms as of the invoice date, service plan terms as of the
+plan's start. Hand-written entries have no OKF facts yet, so their numbers are mirrored in
+`src/voice_agent/workflows/facts_seed.json`, in the same record shape; a test fails if a seed
+record's version or numbers differ from its entry. A record in `facts.json` replaces a seed
+record with the same `entry_id`.
+
+## Workflow REST routes (read-only)
+
+| Route | Returns |
+| --- | --- |
+| `GET /api/plans/{plan_id}` | The stored plan: slots, steps, status, results. |
+| `GET /api/audit?plan_id=PLN-0001` | `{plan_id, intact, events}`: the plan's audit events, oldest first, and whether the hash chain is unbroken. Each event has `event_id, ts, plan_id, event, prev_hash, hash` and, where they apply, `step, idempotency_key, request_hash, outcome_ref, kb_sources, confirm_utterance, session_id, detail`. |
+| `GET /api/status/{ref}` | The same lookup as the `get_status` tool. |
+| `PATCH /api/tickets/{ticket_id}` | Body `{"status": "open" \| "cancelled", "note": "..."}`. Tickets are cancelled, never deleted. |
+
+No route executes a plan: that needs the voice session's confirmation gate.

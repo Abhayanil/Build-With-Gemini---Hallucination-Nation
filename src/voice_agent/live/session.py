@@ -23,6 +23,7 @@ from voice_agent.genai_client import make_client
 from voice_agent.live.answering import GroundedAnswerer
 from voice_agent.live.prompts import build_system_instruction
 from voice_agent.live.tools import Emit, ToolDispatcher, live_tools
+from voice_agent.workflows.engine import PlanEngine
 
 logger = logging.getLogger(__name__)
 
@@ -316,6 +317,7 @@ async def run_live_session(
     tickets: TicketStore,
     text_model: TextModel,
     connect: Connect | None = None,
+    plans: PlanEngine | None = None,
 ) -> None:
     """Serve one browser connection on `/ws/live` from accept to close.
 
@@ -340,7 +342,7 @@ async def run_live_session(
 
         session_id = uuid.uuid4().hex
         dispatcher = ToolDispatcher(
-            kb, tickets, GroundedAnswerer(kb, text_model), session_id, language, emit
+            kb, tickets, GroundedAnswerer(kb, text_model), session_id, language, emit, plans
         )
         async with connect(default_live_model(settings), build_live_config(language)) as upstream:
             await emit({"type": "ready", "session_id": session_id})

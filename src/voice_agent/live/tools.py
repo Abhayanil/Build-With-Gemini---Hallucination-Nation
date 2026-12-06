@@ -18,7 +18,10 @@ from voice_agent.contracts import (
     TicketCreate,
     TicketStore,
 )
-from voice_agent.live.confirmation import ConfirmationGate
+from voice_agent.live.confirmation import ConfirmationGate, Proposal
+from voice_agent.workflows.engine import AWAITING, FINISHED, PlanEngine
+from voice_agent.workflows.registry import MODEL_WORKFLOWS, WORKFLOWS
+from voice_agent.workflows.slots import say_grouped
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +38,38 @@ _NOT_CONFIRMED = (
     "yes or press Confirm on the screen, wait for their answer, then call again with the "
     "confirmation_id."
 )
+_INVALID_DETAILS = (
+    "Nothing has been saved or proposed. A value did not match the records. If it has "
+    "candidates, read the closest one back using its say_as form, in short groups, and ask "
+    "if that is right; then call again with the corrected value. If there are no candidates, "
+    "or it fails twice, ask the user to type it."
+)
+_PLAN_COLLECTING = (
+    "Nothing has been saved. If invalid_slots is not empty, deal with its first item: read "
+    "the closest candidate back using its say_as form and ask if that is right; with no "
+    "candidates, or after two failures, ask the user to type it. Otherwise ask ONLY the "
+    "first item in missing_slots, using its ask text in the user's language. Then call "
+    "propose_plan again with the same plan_id and the new value."
+)
+_PLAN_READ_BACK = (
+    "Nothing has been saved yet. Say the readback once, in the user's language, keeping the "
+    "serial in its short groups, and ask if you should go ahead. When the user clearly says "
+    "yes, call execute_plan with this plan_id. If they change anything, call propose_plan "
+    "with the change and read back again. If they say no, call cancel_plan."
+)
+_PLAN_NOT_CONFIRMED = (
+    "Nothing was done: the user has not clearly said yes to this plan. Say the readback "
+    "again, ask them to say yes or press Confirm on the screen, wait for their answer, then "
+    "call execute_plan again."
+)
+_PLAN_STALE = (
+    "Nothing was done: this plan is not waiting for a yes (it changed, timed out or was "
+    "cancelled). Call propose_plan again with the plan_id, then read the plan back."
+)
+_PLAN_DONE = (
+    "Say the `say` text in the user's language. Mention at most two reference ids. Do not "
+    "claim anything that `say` does not."
+)
 TOOL_FAILED = "The tool failed. Tell the user it did not work and offer to try again."
 
 
@@ -48,6 +83,30 @@ class _QuestionArgs(BaseModel):
 
 class _TipArgs(BaseModel):
     text: str = Field(min_length=1)
+
+
+class _ProposeArgs(BaseModel):
+    workflow: str
+    slots: dict[str, Any] = Field(default_factory=dict)
+    plan_id: str | None = None
+
+
+class _PlanArgs(BaseModel):
+    plan_id: str = Field(min_length=1)
+
+
+class _StatusArgs(BaseModel):
+    ref: str = Field(min_length=1)
+
+
+# The arguments each write tool accepts from the model. Anything else it sends is dropped,
+# so it cannot set fields that only a workflow may set (a plan id, a charge).
+_WRITE_FIELDS = {
+    "create_ticket": ("summary", "description", "customer", "priority"),
+    "log_device_fault": ("device_id", "fault_code", "description", "location"),
+}
+_WORKFLOW_OF_KIND = {"ticket": "ticket", "fault": "fault"}
+EXECUTE_PLAN = "execute_plan"
 
 
 def _declaration(
@@ -114,12 +173,70 @@ FUNCTION_DECLARATIONS: list[types.FunctionDeclaration] = [
         "after the user clearly says yes, call again with that confirmation_id.",
         {
             "confirmation_id": _string(_CONFIRMATION_ID),
-            "device_id": _string("Identifier of the faulty device."),
-            "fault_code": _string("Fault or error code shown, if any."),
+            "device_id": _string(
+                "Serial number of the faulty device, as heard, for example P12-483901."
+            ),
+            "fault_code": _string("Fault or error code shown, if any, for example E-204."),
             "description": _string("What is wrong with the device, in English."),
             "location": _string("Where the device is, if the user said."),
         },
         [],
+    ),
+    _declaration(
+        "propose_plan",
+        "Plan a multi-step job: a device fault that needs an engineer visit. Saves nothing. "
+        "Call it as soon as the user asks, with whatever you know; call it again with the "
+        "same plan_id as you learn more. Returns {plan_id, status, missing_slots, "
+        "invalid_slots, steps, entitlement, readback}. When status is "
+        "awaiting_confirmation, read the readback to the user.",
+        {
+            "workflow": {
+                "type": "string",
+                "enum": list(MODEL_WORKFLOWS),
+                "description": "fault_to_visit: log the fault, raise a ticket, reserve the "
+                "part, book an engineer and message the clinic.",
+            },
+            "plan_id": _string("The plan_id from an earlier propose_plan call, to add to it."),
+            "slots": {
+                "type": "object",
+                "description": "What you know so far. Send only what the user has said.",
+                "properties": {
+                    "serial": _string("Device serial number, as heard, e.g. P12-483901."),
+                    "fault_code": _string("Fault code shown on the device, e.g. E-204."),
+                    "symptom": _string("What is wrong, in English."),
+                    "part": _string("Part number to fit, only if the user names one."),
+                    "preferred_window": _string(
+                        "When the user wants the visit: today, tomorrow, a date as "
+                        "YYYY-MM-DD, and/or morning or afternoon."
+                    ),
+                    "customer_consent": {
+                        "type": "boolean",
+                        "description": "True only after the user says the customer agrees "
+                        "to pay the charges you told them.",
+                    },
+                },
+            },
+        },
+        ["workflow"],
+    ),
+    _declaration(
+        "execute_plan",
+        "Carry out a plan. Call it only after you read the plan back and the user clearly "
+        "said yes. Returns {status, results, say}; speak `say`.",
+        {"plan_id": _string("The plan_id from propose_plan.")},
+        ["plan_id"],
+    ),
+    _declaration(
+        "cancel_plan",
+        "Drop a plan the user no longer wants. Only before execute_plan.",
+        {"plan_id": _string("The plan_id from propose_plan.")},
+        ["plan_id"],
+    ),
+    _declaration(
+        "get_status",
+        "Look up the status of a ticket, fault, visit, reservation or plan by its id.",
+        {"ref": _string("The id, for example TKT-0042, VIS-0011 or PLN-0031.")},
+        ["ref"],
     ),
     _declaration(
         "capture_tip",
@@ -145,9 +262,14 @@ class ToolDispatcher:
         session_id: str,
         language: str,
         emit: Emit,
+        plans: PlanEngine | None = None,
     ) -> None:
         self._kb = kb
         self._tickets = tickets
+        # Every write goes through the plan engine (idempotency keys, audit log). Without
+        # one, the session gets its own with workflow records kept in memory.
+        self._plans = plans or PlanEngine.in_memory(tickets)
+        self._open_plan: str | None = None  # the plan this session is still filling in
         self._answerer = answerer
         self._session_id = session_id
         self._language = language
@@ -159,6 +281,10 @@ class ToolDispatcher:
             "answer_from_knowledge": self._answer_from_knowledge,
             "create_ticket": self._create_ticket,
             "log_device_fault": self._log_device_fault,
+            "propose_plan": self._propose_plan,
+            "execute_plan": self._execute_plan,
+            "cancel_plan": self._cancel_plan,
+            "get_status": self._get_status,
             "capture_tip": self._capture_tip,
         }
 
@@ -230,28 +356,56 @@ class ToolDispatcher:
                 await self._emit({"type": "confirm_done", "id": proposal_id, "outcome": "expired"})
             # An unknown or expired id: start again from the details in this call.
 
-        data = model.model_validate({**args, "session_id": self._session_id})
-        proposal = gate.propose(tool, data.model_dump(mode="json"))
+        given = {key: args[key] for key in _WRITE_FIELDS[tool] if key in args}
+        data = model.model_validate({**given, "session_id": self._session_id})
+        # Check what was heard against the records before anything is proposed: a serial
+        # or fault code that matches nothing is sent back with the closest matches.
+        checked = await asyncio.to_thread(
+            self._plans.check_single,
+            _WORKFLOW_OF_KIND[kind],
+            data.model_dump(mode="json"),
+            self._session_id,
+        )
+        if checked.invalid:
+            return {
+                "status": "invalid_details",
+                "invalid_slots": checked.invalid,
+                "instruction": _INVALID_DETAILS,
+            }
+        proposal = gate.propose(tool, checked.slots)
         details = {
             key: value
             for key, value in proposal.args.items()
-            if key != "session_id" and value not in (None, "")
+            if key != "session_id" and not key.startswith("_") and value not in (None, "")
         }
-        await self._emit(
-            {
-                "type": "confirm",
-                "id": proposal.id,
-                "kind": kind,
-                "details": details,
-                "expires_in": int(gate.ttl),
-            }
-        )
-        return {
+        card: dict[str, Any] = {
+            "type": "confirm",
+            "id": proposal.id,
+            "kind": kind,
+            "details": details,
+            "expires_in": int(gate.ttl),
+        }
+        result: dict[str, Any] = {
             "status": "confirmation_required",
             "confirmation_id": proposal.id,
             "details": details,
             "instruction": _CONFIRM_FIRST,
         }
+        # Codes are read back in short groups ("P12, 48, 39, 01"), never as one long number.
+        say_as = {
+            key: say_grouped(str(details[key]))
+            for key in ("device_id", "fault_code")
+            if key in details
+        }
+        if say_as:
+            card["say_as"] = result["say_as"] = say_as
+        if proposal.args.get("_registered") is False:
+            result["warning"] = (
+                "This serial is not on the asset register. Say so in the read-back and "
+                "ask the user to check it."
+            )
+        await self._emit(card)
+        return result
 
     async def _finish_even_if_cancelled(self, write: Any) -> dict[str, Any]:
         # The user can talk over the agent while a write runs, which cancels the tool
@@ -263,21 +417,145 @@ class ToolDispatcher:
         return await asyncio.shield(task)
 
     async def _write(self, kind: str, proposal: Any) -> dict[str, Any]:
-        if kind == "ticket":
-            ticket = await asyncio.to_thread(
-                self._tickets.create_ticket, TicketCreate.model_validate(proposal.args)
-            )
-            record = ticket.model_dump(mode="json")
-        else:
-            fault = await asyncio.to_thread(
-                self._tickets.log_fault, DeviceFaultCreate.model_validate(proposal.args)
-            )
-            record = fault.model_dump(mode="json")
+        saved = await asyncio.to_thread(
+            self._plans.run_single, _WORKFLOW_OF_KIND[kind], proposal.args, self._session_id
+        )
+        record = saved["record"]
         result = {"ok": True, kind: record}
+        if saved.get("duplicate"):
+            # The same details were already saved in this session: no second record.
+            result["already_saved"] = True
         self.confirmations.remember(proposal.id, result)
         with contextlib.suppress(Exception):  # the browser may be gone by now
             await self._emit({"type": "action", "kind": kind, "record": record})
         return result
+
+    # -- plans (multi-step workflows) ---------------------------------------
+
+    async def _propose_plan(self, args: dict[str, Any]) -> dict[str, Any]:
+        """Start or extend a plan. When it is complete, open it for the user's yes."""
+        call = _ProposeArgs.model_validate(args)
+        if call.workflow not in MODEL_WORKFLOWS:
+            raise ValueError(f"unknown workflow {call.workflow!r}")
+        # The model sometimes drops the plan_id on a follow-up call; carry on with the
+        # plan this session is still filling in rather than starting an empty one.
+        view = await asyncio.to_thread(
+            self._plans.propose,
+            call.workflow,
+            call.slots,
+            session_id=self._session_id,
+            plan_id=call.plan_id or self._open_plan,
+        )
+        card = view.pop("card", None)
+        plan_hash = view.pop("hash", None)
+        if view["status"] in FINISHED:
+            return {**view, "instruction": _PLAN_DONE}
+        self._open_plan = view["plan_id"]
+        if view["status"] != AWAITING:
+            await self._withdraw_plan_proposal(view["plan_id"])
+            return {**view, "instruction": _PLAN_COLLECTING}
+        gate = self.confirmations
+        wanted = {"plan_id": view["plan_id"], "hash": plan_hash}
+        open_now = gate.open_for(EXECUTE_PLAN)
+        if open_now is None or open_now.args != wanted:
+            # A new or changed plan: any earlier yes was for something else, so it needs
+            # its own read-back and its own yes.
+            proposal = gate.propose(EXECUTE_PLAN, wanted)
+            await self._emit(
+                {
+                    "type": "confirm",
+                    "id": proposal.id,
+                    "kind": call.workflow,
+                    "details": card,
+                    "expires_in": int(gate.ttl),
+                }
+            )
+        return {**view, "instruction": _PLAN_READ_BACK}
+
+    async def _withdraw_plan_proposal(self, plan_id: str) -> None:
+        """A plan that went back to collecting can no longer be confirmed as it was."""
+        open_now = self.confirmations.open_for(EXECUTE_PLAN)
+        if open_now is not None and open_now.args.get("plan_id") == plan_id:
+            self.confirmations.withdraw(open_now.id)
+            await self._emit({"type": "confirm_done", "id": open_now.id, "outcome": "replaced"})
+
+    async def _execute_plan(self, args: dict[str, Any]) -> dict[str, Any]:
+        """Run a plan, but only if the gate saw the user agree to exactly this plan."""
+        plan_id = _PlanArgs.model_validate(args).plan_id.strip().upper()
+        plan = await asyncio.to_thread(self._plans.get, plan_id)
+        if plan is None or plan.get("session_id") != self._session_id:
+            raise ValueError(f"unknown plan {plan_id}")
+        if plan["status"] in FINISHED:
+            # A repeated call never runs the steps twice: it gets the stored outcome.
+            return {**self._plans.outcome(plan), "instruction": _PLAN_DONE}
+        gate = self.confirmations
+        pending = gate.pending
+        expected = {"plan_id": plan_id, "hash": plan.get("hash")}
+        if pending is None or pending.tool != EXECUTE_PLAN or pending.args != expected:
+            return _refused(plan_id, _PLAN_STALE)
+        proposal, reason = gate.check(EXECUTE_PLAN, pending.id)
+        if proposal is None:
+            if reason == "expired":
+                await self._emit({"type": "confirm_done", "id": pending.id, "outcome": "expired"})
+                return _refused(plan_id, _PLAN_STALE)
+            return _refused(plan_id, _PLAN_NOT_CONFIRMED, readback=plan.get("readback", ""))
+        await self._emit({"type": "confirm_done", "id": proposal.id, "outcome": "confirmed"})
+        return await self._finish_even_if_cancelled(self._run_plan(plan_id, proposal))
+
+    async def _run_plan(self, plan_id: str, proposal: Proposal) -> dict[str, Any]:
+        loop = asyncio.get_running_loop()
+        sent: list[Any] = []
+
+        def on_step(event: dict[str, Any]) -> None:
+            # Called on the engine's worker thread; hand each step to the event loop so
+            # the browser sees progress while the plan runs.
+            sent.append(
+                asyncio.run_coroutine_threadsafe(
+                    self._emit_quietly({"type": "plan_step", **event}), loop
+                )
+            )
+
+        confirmation = "button" if proposal.approved else proposal.heard.strip()
+        outcome = await asyncio.to_thread(
+            self._plans.execute, plan_id, confirmation=confirmation, on_step=on_step
+        )
+        self._open_plan = None
+        await asyncio.gather(*(asyncio.wrap_future(future) for future in sent))
+        plan = await asyncio.to_thread(self._plans.get, plan_id) or {}
+        record = {
+            **outcome,
+            "id": plan_id,
+            "workflow": plan.get("workflow"),
+            "title": WORKFLOWS[plan["workflow"]].name.replace("_", " ") if plan else "",
+            "created_at": plan.get("finished_at"),
+        }
+        await self._emit_quietly({"type": "action", "kind": "plan", "record": record})
+        return {**outcome, "instruction": _PLAN_DONE}
+
+    async def _emit_quietly(self, event: dict[str, Any]) -> None:
+        with contextlib.suppress(Exception):  # the browser may be gone by now
+            await self._emit(event)
+
+    async def _cancel_plan(self, args: dict[str, Any]) -> dict[str, Any]:
+        plan_id = _PlanArgs.model_validate(args).plan_id.strip().upper()
+        try:
+            result = await asyncio.to_thread(
+                self._plans.cancel, plan_id, session_id=self._session_id
+            )
+        except LookupError:
+            raise ValueError(f"unknown plan {plan_id}") from None
+        open_now = self.confirmations.open_for(EXECUTE_PLAN)
+        if open_now is not None and open_now.args.get("plan_id") == plan_id:
+            self.confirmations.withdraw(open_now.id)
+            await self._emit({"type": "confirm_done", "id": open_now.id, "outcome": "declined"})
+        if self._open_plan == plan_id:
+            self._open_plan = None
+        return result
+
+    async def _get_status(self, args: dict[str, Any]) -> dict[str, Any]:
+        ref = _StatusArgs.model_validate(args).ref
+        found = await asyncio.to_thread(self._plans.status, ref)
+        return found or {"ref": ref, "status": "not_found", "summary": "No record has that id."}
 
     async def _capture_tip(self, args: dict[str, Any]) -> dict[str, Any]:
         text = _TipArgs.model_validate(args).text
@@ -285,3 +563,7 @@ class ToolDispatcher:
             self._kb.capture_tip, text, language=self._language, session_id=self._session_id
         )
         return {"ok": True, "tip_id": tip.id, "status": "saved as a draft for review"}
+
+
+def _refused(plan_id: str, instruction: str, **extra: Any) -> dict[str, Any]:
+    return {"plan_id": plan_id, "status": "not_confirmed", "instruction": instruction, **extra}

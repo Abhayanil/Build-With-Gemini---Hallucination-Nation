@@ -1128,6 +1128,31 @@ body[data-state="error"] .status {
   }
 }
 
+/* A plan's steps, on the confirmation card and on the outcome card. */
+.plan-steps {
+  margin: 8px 0;
+  padding-left: 20px;
+}
+
+.plan-step {
+  margin: 4px 0;
+}
+
+.plan-step > * + * {
+  margin-left: 6px;
+}
+
+.plan-step--failed .plan-step-name,
+.plan-step--skipped .plan-step-name,
+.plan-step--compensated .plan-step-name {
+  text-decoration: line-through;
+  opacity: 0.7;
+}
+
+.plan-step-detail {
+  opacity: 0.75;
+}
+
 /* Confirmation card: a write waiting for the user's yes. */
 .confirm-card {
   border-style: dashed;
