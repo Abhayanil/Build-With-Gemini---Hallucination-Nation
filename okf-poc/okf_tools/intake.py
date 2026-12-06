@@ -17,7 +17,7 @@ from pathlib import Path
 from okf import Entry, Relation, RelationKind, corpus_issues, dump_entry, load_entry
 from okf_tools.bookkeeper import Conflict, apply_supersession, find_conflicts
 from okf_tools.llm import LLM
-from okf_tools.structurer import structure
+from okf_tools.structurer import StructurerError, structure
 
 
 @dataclass
@@ -244,9 +244,15 @@ def main() -> None:
     ap.add_argument("--kb", default="kb")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--out", default=None, help="dry-run output dir (default: a temp dir)")
+    ap.add_argument("--local", action="store_true",
+                    help="write the PR's files into this checkout (drafts into --kb) instead of opening a PR; "
+                         "approve them with python -m okf_tools.approve")
     a = ap.parse_args()
-    from okf_tools.llm import gemini
-    it = run_intake(Path(a.doc).read_bytes(), a.doc, a.kb, gemini())
+    from okf_tools import llm
+    try:
+        it = run_intake(Path(a.doc).read_bytes(), a.doc, a.kb, llm.gemini() if llm.configured() else None)
+    except StructurerError as e:
+        sys.exit(f"Not accepted: {e}")
     body = pr_body(it)
     if it.empty and not it.problems:
         print(body)
@@ -263,6 +269,16 @@ def main() -> None:
     if it.blocked:
         print(body)
         sys.exit("validation problems: not opening a PR")
+    if a.local:
+        kb = Path(a.kb)
+        for rel, content in it.files.items():
+            p = kb / rel[3:] if rel.startswith("kb/") else kb.resolve().parent / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(content)
+        print(body)
+        print(f"\nwrote {len(it.files)} files; approve with: python -m okf_tools.approve {a.kb} --ids "
+              + ",".join(d.id for d in it.drafts) + " --by <login>", file=sys.stderr)
+        return
     from okf_tools.github_pr import open_pr
     print(open_pr(it, body))
 
