@@ -31,9 +31,11 @@ def _load_dotenv(path: Path) -> None:
             if "=" in line and not line.lstrip().startswith("#"):
                 k, v = line.split("=", 1)
                 v = v.strip()
-                if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
-                    v = v[1:-1]
-                os.environ.setdefault(k.strip(), v)
+                if v[:1] in ("\"", "'") and v.find(v[0], 1) > 0:  # quoted: keep the inside, drop a comment
+                    v = v[1:v.find(v[0], 1)]
+                else:
+                    v = v.split(" #", 1)[0].strip()
+                os.environ.setdefault(k.strip().removeprefix("export ").strip(), v)
 
 
 _load_dotenv(ROOT / ".env")
