@@ -34,6 +34,7 @@ docs/ARCHITECTURE.md the design, roles and flows
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
 pytest
+python -m okf_tools.validate kb   # schema, ids, relations, conflicts (CI runs the same)
 python evals/run_eval.py     # reports "not implemented" until okf_tools.search exists
 ```
 
