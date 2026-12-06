@@ -103,3 +103,11 @@ and the worklet.
     that answer's sources under "Sources for an earlier answer".
 12. Check a 360 px wide viewport and the dark theme in the browser's device
     toolbar.
+
+## Languages
+
+The language menu sets both the language hint sent to the agent and the language of the
+page itself. Interface text lives in `i18n.js` (English, Hindi, Kannada, Tamil) and
+`i18n-regional.js` (Marathi, Bengali, Malayalam, Odia, Konkani, Bhojpuri). A key missing
+from a language falls back to a related language, then English. The translations were
+machine-written and need a review by a native speaker of each language.

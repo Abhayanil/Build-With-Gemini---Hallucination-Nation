@@ -11,6 +11,12 @@ LANGUAGE_NAMES: dict[str, str] = {
     "kn": "Kannada",
     "ta": "Tamil",
     "en": "English",
+    "mr": "Marathi",
+    "bn": "Bengali",
+    "ml": "Malayalam",
+    "or": "Odia",
+    "kok": "Konkani",
+    "bho": "Bhojpuri",
 }
 
 _BASE_INSTRUCTION = """\
@@ -20,8 +26,8 @@ no markdown, no reading out of file paths or ids unless asked.
 
 LANGUAGE
 {language_rule}
-Users may speak Hindi, Kannada, Tamil, English, or a mix of these with English. Mirror the
-way they speak, including code-mixing. Keep product names, codes and numbers exactly as given.
+Users may speak Hindi, Bengali, Marathi, Tamil, Kannada, Malayalam, Odia, Konkani, Bhojpuri,
+English, or a mix of these with English. Mirror the way they speak, including code-mixing. Keep product names, codes and numbers exactly as given.
 
 TODAY
 Today is {today} (India time). Use this date to work out what "this month", "next month",

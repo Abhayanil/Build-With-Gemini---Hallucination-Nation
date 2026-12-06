@@ -39,15 +39,21 @@
             <fieldset id="langs" class="langs">
               <legend class="sr-only">Language you will speak</legend>
               <label><input type="radio" name="lang" value="auto" checked /><span>Auto</span></label>
-              <label><input type="radio" name="lang" value="hi" /><span lang="hi">हिन्दी</span></label>
-              <label><input type="radio" name="lang" value="kn" /><span lang="kn">ಕನ್ನಡ</span></label>
-              <label><input type="radio" name="lang" value="ta" /><span lang="ta">தமிழ்</span></label>
               <label><input type="radio" name="lang" value="en" /><span>English</span></label>
+              <label><input type="radio" name="lang" value="hi" /><span lang="hi">हिन्दी</span></label>
+              <label><input type="radio" name="lang" value="bn" /><span lang="bn">বাংলা</span></label>
+              <label><input type="radio" name="lang" value="mr" /><span lang="mr">मराठी</span></label>
+              <label><input type="radio" name="lang" value="ta" /><span lang="ta">தமிழ்</span></label>
+              <label><input type="radio" name="lang" value="kn" /><span lang="kn">ಕನ್ನಡ</span></label>
+              <label><input type="radio" name="lang" value="ml" /><span lang="ml">മലയാളം</span></label>
+              <label><input type="radio" name="lang" value="or" /><span lang="or">ଓଡ଼ିଆ</span></label>
+              <label><input type="radio" name="lang" value="kok" /><span lang="kok">कोंकणी</span></label>
+              <label><input type="radio" name="lang" value="bho" /><span lang="bho">भोजपुरी</span></label>
             </fieldset>
           </details>
           <button id="side-open" class="icon-btn side-open" type="button" aria-controls="side" aria-expanded="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5" /></svg>
-            <span>Evidence</span>
+            <span data-i18n="evidence">Evidence</span>
             <span id="side-count" class="count" hidden>0</span>
           </button>
           <button id="theme" class="icon-btn" type="button" aria-label="Switch between light and dark">
@@ -57,8 +63,8 @@
       </header>
 
       <div class="banners">
-        <p id="health" class="health" role="status" hidden>
-          The server has no Gemini credentials, so the agent can't answer yet.
+        <p id="health" class="health" role="status" data-i18n="health" hidden>
+          The server has no Gemini credentials, so Bolo can't answer yet.
         </p>
         <div id="alert" class="alert" role="alert" hidden>
           <p id="alert-text"></p>
@@ -71,22 +77,22 @@
             <span id="limit-text"></span>
             <span id="limit-count" class="limit-count" aria-hidden="true"></span>
           </p>
-          <button id="limit-restart" type="button" hidden>Start a new session</button>
+          <button id="limit-restart" type="button" data-i18n="newSession" hidden>Start a new session</button>
         </div>
       </div>
 
       <section class="convo" aria-label="Conversation">
         <div id="scroller" class="scroller" tabindex="0">
           <div id="transcript-empty" class="welcome">
-            <h2>Ask Bolo</h2>
-            <p>
-              Speak or type in Hindi, Kannada, Tamil or English. Every answer comes from approved entries,
-              and you can talk over the agent to interrupt it. Typing needs no microphone.
+            <h2 data-i18n="title">Ask Bolo</h2>
+            <p data-i18n="body">
+              Speak or type in your own language. Every answer comes from approved entries, and you can
+              talk over Bolo to interrupt it. Typing needs no microphone.
             </p>
             <div id="examples" class="examples">
-              <button type="button" data-q="How do I clean and disinfect the PulseKit P12?">How do I clean and disinfect the P12?</button>
-              <button type="button" data-q="Printouts are coming out faded. What should I check?">Printouts are faded. What should I check?</button>
-              <button type="button" data-q="Inverter power par trace noisy aa raha hai, kya karu?">Inverter power par trace noisy hai, kya karu?</button>
+              <button type="button" data-i18n-q="ex1"></button>
+              <button type="button" data-i18n-q="ex2"></button>
+              <button type="button" data-i18n-q="ex3"></button>
             </div>
           </div>
           <ol id="transcript" class="transcript" aria-live="polite" aria-relevant="additions"></ol>
@@ -94,39 +100,39 @@
         <div id="tool" class="tool" role="status" hidden>
           <span id="tool-label"></span>
           <ol id="steps" class="steps" hidden>
-            <li>Retrieve</li>
-            <li>Draft</li>
-            <li>Verify</li>
+            <li data-i18n="stepRetrieve">Retrieve</li>
+            <li data-i18n="stepDraft">Draft</li>
+            <li data-i18n="stepVerify">Verify</li>
           </ol>
         </div>
       </section>
 
       <aside id="side" class="side" aria-label="Evidence and actions">
         <div class="side-head">
-          <h2>Evidence</h2>
+          <h2 data-i18n="evidence">Evidence</h2>
           <button id="side-close" class="icon-btn" type="button" aria-label="Close evidence">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>
 
         <section class="panel">
-          <h3 id="sources-title">Sources for the latest answer</h3>
-          <p id="sources-empty" class="empty">Approved entries behind the answer appear here.</p>
+          <h3 id="sources-title" data-i18n="sourcesTitle">Sources for the latest answer</h3>
+          <p id="sources-empty" class="empty" data-i18n="sourcesEmpty">Approved entries behind the answer appear here.</p>
           <ol id="sources" class="sources"></ol>
         </section>
 
         <section class="panel">
-          <h3>Actions this session <span id="actions-count" class="count">0</span></h3>
-          <p id="actions-empty" class="empty">Tickets and device faults you confirm appear here.</p>
+          <h3><span data-i18n="actionsTitle">Actions this session</span> <span id="actions-count" class="count">0</span></h3>
+          <p id="actions-empty" class="empty" data-i18n="actionsEmpty">Tickets and device faults you confirm appear here.</p>
           <ul id="actions" class="actions"></ul>
         </section>
 
         <section class="panel">
-          <h3>Speed</h3>
+          <h3 data-i18n="speed">Speed</h3>
           <dl class="speed">
-            <div><dt>First audio</dt><dd id="speed-first">–</dd></div>
-            <div><dt>Lookup</dt><dd id="speed-lookup">–</dd></div>
-            <div><dt>Avg first audio</dt><dd id="speed-avg">–</dd></div>
+            <div><dt data-i18n="speedFirst">First audio</dt><dd id="speed-first">–</dd></div>
+            <div><dt data-i18n="speedLookup">Lookup</dt><dd id="speed-lookup">–</dd></div>
+            <div><dt data-i18n="speedAvg">Avg first audio</dt><dd id="speed-avg">–</dd></div>
           </dl>
         </section>
       </aside>
@@ -145,12 +151,12 @@
             <span id="talk-label" class="sr-only">Start talking</span>
           </button>
           <p id="status" class="status" aria-live="polite">Tap to talk, or type a question</p>
-          <button id="end" class="end" type="button" hidden>End session</button>
+          <button id="end" class="end" type="button" data-i18n="endSession" hidden>End session</button>
         </div>
         <form id="ask" class="ask" autocomplete="off">
-          <label class="sr-only" for="ask-input">Type a question</label>
-          <input id="ask-input" type="text" inputmode="text" enterkeyhint="send" maxlength="500" placeholder="Or type a question" />
-          <button type="submit" aria-label="Send question">
+          <label class="sr-only" for="ask-input" data-i18n="placeholder">Type a question</label>
+          <input id="ask-input" type="text" inputmode="text" enterkeyhint="send" maxlength="500" placeholder="Or type a question" data-i18n-placeholder="placeholder" />
+          <button type="submit" aria-label="Send question" data-i18n-aria="send">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
           </button>
         </form>

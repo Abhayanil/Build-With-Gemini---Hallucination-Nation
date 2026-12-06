@@ -32,6 +32,28 @@
   unicode-range: U+0B82-0BFA, U+200C-200D, U+25CC;
 }
 
+@font-face {
+  font-family: "Anek";
+  src: url("fonts/anek-bangla.woff2") format("woff2");
+  font-weight: 100 800;
+  font-display: swap;
+  unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0, U+1CD2, U+1CD5-1CD6, U+1CD8, U+1CE1, U+1CEA, U+1CED, U+1CF2, U+1CF5-1CF7, U+200C-200D, U+20B9, U+25CC, U+A8F1;
+}
+@font-face {
+  font-family: "Anek";
+  src: url("fonts/anek-malayalam.woff2") format("woff2");
+  font-weight: 100 800;
+  font-display: swap;
+  unicode-range: U+0307, U+0323, U+0964-0965, U+0D00-0D7F, U+200C-200D, U+20B9, U+25CC;
+}
+@font-face {
+  font-family: "Anek";
+  src: url("fonts/anek-odia.woff2") format("woff2");
+  font-weight: 100 800;
+  font-display: swap;
+  unicode-range: U+0964-0965, U+0B01-0B77, U+200C-200D, U+20B9, U+25CC;
+}
+
 :root {
   color-scheme: light;
 
@@ -301,6 +323,8 @@ body[data-state="connecting"] .conn::before {
 }
 
 .langs {
+  max-height: min(70dvh, 30rem);
+  overflow-y: auto;
   position: absolute;
   z-index: 30;
   top: calc(100% + 6px);
@@ -348,7 +372,7 @@ body[data-state="connecting"] .conn::before {
 }
 
 .langs:disabled::after {
-  content: "Stop the session to change language.";
+  content: attr(data-hint);
   display: block;
   padding: 6px 12px 4px;
   color: var(--muted);
@@ -515,6 +539,8 @@ body[data-state="connecting"] .conn::before {
 }
 
 .examples button {
+  overflow-wrap: anywhere;
+  hyphens: auto;
   padding: 12px 16px;
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -598,7 +624,7 @@ body[data-state="connecting"] .conn::before {
 }
 
 .msg--cut .who::after {
-  content: " · interrupted";
+  content: " · " attr(data-cut);
   color: var(--muted);
   font-weight: 500;
   letter-spacing: 0;

@@ -40,7 +40,18 @@ INPUT_AUDIO_MIME = "audio/pcm;rate=16000"
 MAX_TEXT_CHARS = 500
 
 # Speech-synthesis locale per language hint ("auto" and unknown hints leave it unset).
-_SPEECH_LOCALES = {"hi": "hi-IN", "kn": "kn-IN", "ta": "ta-IN", "en": "en-IN"}
+# Konkani and Bhojpuri are not on Gemini Live's language list, so they get no locale: the
+# model is asked for them in the system instruction and picks the closest voice it has.
+_SPEECH_LOCALES = {
+    "hi": "hi-IN",
+    "kn": "kn-IN",
+    "ta": "ta-IN",
+    "en": "en-IN",
+    "mr": "mr-IN",
+    "bn": "bn-IN",
+    "ml": "ml-IN",
+    "or": "or-IN",
+}
 
 
 LOOKUP_TOOL = "answer_from_knowledge"

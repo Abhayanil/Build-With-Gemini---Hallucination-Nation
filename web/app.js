@@ -6,13 +6,14 @@
 
 import { MicCapture, MicError, pcmPeak } from "./audio-capture.js";
 import { PcmPlayer } from "./audio-player.js";
+import { translate } from "./i18n.js";
 
 const READY_TIMEOUT_MS = 15000;
 const MAX_BUFFERED_BYTES = 256 * 1024; // drop mic audio rather than lag behind
 const VOICE_PEAK = 0.06; // mic peak above this counts as the user speaking
 const MAX_TRANSCRIPT_ITEMS = 200;
 const MAX_ACTIONS = 50;
-const LANGUAGES = ["auto", "hi", "kn", "ta", "en"];
+const LANGUAGES = ["auto", "en", "hi", "bn", "mr", "ta", "kn", "ml", "or", "kok", "bho"];
 const LIMIT_WARNING_S = 30; // warn this long before the server's session limit
 
 const $ = (id) => document.getElementById(id);
@@ -107,15 +108,20 @@ const str = (v) => (typeof v === "string" ? v : v === undefined || v === null ? 
 let session = null;
 let failed = false; // last session ended with an error; cleared on next start
 
+// Text keys (see i18n.js) for each state of the talk button.
 const UI = {
-  idle: { status: "Tap to talk, or type a question", conn: "Not connected", label: "Start talking" },
-  error: { status: "Tap to try again", conn: "Not connected", label: "Start again" },
-  connecting: { status: "Connecting…", conn: "Connecting…", label: "Cancel" },
-  listening: { status: "Listening", conn: "Live", label: "Stop" },
-  speaking: { status: "Agent speaking. Just talk to interrupt.", conn: "Live", label: "Stop" },
-  micoff: { status: "Microphone is off. Type your question.", conn: "Live, microphone off", label: "Stop" },
-  text: { status: "Type your question, or tap the microphone to talk.", conn: "Live, text only", label: "Stop" },
+  idle: { status: "tapToTalk", conn: "notConnected", label: "start" },
+  error: { status: "tryAgain", conn: "notConnected", label: "again" },
+  connecting: { status: "connecting", conn: "connecting", label: "cancel" },
+  listening: { status: "listening", conn: "live", label: "stop" },
+  speaking: { status: "speaking", conn: "live", label: "stop" },
+  micoff: { status: "micOff", conn: "liveMicOff", label: "stop" },
+  text: { status: "textMode", conn: "liveText", label: "stop" },
 };
+
+// The interface language follows the language menu; "auto" reads as English.
+let uiLanguage = "auto";
+const t = (key, vars) => translate(uiLanguage, key, vars);
 
 function currentState() {
   const s = session;
@@ -139,16 +145,16 @@ function render() {
   const state = currentState();
   const ui = UI[state];
   const action = talkAction();
-  let status = ui.status;
-  if (session && state === "speaking" && session.mic !== "on") status = "Agent speaking.";
+  let status = t(ui.status);
+  if (session && state === "speaking" && session.mic !== "on") status = t("speakingNoMic");
   if (session && state === "micoff" && session.micIssue) {
-    status = `${session.micIssue} You can still type your question.`;
+    status = `${session.micIssue} ${t("typeInstead")}`;
   }
   dom.body.dataset.state = state;
   dom.body.dataset.talk = action === "stop" ? "stop" : "mic";
   if (dom.status.textContent !== status) dom.status.textContent = status;
-  dom.conn.textContent = ui.conn;
-  dom.talkLabel.textContent = action === "mic" ? "Turn on the microphone" : ui.label;
+  dom.conn.textContent = t(ui.conn);
+  dom.talkLabel.textContent = action === "mic" ? t("micOn") : t(ui.label);
   dom.talk.setAttribute("aria-pressed", action === "stop" ? "true" : "false");
   // Without the microphone the talk button turns it on, so ending needs its own button.
   dom.end.hidden = action !== "mic";
@@ -194,8 +200,28 @@ function syncLanguageLabel() {
   dom.langCurrent.textContent = label ? label.textContent : "Auto";
 }
 
+/** Put every piece of fixed page text into the chosen language. */
+function applyLanguage() {
+  uiLanguage = selectedLanguage();
+  document.documentElement.lang = uiLanguage === "auto" ? "en" : uiLanguage;
+  for (const node of document.querySelectorAll("[data-i18n]")) node.textContent = t(node.dataset.i18n);
+  for (const node of document.querySelectorAll("[data-i18n-placeholder]")) {
+    node.placeholder = t(node.dataset.i18nPlaceholder);
+  }
+  for (const node of document.querySelectorAll("[data-i18n-aria]")) {
+    node.setAttribute("aria-label", t(node.dataset.i18nAria));
+  }
+  // An example button sends the same words it shows.
+  for (const node of document.querySelectorAll("[data-i18n-q]")) {
+    node.textContent = node.dataset.q = t(node.dataset.i18nQ);
+  }
+  dom.langs.dataset.hint = t("langHint");
+  render();
+}
+
 dom.langs.addEventListener("change", () => {
   syncLanguageLabel();
+  applyLanguage();
   dom.langMenu.open = false;
   try {
     localStorage.setItem("voice-agent.language", selectedLanguage());
@@ -243,7 +269,7 @@ function onTranscript(role, text, final) {
   if (!bubble) {
     if (!text) return;
     const item = el("li", `msg msg--${role} msg--interim`);
-    item.append(el("span", "who", role === "user" ? "You" : "Bolo"));
+    item.append(el("span", "who", role === "user" ? t("you") : "Bolo"));
     const body = el("p", "text");
     body.dir = "auto";
     item.append(body);
@@ -267,7 +293,10 @@ function closeBubble(role, cut = false) {
   const bubble = openBubble[role];
   if (!bubble) return;
   bubble.item.classList.remove("msg--interim");
-  if (cut) bubble.item.classList.add("msg--cut");
+  if (cut) {
+    bubble.item.classList.add("msg--cut");
+    bubble.item.querySelector(".who").dataset.cut = t("interrupted");
+  }
   openBubble[role] = null;
 }
 
@@ -282,14 +311,14 @@ function finishTurn() {
     const foot = el("div", "msg-foot");
     if (turn.gap) {
       item.classList.add("msg--refused");
-      foot.append(icon(ICON_ALERT), el("span", "", "Not in approved knowledge. Logged for the content team."));
+      foot.append(icon(ICON_ALERT), el("span", "", t("refused")));
     } else if (turn.sources.length) {
       const sources = turn.sources;
       const n = sources.length;
       answerSources.set(item, sources);
       foot.append(
         icon(ICON_SHIELD),
-        el("span", "", `Verified against ${n} approved ${n === 1 ? "entry" : "entries"}`),
+        el("span", "", t("verified", { n })),
       );
       sources.forEach((source, i) => {
         const title = str(source.title) || str(source.entry_id) || "Untitled entry";
@@ -308,12 +337,12 @@ function finishTurn() {
     if (turn.firstAudioMs || turn.lookupMs) {
       const times = el("span", "times");
       if (turn.firstAudioMs) {
-        const badge = el("span", "badge badge--time", `First audio ${seconds(turn.firstAudioMs)}`);
+        const badge = el("span", "badge badge--time", `${t("speedFirst")} ${seconds(turn.firstAudioMs)}`);
         badge.title = "From the end of your question to the first sound of the reply";
         times.append(badge);
       }
       if (turn.lookupMs) {
-        const badge = el("span", "badge badge--time", `Lookup ${seconds(turn.lookupMs)}`);
+        const badge = el("span", "badge badge--time", `${t("speedLookup")} ${seconds(turn.lookupMs)}`);
         badge.title = "Time spent retrieving and verifying approved knowledge";
         times.append(badge);
       }
@@ -339,10 +368,10 @@ function addNote(text, kind) {
 
 const LOOKUP_TOOL = "answer_from_knowledge";
 const TOOL_LABELS = {
-  answer_from_knowledge: "Checking approved knowledge",
-  create_ticket: "Raising the ticket",
-  log_device_fault: "Logging the device fault",
-  capture_tip: "Saving your tip",
+  answer_from_knowledge: "toolLookup",
+  create_ticket: "toolTicket",
+  log_device_fault: "toolFault",
+  capture_tip: "toolTip",
 };
 
 // The server reports only "started" and "done" for a lookup, so the three
@@ -364,7 +393,7 @@ function clearStepTimers() {
 }
 
 function onTool(name, status) {
-  const label = TOOL_LABELS[name] || `Working: ${name}`;
+  const label = TOOL_LABELS[name] ? t(TOOL_LABELS[name]) : `Working: ${name}`;
   const isLookup = name === LOOKUP_TOOL;
   clearStepTimers();
   dom.tool.classList.toggle("tool--failed", status === "failed");
@@ -378,7 +407,7 @@ function onTool(name, status) {
     }
     dom.tool.hidden = false;
   } else if (status === "failed") {
-    dom.toolLabel.textContent = `${label}: failed`;
+    dom.toolLabel.textContent = `${label}: ${t("failed")}`;
     dom.steps.hidden = true;
     dom.tool.hidden = false;
   } else {
@@ -391,7 +420,7 @@ function onTool(name, status) {
     } else {
       dom.tool.hidden = true;
     }
-    if (name === "capture_tip") addNote("Tip saved as a draft for review.");
+    if (name === "capture_tip") addNote(t("tipSaved"));
   }
 }
 
@@ -400,7 +429,7 @@ function hideTool() {
   dom.tool.hidden = true;
 }
 
-const SOURCE_KINDS = { document: "Document", ticket: "Ticket", wiki: "Wiki", chat: "Chat" };
+const SOURCE_KINDS = { document: "kindDocument", ticket: "kindTicket", wiki: "kindWiki", chat: "kindChat" };
 
 // The Evidence panel follows the latest answer until the user opens an earlier
 // answer's chip; the next `sources` or `gap` frame brings it back to the latest.
@@ -422,25 +451,26 @@ function formatDay(value) {
 function validity(source) {
   const from = str(source.effective_from);
   const today = new Date().toISOString().slice(0, 10);
-  if (formatDay(from) && from > today) return `valid from ${formatDay(from)}`;
+  if (formatDay(from) && from > today) return t("validFrom", { d: formatDay(from) });
   const until = formatDay(source.effective_to);
-  return until ? `valid until ${until}` : "";
+  return until ? t("validUntil", { d: until }) : "";
 }
 
 function fillSources(list, isLatest) {
   dom.sources.replaceChildren();
   panel.shown = list;
-  dom.sourcesTitle.textContent = isLatest ? "Sources for the latest answer" : "Sources for an earlier answer";
+  dom.sourcesTitle.textContent = t(isLatest ? "sourcesTitle" : "sourcesEarlier");
   list.forEach((source, i) => {
     const item = el("li", "source");
     item.append(el("span", "source-num", i + 1));
     item.append(el("span", "source-title", str(source.title) || str(source.entry_id) || "Untitled entry"));
     const meta = el("span", "source-meta");
-    const kind = SOURCE_KINDS[str(source.source_type)];
+    const kindKey = SOURCE_KINDS[str(source.source_type)];
+    const kind = kindKey ? t(kindKey) : "";
     const ref = str(source.source_ref);
     const parts = [kind && ref ? `${kind} ${ref}` : kind || ref, source.version ? `v${str(source.version)}` : "", validity(source)];
     // Only approved entries are indexed, so every source shown here is approved.
-    meta.append(parts.filter(Boolean).join(" · "), parts.some(Boolean) ? " · " : "", el("span", "ok", "approved"));
+    meta.append(parts.filter(Boolean).join(" · "), parts.some(Boolean) ? " · " : "", el("span", "ok", t("approved")));
     item.append(meta);
     if (source.path) item.append(el("code", "source-path", str(source.path)));
     dom.sources.append(item);
@@ -497,7 +527,7 @@ function actionNode(kind, record) {
   const item = el("li", `action action--${isFault ? "fault" : "ticket"}`);
 
   const head = el("div", "action-head");
-  head.append(el("span", "badge badge--kind", isFault ? "Fault" : "Ticket"));
+  head.append(el("span", "badge badge--kind", isFault ? t("fault") : t("kindTicket")));
   if (record.id) head.append(el("span", "action-id", str(record.id)));
   if (record.status) head.append(el("span", "badge", str(record.status)));
   if (!isFault && record.priority) {
@@ -523,7 +553,7 @@ function actionNode(kind, record) {
 // A write the agent wants to make. The server saves nothing until the user says yes or
 // presses Confirm here; the buttons help when the room is too noisy for a spoken yes.
 let confirmCard = null; // { id, item, buttons }
-const CONFIRM_OUTCOMES = { declined: "Cancelled", expired: "Timed out, nothing saved", replaced: "Replaced by new details" };
+const CONFIRM_OUTCOMES = { declined: "outCancelled", expired: "outExpired", replaced: "outReplaced" };
 
 function showConfirm(s, msg) {
   const id = str(msg.id);
@@ -532,10 +562,10 @@ function showConfirm(s, msg) {
   const kind = msg.kind === "fault" ? "fault" : "ticket";
   const item = actionNode(kind, msg.details);
   item.classList.add("logged", "confirm-card");
-  item.prepend(el("div", "logged-head", kind === "fault" ? "Log this device fault?" : "Raise this ticket?"));
+  item.prepend(el("div", "logged-head", t(kind === "fault" ? "confirmFault" : "confirmTicket")));
   const buttons = el("div", "confirm-buttons");
-  const yes = el("button", "confirm-yes", "Confirm");
-  const no = el("button", "confirm-no", "Cancel");
+  const yes = el("button", "confirm-yes", t("confirm"));
+  const no = el("button", "confirm-no", t("cancel"));
   yes.type = no.type = "button";
   const press = (accept) => {
     yes.disabled = no.disabled = true;
@@ -544,7 +574,7 @@ function showConfirm(s, msg) {
   yes.addEventListener("click", () => press(true));
   no.addEventListener("click", () => press(false));
   buttons.append(yes, no);
-  item.append(buttons, el("p", "action-meta", "Say yes, or press Confirm. Nothing is saved until you do."));
+  item.append(buttons, el("p", "action-meta", t("confirmHint")));
   confirmCard = { id, item, buttons };
   appendTranscriptItem(item);
 }
@@ -558,7 +588,7 @@ function closeConfirm(id, outcome) {
   else {
     buttons.remove();
     item.classList.add("confirm-card--closed");
-    item.lastElementChild.textContent = CONFIRM_OUTCOMES[outcome] || "Closed, nothing saved";
+    item.lastElementChild.textContent = t(CONFIRM_OUTCOMES[outcome] || "outClosed");
   }
 }
 
@@ -711,7 +741,7 @@ function start(withMic) {
   } catch (err) {
     player.close();
     failed = true;
-    showError("Could not open a connection to the agent.");
+    showError(t("connectFail"));
     render();
     return;
   }
@@ -746,7 +776,7 @@ function start(withMic) {
   if (withMic) startMic(s);
 
   s.readyTimer = window.setTimeout(() => {
-    if (session === s && !s.ready) fail(s, "The agent did not respond. Check your connection and try again.");
+    if (session === s && !s.ready) fail(s, t("noResponse"));
   }, READY_TIMEOUT_MS);
 
   ws.addEventListener("open", () => {
@@ -769,10 +799,10 @@ function start(withMic) {
     fail(
       s,
       s.serverError
-        ? `${s.serverError} The session ended. Tap the button to start again.`
+        ? `${s.serverError} ${t("ended")}`
         : s.ready
-        ? "The connection to the agent closed. Tap the button to start again."
-        : "Could not reach the agent. Check your connection and try again.",
+        ? t("closed")
+        : t("unreachable"),
     );
   });
   // A failed socket always fires "close" too; that handler reports it.
@@ -796,7 +826,7 @@ function startMic(s) {
     onEnded: () => {
       if (session !== s || s.capture !== capture) return;
       s.mic = "off";
-      s.micIssue = "The microphone stopped.";
+      s.micIssue = t("micStoppedShort");
       render();
     },
   });
@@ -819,7 +849,7 @@ function startMic(s) {
       if (session !== s || s.capture !== capture) return;
       s.mic = "off";
       capture.stop();
-      s.micIssue = err instanceof MicError ? err.message : "Could not start the microphone.";
+      s.micIssue = err instanceof MicError ? err.message : t("micFail");
       render();
     },
   );
@@ -865,9 +895,9 @@ function durationLabel(totalSeconds) {
   if (!totalSeconds) return "";
   if (totalSeconds % 60 === 0) {
     const minutes = totalSeconds / 60;
-    return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+    return minutes === 1 ? t("minute1") : t("minutes", { n: minutes });
   }
-  return `${totalSeconds} seconds`;
+  return t("secondsN", { n: totalSeconds });
 }
 
 function hideLimit() {
@@ -888,9 +918,7 @@ function armLimit(s, secondsLeft) {
     if (session !== s) return;
     const label = durationLabel(s.maxSeconds);
     // The sentence is announced once; the ticking count is visual only.
-    const warning = label
-      ? `This session is about to end. Each session lasts up to ${label}.`
-      : "This session is about to end.";
+    const warning = label ? t("limitSoonMax", { label }) : t("limitSoon");
     if (dom.limitText.textContent !== warning) dom.limitText.textContent = warning;
     dom.limitRestart.hidden = true;
     dom.limit.classList.remove("limit--ended");
@@ -913,10 +941,8 @@ function endAtLimit(s) {
   teardown(s);
   failed = false;
   clearError();
-  addNote("Session ended: time limit reached");
-  dom.limitText.textContent = label
-    ? `This session reached the ${label} time limit and has ended. Your conversation is still above.`
-    : "This session reached its time limit and has ended. Your conversation is still above.";
+  addNote(t("limitNote"));
+  dom.limitText.textContent = label ? t("limitEndedMax", { label }) : t("limitEnded");
   dom.limitCount.textContent = "";
   dom.limit.classList.add("limit--ended");
   dom.limitRestart.hidden = false;
@@ -976,7 +1002,7 @@ function onServerText(s, raw) {
         const card = actionNode(kind, msg.record);
         card.classList.add("logged");
         const head = el("div", "logged-head");
-        head.append(icon(ICON_CHECK), kind === "fault" ? "Confirmed and logged" : "Confirmed and raised");
+        head.append(icon(ICON_CHECK), t(kind === "fault" ? "loggedFault" : "loggedTicket"));
         card.prepend(head);
         appendTranscriptItem(card);
       }
@@ -1006,7 +1032,7 @@ function onServerText(s, raw) {
         s.limitReached = true;
         break;
       }
-      s.serverError = str(msg.message) || "The agent reported an error.";
+      s.serverError = str(msg.message) || t("agentError");
       showError(s.serverError);
       break;
     default:
@@ -1164,7 +1190,7 @@ async function checkHealth() {
 
 restoreLanguage();
 syncLanguageLabel();
-render();
+applyLanguage();
 trace.readColors();
 trace.draw("idle");
 checkHealth();

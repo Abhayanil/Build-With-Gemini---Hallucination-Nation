@@ -19,13 +19,17 @@ from typing import Any
 CONFIRM_TTL_SECONDS = 120.0
 
 # Speech transcripts arrive in the user's own script, so each list carries Latin and native
-# spellings for English, Hindi, Kannada and Tamil. Single words match whole words only.
+# spellings for English and the Indian languages on offer. Single words match whole words only.
 _YES = frozenset(
     {"yes", "yeah", "yep", "yup", "ok", "okay", "sure", "confirm", "confirmed", "correct"}
     | {"proceed", "haan", "han", "haa", "ji", "sahi", "bilkul", "kardo", "howdu", "haudu"}
     | {"sari", "maadi", "madi", "aamaa", "aama", "aamam", "seri", "pannunga"}
     | {"हाँ", "हां", "जी", "ठीक", "सही", "बिल्कुल", "ಹೌದು", "ಸರಿ", "ಮಾಡಿ"}
     | {"ஆமா", "ஆமாம்", "சரி", "பண்ணுங்க", "செய்யுங்க"}
+    # Marathi, Bengali, Malayalam, Odia, Konkani and Bhojpuri
+    # ("ho" alone is left out: in Hindi it turns up in ordinary sentences.)
+    | {"hoy", "hyan", "athe", "sheri", "hau", "thik"}
+    | {"होय", "हय", "हँ", "হ্যাঁ", "হাঁ", "ঠিক", "അതെ", "ശരി", "ହଁ", "ଠିକ୍"}
 )
 _YES_PHRASES = ("go ahead", "do it", "please do", "theek hai", "thik hai", "kar do", "कर दो")
 _NO = frozenset(
@@ -33,6 +37,10 @@ _NO = frozenset(
     | {"nahi", "nahin", "mat", "ruko", "illa", "beda", "venda", "vendam"}
     | {"नहीं", "नही", "मत", "रुको", "रुकिए", "गलत", "ಇಲ್ಲ", "ಬೇಡ", "ತಪ್ಪು"}
     | {"இல்லை", "வேண்டாம்", "தப்பு"}
+    # Marathi, Bengali, Malayalam, Odia, Konkani and Bhojpuri
+    # (Hindi "na" is left out: "kar do na" is a yes.)
+    | {"nako", "naka"}
+    | {"नको", "नाही", "नाका", "না", "নয়", "ভুল", "വേണ്ട", "അല്ല", "തെറ്റ്", "ନା", "ନାହିଁ", "ଭୁଲ୍"}
 )
 _NO_PHRASES = ("ek minute", "one minute", "hang on")
 
