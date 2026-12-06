@@ -1,0 +1,18 @@
+name: Feature
+description: "A unit of buildable work. Agent-ready means it finishes in under 3 hours."
+labels: [feature]
+body:
+  - type: textarea
+    id: goal
+    attributes: {label: Goal, description: One or two sentences}
+    validations: {required: true}
+  - type: textarea
+    id: inputs
+    attributes: {label: Inputs and contracts, description: Files, schemas, endpoints this touches}
+  - type: textarea
+    id: acceptance
+    attributes: {label: Acceptance criteria, description: Checkable bullets. Name the tests that must pass.}
+    validations: {required: true}
+  - type: textarea
+    id: out
+    attributes: {label: Out of scope}

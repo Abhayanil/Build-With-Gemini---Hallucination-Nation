@@ -1,0 +1,19 @@
+name: KB change request (requester)
+description: Add or correct knowledge. Attach or paste the source document.
+labels: [kb-change]
+body:
+  - type: dropdown
+    id: kind
+    attributes: {label: Kind, options: [New document, Correction, Retire an entry]}
+    validations: {required: true}
+  - type: input
+    id: owner
+    attributes: {label: Area owner (team)}
+    validations: {required: true}
+  - type: textarea
+    id: source
+    attributes: {label: Source document, description: Paste the text or attach the file. Synthetic data only in this repo.}
+    validations: {required: true}
+  - type: input
+    id: effective
+    attributes: {label: Effective from (YYYY-MM-DD)}

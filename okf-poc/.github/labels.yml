@@ -1,0 +1,11 @@
+- {name: feature, color: "1d76db"}
+- {name: bug, color: "d73a4a"}
+- {name: spike, color: "5319e7"}
+- {name: kb-change, color: "0e8a16"}
+- {name: gap, color: "fbca04", description: "Question the voice agent could not answer"}
+- {name: stale, color: "c5def5", description: "Entry past review_by"}
+- {name: agent-ready, color: "0e8a16", description: "Scoped, has acceptance criteria, safe for a coding agent"}
+- {name: needs-human, color: "b60205", description: "Decision or review a person must make"}
+- {name: architect-owned, color: "000000", description: "Contracts, schema, eval scoring"}
+- {name: day-1, color: "bfdadc"}
+- {name: day-2, color: "bfdadc"}

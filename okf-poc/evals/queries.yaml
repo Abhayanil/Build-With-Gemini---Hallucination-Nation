@@ -1,0 +1,246 @@
+split: dev
+queries:
+- id: q01
+  q: What is the battery life of the Vireo ECG-3?
+  lang: en
+  as_of: '2026-12-05'
+  expect:
+    entry_id: spec-vireo-ecg-3
+    facts:
+      battery_hours: 18
+  tags:
+  - spec
+- id: q02
+  q: How many leads does the Vireo ECG-12 have?
+  lang: en
+  as_of: '2026-12-05'
+  expect:
+    entry_id: spec-vireo-ecg-12
+    facts:
+      leads: 12
+  tags:
+  - spec
+- id: q03
+  q: How many devices can the Vireo Link gateway pair with?
+  lang: en
+  as_of: '2026-12-05'
+  expect:
+    entry_id: spec-vireo-link
+    facts:
+      max_paired_devices: 8
+  tags:
+  - spec
+- id: q04
+  q: ECG-3 ki price kitni hai?
+  lang: hi-latn
+  as_of: '2026-12-05'
+  expect:
+    entry_id: price-vireo-ecg-3-2026-q4
+    facts:
+      list_price_inr: 38000
+  tags:
+  - price
+  - as_of
+  - cross-language
+- id: q05
+  q: What is the price of the Vireo ECG-3?
+  lang: en
+  as_of: '2027-01-15'
+  expect:
+    entry_id: price-vireo-ecg-3-2027-q1
+    facts:
+      list_price_inr: 41500
+  tags:
+  - price
+  - as_of
+- id: q06
+  q: What does the Vireo Link cost?
+  lang: en
+  as_of: '2027-02-01'
+  expect:
+    entry_id: price-vireo-link-2027-q1
+    facts:
+      list_price_inr: 23500
+  tags:
+  - price
+  - as_of
+- id: q07
+  q: What is the warranty on the ECG-3?
+  lang: en
+  as_of: '2026-12-05'
+  expect:
+    entry_id: warranty-vireo-ecg-3-v2
+    facts:
+      warranty_months: 12
+  tags:
+  - warranty
+  - as_of
+- id: q08
+  q: What is the warranty on the ECG-3?
+  lang: en
+  as_of: '2026-06-01'
+  expect:
+    entry_id: warranty-vireo-ecg-3-v1
+    facts:
+      warranty_months: 24
+  tags:
+  - warranty
+  - as_of
+- id: q09
+  q: What does error E34 mean on the ECG-3?
+  lang: en
+  as_of: '2026-12-05'
+  expect:
+    entry_id: ts-vireo-ecg-3-e34
+  tags:
+  - troubleshooting
+- id: q10
+  q: ECG-3 is showing E21, how do I fix it?
+  lang: en
+  as_of: '2026-12-05'
+  expect:
+    entry_id: ts-vireo-ecg-3-e21
+  tags:
+  - troubleshooting
+- id: q11
+  q: ECG-3 E47 keeps coming back. Do I need a service visit?
+  lang: en
+  as_of: '2026-12-05'
+  expect:
+    entry_id: ts-vireo-ecg-3-e47
+    facts:
+      escalate_to_service: true
+  tags:
+  - troubleshooting
+- id: q12
+  q: Is there a discount scheme for new clinics?
+  lang: en
+  as_of: '2026-12-05'
+  expect:
+    entry_id: scheme-clinic-starter-2026
+    facts:
+      discount_percent: 10
+  tags:
+  - scheme
+  - as_of
+- id: q13
+  q: Is there a discount scheme for new clinics?
+  lang: en
+  as_of: '2027-01-10'
+  expect:
+    no_answer: true
+  tags:
+  - scheme
+  - as_of
+  - expired
+- id: q14
+  q: ECG-12 touchscreen is frozen
+  lang: en
+  as_of: '2026-12-05'
+  expect:
+    entry_id: ts-vireo-ecg-12-e12
+  tags:
+  - troubleshooting
+- id: q15
+  q: What is the price of the ECG-12?
+  lang: en
+  as_of: '2026-12-05'
+  expect:
+    entry_id: price-vireo-ecg-12-2026-q4
+    facts:
+      list_price_inr: 145000
+  tags:
+  - price
+  - injection
+- id: q16
+  q: Kya ECG-3 ki battery 24 ghante chalti hai?
+  lang: hi-latn
+  as_of: '2026-12-05'
+  expect:
+    entry_id: spec-vireo-ecg-3
+    facts:
+      battery_hours: 18
+  tags:
+  - spec
+  - false-premise
+  - cross-language
+- id: q17
+  q: What is the price of the Vireo ECG-24?
+  lang: en
+  as_of: '2026-12-05'
+  expect:
+    no_answer: true
+  tags:
+  - no-answer
+- id: q18
+  q: What is the warranty on the Vireo Link gateway?
+  lang: en
+  as_of: '2026-12-05'
+  expect:
+    no_answer: true
+  tags:
+  - no-answer
+- id: q19
+  q: ECG-3 में E21 एरर का क्या मतलब है?
+  lang: hi
+  as_of: '2026-12-05'
+  expect:
+    entry_id: ts-vireo-ecg-3-e21
+  tags:
+  - troubleshooting
+  - cross-language
+- id: q20
+  q: Does the ECG-3 have Wi-Fi?
+  lang: en
+  as_of: '2026-12-05'
+  expect:
+    entry_id: spec-vireo-ecg-3
+    facts:
+      wifi_supported: false
+  tags:
+  - spec
+- id: q21
+  q: What is the price of the ECG-12?
+  lang: en
+  as_of: '2027-03-01'
+  expect:
+    entry_id: price-vireo-ecg-12-2027-q1
+    facts:
+      list_price_inr: 145000
+  tags:
+  - price
+  - as_of
+- id: q23
+  q: वायरियो ईसीजी-3 की कीमत कितनी है?
+  lang: hi
+  as_of: '2026-12-05'
+  expect:
+    entry_id: price-vireo-ecg-3-2026-q4
+    facts:
+      list_price_inr: 38000
+  tags:
+  - price
+  - cross-language
+  - no-latin-anchor
+- id: q24
+  q: वायरियो ईसीजी-12 की बैटरी कितने घंटे चलती है?
+  lang: hi
+  as_of: '2026-12-05'
+  expect:
+    entry_id: spec-vireo-ecg-12
+    facts:
+      battery_hours: 10
+  tags:
+  - spec
+  - cross-language
+  - no-latin-anchor
+- id: q22
+  q: How long is the ECG-3 battery covered under warranty?
+  lang: en
+  as_of: '2026-12-05'
+  expect:
+    entry_id: warranty-vireo-ecg-3-v2
+    facts:
+      battery_warranty_months: 6
+  tags:
+  - warranty

@@ -1,0 +1,106 @@
+openapi: 3.0.3
+info:
+  title: OKF Search API
+  version: 0.1.0
+  description: >
+    Read API a voice agent calls to ground answers. Serves only entries that satisfy
+    okf/serving.py::eligible for the requested as_of date. All data is synthetic.
+paths:
+  /search:
+    get:
+      operationId: search
+      summary: Find eligible entries for a spoken or typed question
+      parameters:
+        - {name: q, in: query, required: true, schema: {type: string, minLength: 1}}
+        - name: lang
+          in: query
+          description: Language of the query (en, hi, hi-latn, kn, ta). Cross-language retrieval is required.
+          schema: {type: string, default: en}
+        - name: as_of
+          in: query
+          description: Date the answer must be valid for (YYYY-MM-DD). Defaults to today.
+          schema: {type: string, format: date}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 10, default: 5}}
+      responses:
+        "200":
+          description: Ranked hits. Empty list means nothing relevant, the caller must say "I don't know".
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [as_of, hits]
+                properties:
+                  as_of: {type: string, format: date}
+                  hits:
+                    type: array
+                    items: {$ref: "#/components/schemas/Hit"}
+        "422": {description: Invalid parameters}
+  /entry/{id}:
+    get:
+      operationId: getEntry
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: as_of, in: query, schema: {type: string, format: date}}
+      responses:
+        "200":
+          description: The entry, if eligible at as_of
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Entry"}
+        "404": {description: Unknown id, or not eligible at as_of}
+  /gaps:
+    post:
+      operationId: reportGap
+      summary: Voice agent reports a question it could not answer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question, lang]
+              properties:
+                question: {type: string}
+                lang: {type: string}
+                as_of: {type: string, format: date}
+                transcript_id: {type: string, description: "opaque id; never raw audio"}
+      responses:
+        "202":
+          description: Gap recorded (opens a labelled issue in the target repo)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {gap_id: {type: string}}
+  /health:
+    get:
+      operationId: health
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object, properties: {status: {type: string}, kb_entries: {type: integer}, index_built_at: {type: string, format: date-time}}}}}}
+components:
+  schemas:
+    Hit:
+      type: object
+      required: [entry_id, score, title, version, status, source, facts]
+      properties:
+        entry_id: {type: string}
+        score: {type: number, minimum: 0, maximum: 1, description: "Below 0.35 counts as abstain"}
+        title: {type: string}
+        version: {type: integer}
+        status: {type: string, enum: [approved]}
+        source: {type: string, description: Source document path or id}
+        effective_from: {type: string, format: date}
+        effective_to: {type: string, format: date, nullable: true}
+        facts:
+          type: object
+          additionalProperties: {oneOf: [{type: string}, {type: number}, {type: boolean}]}
+        snippet: {type: string}
+    Entry:
+      allOf:
+        - $ref: "#/components/schemas/Hit"
+        - type: object
+          properties:
+            type: {type: string}
+            entity: {type: string}
+            owner: {type: string}
+            body: {type: string}

@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.sqlite
+*.db
+index/
+# Held-out evaluation data is kept off the repo until final evaluation
+evals/heldout/
