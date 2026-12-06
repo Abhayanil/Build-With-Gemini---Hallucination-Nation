@@ -28,14 +28,14 @@ uv run python scripts/sync_okf.py --check
 uv run python scripts/build_index.py --require-gemini
 
 # Knowledge intake opens pull requests on GITHUB_REPO. The token never goes in an env var or
-# in this script: it is read from the Secret Manager secret github-token when that exists
-# (docs/deploy.md). Without it the intake page still drafts and checks, but cannot send.
+# in this script: it is read from the Secret Manager secret github-token (docs/deploy.md).
 GITHUB_REPO="${GITHUB_REPO:-$(git config --get remote.origin.url | sed -E 's#(git@github.com:|https://github.com/)##; s#\.git$##')}"
+# The secret is attached by name; the deploying account does not need to read it (only the
+# service account does), so this works from GitHub Actions too. GITHUB_TOKEN_SECRET= skips it.
+GITHUB_TOKEN_SECRET="${GITHUB_TOKEN_SECRET-github-token}"
 SECRET_FLAGS=()
-if gcloud secrets describe github-token --project "$PROJECT" >/dev/null 2>&1; then
-  SECRET_FLAGS=(--set-secrets "GITHUB_TOKEN=github-token:latest")
-else
-  echo "No github-token secret: intake will not be able to open pull requests." >&2
+if [ -n "$GITHUB_TOKEN_SECRET" ]; then
+  SECRET_FLAGS=(--set-secrets "GITHUB_TOKEN=${GITHUB_TOKEN_SECRET}:latest")
 fi
 
 # --timeout 300: a voice session is one long request; it must outlast MAX_SESSION_SECONDS.

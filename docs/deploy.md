@@ -96,8 +96,8 @@ Paste the token when the command waits, then press Enter and Ctrl-D:
 gcloud secrets create github-token --data-file=- --project "$PROJECT"
 ```
 
-Deploy again. `scripts/deploy.sh` attaches the secret when it exists and sets `GITHUB_REPO`
-from the git remote. To replace the token later, use `gcloud secrets versions add github-token
+Deploy again. `scripts/deploy.sh` attaches the secret and sets `GITHUB_REPO` from the git
+remote. Before the secret exists, deploy with `GITHUB_TOKEN_SECRET=` (empty) to leave it out. To replace the token later, use `gcloud secrets versions add github-token
 --data-file=-` and deploy again.
 
 With `ACCESS=public` anyone with the link can open pull requests. They still need a
