@@ -1,6 +1,7 @@
-# Hallucination Nation: Voice Knowledge & Decision Agent
+# Bolo: Voice Knowledge & Decision Agent
 
-A voice-to-voice agent on the Gemini Live API for field and support teams.
+Bolo ("speak" in Hindi) is a voice-to-voice agent on the Gemini Live API for field and support teams,
+built by team Hallucination Nation.
 Ask in Hindi, Kannada, Tamil or English; get a spoken answer drawn only from an
 approved, versioned knowledge base, with its source; confirm by voice to raise
 a ticket or log a device fault.

@@ -31,7 +31,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     tickets = build_ticket_store(settings)
     text_model = GeminiTextModel(settings)
 
-    app = FastAPI(title="Voice Knowledge & Decision Agent")
+    app = FastAPI(title="Bolo: Voice Knowledge & Decision Agent")
     app.include_router(build_router(tickets))
 
     @app.get("/api/health")

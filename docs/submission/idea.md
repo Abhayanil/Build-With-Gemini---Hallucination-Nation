@@ -1,10 +1,12 @@
 # Idea submission (Build with Gemini, Hack2skill)
 
+**Product:** Bolo
+
 **Challenge:** Voice-Powered Enterprise Knowledge & Decision Agent
 
 ## What is the idea about?
 
-A voice-to-voice Knowledge & Decision Agent built on the Gemini Live API for field and support teams who work away from a desk. Agents speak in Hindi, Kannada, Tamil or a mix with English, interrupt mid-answer, and get a spoken answer in their own language, even when the source document is in English. Answers come only from one human-approved, versioned knowledge base (Open Knowledge Format + RAG). Every reply carries its source and version, a verifier checks it before it is spoken, and the agent says "I don't know" instead of guessing. After a spoken read-back and confirmation, the agent acts: it raises a ticket or logs a device fault (mock ticketing system in the POC). Unanswered questions are logged as content gaps, and spoken tips can be captured as new knowledge entries, so the knowledge base stays current.
+Bolo ("speak" in Hindi) is a voice-to-voice Knowledge & Decision Agent built on the Gemini Live API for field and support teams who work away from a desk. Agents speak in Hindi, Kannada, Tamil or a mix with English, interrupt mid-answer, and get a spoken answer in their own language, even when the source document is in English. Answers come only from one human-approved, versioned knowledge base (Open Knowledge Format + RAG). Every reply carries its source and version, a verifier checks it before it is spoken, and the agent says "I don't know" instead of guessing. After a spoken read-back and confirmation, the agent acts: it raises a ticket or logs a device fault (mock ticketing system in the POC). Unanswered questions are logged as content gaps, and spoken tips can be captured as new knowledge entries, so the knowledge base stays current.
 
 ## What problem are we solving?
 

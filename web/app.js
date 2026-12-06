@@ -210,7 +210,7 @@ function onTranscript(role, text, final) {
   if (!bubble) {
     if (!text) return;
     const item = el("li", `msg msg--${role} msg--interim`);
-    item.append(el("span", "who", role === "user" ? "You" : "Pramaan"));
+    item.append(el("span", "who", role === "user" ? "You" : "Bolo"));
     const body = el("p", "text");
     body.dir = "auto";
     item.append(body);

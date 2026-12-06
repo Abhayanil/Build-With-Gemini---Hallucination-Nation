@@ -1,6 +1,6 @@
 # Architecture
 
-A voice-to-voice Knowledge & Decision Agent for field and support teams.
+Bolo is a voice-to-voice Knowledge & Decision Agent for field and support teams.
 Speak in Hindi, Kannada, Tamil or a mix with English; get a spoken, sourced
 answer from one approved knowledge base; confirm by voice to raise a ticket or
 log a device fault.
