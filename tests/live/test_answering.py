@@ -372,6 +372,11 @@ async def test_number_check_never_replaces_the_verifier(kb: FakeKB):
 def test_verifier_model_comes_from_the_settings():
     base = Settings(_env_file=None, gemini_api_key="k", google_genai_use_vertexai=False)
     assert verifier_from_settings(base) is None
+    # On Vertex AI the lighter model checks drafts unless another one is named.
+    vertex = base.model_copy(
+        update={"google_genai_use_vertexai": True, "google_cloud_project": "p"}
+    )
+    assert verifier_from_settings(vertex)._model == "gemini-3.5-flash-lite"
 
     cheaper = verifier_from_settings(base.model_copy(update={"verifier_model": "x-flash-lite"}))
     assert isinstance(cheaper, GeminiTextModel)

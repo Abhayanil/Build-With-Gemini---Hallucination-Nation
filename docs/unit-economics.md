@@ -268,17 +268,18 @@ Fixed costs are near zero while `--min-instances` is 0.
 ## 7. Levers
 
 Each lever is listed with the term it changes. The savings percentages quoted in issues #7
-and #22 were modelled, not measured, so none is repeated here.
+and #22 were modelled, not measured, so none is repeated here. What was measured is in
+section 8.
 
 | Lever | Term it moves | State |
 |---|---|---|
 | `MAX_SESSION_SECONDS` | Upper bound on `S_in`, `S_out`, `C_run` | In place (180) |
-| Stop sending silence: gate the microphone on voice activity in the browser | `S_in` falls from session length to speech length | Planned (issue #22) |
-| Close an idle session before the hard cap | `S_in`, `C_run` | Planned (issue #22) |
-| Remove the second tool call that the holding-phrase guard causes | One model turn per lookup, so `K_live` | Planned (issue #22) |
+| Stop sending silence: gate the microphone on voice activity in the browser | `S_in` falls from session length to speech length | Built, off (`CLIENT_VAD_GATE`). 30 s of silence added no reported tokens (section 8), so no saving is shown; not tried with room noise |
+| Close an idle session before the hard cap | `S_in`, `C_run` | In place (`IDLE_CLOSE_SECONDS`, 60) |
+| Remove the second tool call that the holding-phrase guard causes | One model turn per lookup, so `K_live` | Built, off (`HOLDING_GUARD=tone`). No difference measured (section 8): the model spoke first by itself, so the guard never added a pass |
 | Shorter system instruction and tool declarations | Text tokens in every Live turn, so `K_live` | Open |
 | Context window compression in the Live config | `K_live` on long sessions, if earlier turns are billed again | Not configured; effect unverified |
-| Cheaper model for the verify call | `V_in * P_text_in + V_out * P_text_out` | Planned (issue #22); needs an eval run to confirm accuracy holds |
+| Cheaper model for the verify call | `V_in * P_text_in + V_out * P_text_out` | In place on Vertex AI (`gemini-3.5-flash-lite`, or `VERIFIER_MODEL`); eval 38/39, no wrong answer given |
 | Text model choice (`TEXT_MODEL`) | `P_text_in`, `P_text_out` | Configurable today |
 | Smaller entries, or fewer passages than `top_k=4` | `D_in`, `V_in` | Open; trades against answer accuracy |
 | Thinking turned off for text calls | `thoughts_tokens` | In place |
@@ -288,3 +289,31 @@ and #22 were modelled, not measured, so none is repeated here.
 Ticket and fault writes cost one Firestore read and one write each and add the audio
 of the read-back and the confirmation (roughly 15 seconds, an estimate); that audio is in
 `S_in` and `S_out` like any other.
+
+## 8. Measurements (6 December 2026)
+
+Taken with `scripts/measure_levers.py`: real sessions over `/ws/live` with typed questions,
+read from each session's `session_total` line. They are token counts as the APIs report
+them, not a bill, and each figure is from one or two sessions.
+
+| What was compared | Live tokens | Finding |
+|---|---|---|
+| Two questions, `HOLDING_GUARD=speak` | 19,056 | |
+| Two questions, `HOLDING_GUARD=tone` | 19,065 | No saving: the model said a holding phrase by itself, so the guard added no pass |
+| One question | 8,783 and 8,896 | |
+| 30 s of digital silence, then the same question | 8,782 and 8,570 | A silent open microphone added no reported tokens |
+
+What the numbers say:
+
+- Almost all Live input is text, not audio: about 8,000 text tokens per question against
+  40 to 75 audio tokens. A question with a lookup is two model passes, and each pass
+  carries the system instruction and the tool declarations (about 4,000 tokens together).
+  The lever that matters most is therefore the size of those two, listed above as open.
+- Input grows with the conversation: the second question's turn reported about 9,500
+  prompt tokens against 8,000 for the first.
+- The silence figure is for digital silence. Room noise that the Live API takes for speech
+  may be counted differently, and whether the voice gate clips quiet speech is untested;
+  both need a real microphone.
+- Text calls: about 1,400 prompt tokens for a draft and 700 for a verify. With the verify
+  call on `gemini-3.5-flash-lite` the eval scored 38 of 39, with all 7 refusals correct and
+  no wrong answer given. The one miss is an answer that left out an expected word.

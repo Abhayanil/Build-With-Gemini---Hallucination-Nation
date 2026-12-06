@@ -39,6 +39,9 @@ DEFAULT_VERTEX_TEXT_MODEL = "gemini-3.5-flash"
 # Asked instead when the text model does not answer in time. On 6 Dec 2026 gemini-3.5-flash
 # took 10 to 25 s or hung in every region tried, while this one kept answering in about 1 s.
 DEFAULT_VERTEX_FALLBACK_TEXT_MODEL = "gemini-3.5-flash-lite"
+# Checks the draft on Vertex AI unless VERIFIER_MODEL names another model. With it the
+# eval of 6 Dec 2026 scored 38/39 with no wrong answer given (docs/unit-economics.md).
+DEFAULT_VERTEX_VERIFIER_MODEL = "gemini-3.5-flash-lite"
 
 # Retrieval scores are similarities in [0, 1]; passages below this are treated as irrelevant.
 DEFAULT_MIN_SCORE = (
@@ -489,7 +492,11 @@ class GeminiTextModel:
 
 
 def verifier_from_settings(settings: Settings) -> TextModel | None:
-    """The separate verifier model if VERIFIER_MODEL names one; None: use the text model."""
-    if not settings.verifier_model:
-        return None
-    return GeminiTextModel(settings, model=settings.verifier_model)
+    """The model that checks drafts: VERIFIER_MODEL, or on Vertex AI the lighter default.
+
+    None means "verify with the text model" (the Developer API without VERIFIER_MODEL).
+    """
+    model = settings.verifier_model or (
+        DEFAULT_VERTEX_VERIFIER_MODEL if settings.use_vertexai else ""
+    )
+    return GeminiTextModel(settings, model=model) if model else None

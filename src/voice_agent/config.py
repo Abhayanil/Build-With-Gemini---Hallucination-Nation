@@ -37,7 +37,8 @@ class Settings(BaseSettings):
     text_fallback_model: str = ""
 
     # Cheaper model for the verifier pass of the answer pipeline (the draft keeps text_model).
-    # Empty means "verify with the text model". The verifier still has to pass every answer.
+    # Empty means the default in live/answering.py: a lighter Flash model on Vertex AI, the
+    # text model otherwise. The verifier still has to pass every answer.
     verifier_model: str = ""
     # Refuse a draft answer, without asking the verifier model, when it states a number that
     # is in none of the passages it cites. It can only refuse more, never accept more.
