@@ -74,7 +74,7 @@ Endpoint: `GET /ws/live` (WebSocket).
 | --- | --- |
 | text | `{"type": "start", "language": "hi"}`. First frame. `language` is a hint: `hi`, `kn`, `ta`, `en` or `auto`. |
 | binary | Microphone audio: raw PCM, 16-bit little-endian, mono, 16 kHz. Any chunk size. |
-| text | `{"type": "text", "text": "..."}`. Typed question (debugging aid). At most 500 characters; a longer one is dropped and answered with a `notice`. |
+| text | `{"type": "text", "text": "..."}`. Typed question; a session can be text only, with no audio sent. At most 500 characters; a longer one is dropped and answered with a `notice`. |
 | text | `{"type": "confirm", "id": "...", "accept": true \| false}`. The Confirm or Cancel button for the open proposal with that id. |
 | text | `{"type": "end"}`. Close the session. |
 
@@ -82,7 +82,7 @@ Endpoint: `GET /ws/live` (WebSocket).
 
 | Frame | Payload |
 | --- | --- |
-| text | `{"type": "ready", "session_id": "..."}`. Session is live; start streaming audio. |
+| text | `{"type": "ready", "session_id": "...", "max_seconds": 180}`. Session is live; start streaming audio. `max_seconds` is the time limit (`MAX_SESSION_SECONDS`) after which the server ends the session. |
 | binary | Agent audio: raw PCM, 16-bit little-endian, mono, 24 kHz. |
 | text | `{"type": "transcript", "role": "user" \| "agent", "text": "...", "final": false}`. `text` is an incremental chunk: append it to the current utterance for that role until `final` is true. |
 | text | `{"type": "interrupted"}`. User barged in; the client must drop queued audio at once. |
@@ -94,7 +94,9 @@ Endpoint: `GET /ws/live` (WebSocket).
 | text | `{"type": "action", "kind": "ticket" \| "fault", "record": {...}}`. A confirmed action was taken. |
 | text | `{"type": "gap", "question": "..."}`. An unanswered question was logged. |
 | text | `{"type": "notice", "message": "..."}`. Something the user should see; the session carries on. |
+| text | `{"type": "notice", "code": "session_ending", "seconds_left": 30, "message": "..."}`. Sent once, 30 seconds before the time limit (not sent if the limit is 30 seconds or less). |
 | text | `{"type": "error", "message": "..."}`. Sent before the server closes the socket on a failure. |
+| text | `{"type": "error", "code": "session_limit", "message": "..."}`. The time limit was reached; the socket closes next. An expected end, not a fault. |
 
 ## Agent tools (Live model function calls)
 
