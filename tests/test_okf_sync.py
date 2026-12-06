@@ -157,3 +157,33 @@ def test_an_id_shared_with_a_hand_written_entry_blocks_the_sync(tmp_path: Path, 
 
     assert "a hand-written entry already uses this id" in capsys.readouterr().out
     assert clash.read_text().endswith("Hand-written.\n")
+
+
+def test_facts_are_exported_as_typed_values_with_their_effective_window(tmp_path: Path) -> None:
+    import json
+
+    okf_kb, knowledge = dirs(tmp_path)
+    write_okf(okf_kb)
+    write_okf(okf_kb, "price-old", status="superseded")
+    args = ["--okf-kb", str(okf_kb), "--knowledge", str(knowledge)]
+
+    assert sync_okf.main(args) == 0
+
+    facts_file = knowledge / "compiled" / "facts.json"
+    old, current = json.loads(facts_file.read_text(encoding="utf-8"))  # sorted by id
+    assert current == {
+        "entry_id": "price-quokka",
+        "version": "2.0.0",
+        "title": "Quokka list price",
+        "type": "pricing_scheme",
+        "entity": "quokka",
+        "status": "approved",
+        "effective_from": "2026-10-01",
+        "effective_to": "2026-12-31",
+        "facts": {"list_price_inr": 38000, "in_stock": True},
+    }
+    assert (old["entry_id"], old["status"]) == ("price-old", "retired")
+    # A hand edit to the export is drift, like a hand edit to a generated entry.
+    facts_file.write_text(facts_file.read_text().replace("38000", "1"), encoding="utf-8")
+    assert sync_okf.main([*args, "--check"]) == 1
+    assert sync_okf.main(args) == 0 and "38000" in facts_file.read_text()
