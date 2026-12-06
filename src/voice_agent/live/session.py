@@ -23,6 +23,7 @@ from google.genai import types
 from voice_agent.config import Settings
 from voice_agent.contracts import KnowledgeBase, TextModel, TicketStore
 from voice_agent.genai_client import make_client
+from voice_agent.kb.gap_issues import GapReporter
 from voice_agent.live import usage
 from voice_agent.live.answering import GroundedAnswerer
 from voice_agent.live.prompts import LANGUAGE_NAMES, build_system_instruction
@@ -831,6 +832,7 @@ async def run_live_session(
     verifier_model: TextModel | None = None,
     connect: Connect | None = None,
     plans: PlanEngine | None = None,
+    gap_reporter: GapReporter | None = None,
 ) -> None:
     """Serve one browser connection on `/ws/live` from accept to close.
 
@@ -862,6 +864,7 @@ async def run_live_session(
             text_model,
             verifier_model=verifier_model,
             number_check=settings.verifier_number_check,
+            gap_reporter=gap_reporter,
         )
         dispatcher = ToolDispatcher(kb, tickets, answerer, session_id, language, emit, plans)
         profile = started.profile or settings.voice_profile

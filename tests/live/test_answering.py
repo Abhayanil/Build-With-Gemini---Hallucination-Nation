@@ -551,3 +551,42 @@ async def test_the_main_text_model_is_asked_first_again_after_a_while(monkeypatc
     model._slow_until = 0.0
     await model.generate_json("p", schema={})
     assert models.asked[-1] == "main"
+
+
+class RecordingReporter:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str, list]] = []
+
+    def report(self, question: str, *, language: str, nearest=None) -> None:
+        self.calls.append((question, language, nearest))
+
+
+async def test_unanswered_question_is_reported_with_the_closest_entries():
+    import asyncio
+
+    kb = FakeKB([chunk("warranty", score=0.4)])
+    gaps = RecordingReporter()
+    answerer = GroundedAnswerer(kb, FakeTextModel(), today=lambda: TODAY, gap_reporter=gaps)
+
+    result = await answerer.answer("What is the Pulse-24 price?", language="en", session_id="s1")
+    await asyncio.gather(*answerer._reports)  # the report runs in the background
+
+    assert result.answered is False
+    [(question, language, nearest)] = gaps.calls
+    assert (question, language) == ("What is the Pulse-24 price?", "en")
+    assert [(n.entry_id, n.score) for n in nearest] == [("warranty", 0.4)]
+    assert answerer._nearest == {}
+
+
+async def test_answered_question_is_not_reported():
+    import asyncio
+
+    kb = FakeKB([chunk("returns-policy")])
+    gaps = RecordingReporter()
+    answerer = GroundedAnswerer(
+        kb, FakeTextModel(DRAFT_OK, VERIFIED), today=lambda: TODAY, gap_reporter=gaps
+    )
+    result = await answerer.answer("What is the return window?", language="en", session_id="s1")
+    await asyncio.gather(*answerer._reports)
+    assert result.answered is True and gaps.calls == []
+    assert answerer._nearest == {}
