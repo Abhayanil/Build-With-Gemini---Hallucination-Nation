@@ -266,7 +266,10 @@ class _Bridge:
         """
         if call.name != LOOKUP_TOOL:
             return await self._tools.dispatch(call.name or "", call.args)
-        question = " ".join(str((call.args or {}).get("question") or "").casefold().split())
+        args = call.args or {}
+        question = " ".join(str(args.get("question") or "").casefold().split())
+        # The same question about another day is another lookup.
+        question += f"@{args.get('as_of') or ''}"
         if question not in self._lookups:
             self._lookups[question] = asyncio.create_task(
                 self._tools.dispatch(LOOKUP_TOOL, call.args)

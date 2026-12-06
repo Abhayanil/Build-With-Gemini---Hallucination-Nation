@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+from datetime import date
 from typing import Any
 
 import pytest
@@ -20,9 +21,13 @@ class FakeAnswerer:
     def __init__(self, result: GroundedAnswer | Exception) -> None:
         self.result = result
         self.calls: list[tuple[str, str, str]] = []
+        self.days: list[date | None] = []
 
-    async def answer(self, question: str, *, language: str, session_id: str) -> GroundedAnswer:
+    async def answer(
+        self, question: str, *, language: str, session_id: str, as_of: date | None = None
+    ) -> GroundedAnswer:
         self.calls.append((question, language, session_id))
+        self.days.append(as_of)
         if isinstance(self.result, Exception):
             raise self.result
         return self.result
@@ -80,6 +85,50 @@ async def test_unanswered_question_emits_gap(kb, tickets, events):
     assert {"type": "gap", "question": "Unknown thing?"} in events
     assert not any(e["type"] == "sources" for e in events)
     assert statuses(events) == ["started", "done"]
+
+
+def test_answer_from_knowledge_takes_an_optional_as_of_date():
+    declaration = next(d for d in FUNCTION_DECLARATIONS if d.name == "answer_from_knowledge")
+    schema = declaration.parameters_json_schema
+    assert "YYYY-MM-DD" in schema["properties"]["as_of"]["description"]
+    assert schema["required"] == ["question"]
+
+
+@pytest.mark.parametrize(
+    ("args", "day"),
+    [
+        ({"question": "Price?"}, None),
+        ({"question": "Price?", "as_of": ""}, None),
+        ({"question": "Price?", "as_of": "2027-01-01"}, date(2027, 1, 1)),
+    ],
+)
+async def test_as_of_reaches_the_answerer_as_a_date(kb, tickets, events, args, day):
+    tools = make(kb, tickets, events)
+    await tools.dispatch("answer_from_knowledge", args)
+    assert tools._answerer.days == [day]
+
+
+async def test_a_malformed_as_of_fails_instead_of_answering_for_today(kb, tickets, events):
+    tools = make(kb, tickets, events)
+
+    result = await tools.dispatch(
+        "answer_from_knowledge", {"question": "Price?", "as_of": "next January"}
+    )
+
+    assert "as_of" in result["error"]
+    assert tools._answerer.days == []
+    assert statuses(events) == ["started", "failed"]
+
+
+async def test_sources_frame_carries_the_effective_window(kb, tickets, events):
+    source = SOURCE.model_copy(update={"effective_to": "2026-12-31"})
+    answer = GroundedAnswer(answered=True, answer="38000.", sources=[source])
+
+    await make(kb, tickets, events, answer).dispatch("answer_from_knowledge", {"question": "Q?"})
+
+    frame = next(e for e in events if e["type"] == "sources")
+    assert frame["sources"][0]["effective_to"] == "2026-12-31"
+    assert frame["sources"][0]["effective_from"] is None
 
 
 TICKET = {"summary": "Printer jam", "description": "Paper stuck", "priority": "high"}

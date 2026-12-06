@@ -5,11 +5,14 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections.abc import Callable
+from datetime import date, timedelta
 from typing import Any
 
 from google import genai
 from google.genai import types
 
+from voice_agent.clock import local_today
 from voice_agent.config import Settings
 from voice_agent.contracts import (
     GroundedAnswer,
@@ -34,6 +37,10 @@ DEFAULT_VERTEX_TEXT_MODEL = "gemini-3.5-flash"
 DEFAULT_MIN_SCORE = (
     0.62  # Gemini embeddings: relevant passages score 0.72+, unrelated ones under 0.6
 )
+
+# An entry that stops applying within this many days is answered together with what
+# replaces it, so the listener hears the change coming: "38,000 now; 41,500 from 1 January".
+CHANGE_NOTICE_DAYS = 60
 
 DRAFT_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -65,6 +72,10 @@ Rules:
 - Passages may cover different products. If the question does not name a product and the
   passages answer it for more than one, give the answer for each product and name the
   product with each value. Never mix one product's facts into another's.
+- The answer must be right on {day}. A passage marked "NOT IN FORCE" only starts to apply
+  on the later date it states: never give what it says as the answer for {day}. If it
+  changes the answer you are giving, give the answer in force first, then say what it
+  changes to and from which date.
 - Otherwise write a short answer in plain English (1 to 3 sentences, suitable for being
   spoken aloud) and list in "used_passage_ids" the ids of every passage you relied on.
 
@@ -91,11 +102,38 @@ Passages:
 """
 
 
-def _format_passages(passages: dict[str, RetrievedChunk]) -> str:
+def _spoken(day: date) -> str:
+    """A date the way the entries and a spoken answer write it: 1 January 2027."""
+    return f"{day.day} {day:%B %Y}"
+
+
+def _starts_after(chunk: RetrievedChunk, day: date) -> bool:
+    return bool(chunk.effective_from) and date.fromisoformat(chunk.effective_from) > day
+
+
+def _validity(chunk: RetrievedChunk, day: date) -> str:
+    """What the reader must know about when this passage applies, relative to `day`."""
+    if _starts_after(chunk, day):
+        starts = _spoken(date.fromisoformat(chunk.effective_from or ""))
+        return f"; NOT IN FORCE on {_spoken(day)}: applies only from {starts}"
+    if chunk.effective_to:
+        return f"; in force until {_spoken(date.fromisoformat(chunk.effective_to))}"
+    return ""
+
+
+def _format_passages(passages: dict[str, RetrievedChunk], day: date) -> str:
     return "\n\n".join(
-        f"[{pid}] {chunk.title} (v{chunk.version}, source: {chunk.source_type})\n{chunk.text}"
+        f"[{pid}] {chunk.title} (v{chunk.version}, source: {chunk.source_type}"
+        f"{_validity(chunk, day)})\n{chunk.text}"
         for pid, chunk in passages.items()
     )
+
+
+def _change_day(chunks: list[RetrievedChunk], day: date) -> date | None:
+    """The first day after one of these passages stops applying, if that is coming soon."""
+    ends = [date.fromisoformat(chunk.effective_to) for chunk in chunks if chunk.effective_to]
+    soon = [end for end in ends if day <= end <= day + timedelta(days=CHANGE_NOTICE_DAYS)]
+    return min(soon) + timedelta(days=1) if soon else None
 
 
 def _sources(chunks: list[RetrievedChunk]) -> list[Source]:
@@ -111,6 +149,8 @@ def _sources(chunks: list[RetrievedChunk]) -> list[Source]:
                 path=chunk.path,
                 source_type=chunk.source_type,
                 source_ref=chunk.source_ref,
+                effective_from=chunk.effective_from,
+                effective_to=chunk.effective_to,
             ),
         )
     return list(seen.values())
@@ -126,15 +166,20 @@ class GroundedAnswerer:
         *,
         top_k: int = 4,
         min_score: float = DEFAULT_MIN_SCORE,
+        today: Callable[[], date] = local_today,
     ) -> None:
         self._kb = kb
         self._text_model = text_model
         self._top_k = top_k
         self._min_score = min_score
+        self._today = today
 
-    async def answer(self, question: str, *, language: str, session_id: str) -> GroundedAnswer:
+    async def answer(
+        self, question: str, *, language: str, session_id: str, as_of: date | None = None
+    ) -> GroundedAnswer:
+        """Answer for the day `as_of` (default: today), from the entries in force then."""
         try:
-            result = await self._pipeline(question)
+            result = await self._pipeline(question, as_of or self._today())
         except Exception:
             logger.exception("answer pipeline failed")
             result = GroundedAnswer(answered=False, reason="The answer pipeline failed.")
@@ -142,19 +187,41 @@ class GroundedAnswerer:
             await self._log_gap(question, language=language, session_id=session_id)
         return result
 
-    async def _pipeline(self, question: str) -> GroundedAnswer:
+    async def _retrieve(self, question: str, day: date) -> list[RetrievedChunk]:
         # Whole entries, not single sections: the section that matched best is not always
         # the one that holds the fact.
         chunks = await asyncio.to_thread(
-            self._kb.search, question, top_k=self._top_k, whole_entries=True
+            self._kb.search, question, top_k=self._top_k, whole_entries=True, as_of=day
         )
-        relevant = [c for c in chunks if c.score >= self._min_score]
+        return [c for c in chunks if c.score >= self._min_score]
+
+    async def _upcoming(
+        self, question: str, day: date, current: list[RetrievedChunk]
+    ) -> list[RetrievedChunk]:
+        """Entries that take over soon from the ones answering for `day`, if any."""
+        change_day = _change_day(current, day)
+        if change_day is None:
+            return []
+        try:
+            later = await self._retrieve(question, change_day)
+        except Exception:
+            # The answer for `day` does not depend on this; it only loses the notice.
+            logger.exception("could not look up what applies from %s", change_day)
+            return []
+        known = {chunk.entry_id for chunk in current}
+        return [c for c in later if c.entry_id not in known and _starts_after(c, day)]
+
+    async def _pipeline(self, question: str, day: date) -> GroundedAnswer:
+        relevant = await self._retrieve(question, day)
         if not relevant:
             return GroundedAnswer(answered=False, reason="No relevant approved passage found.")
+        relevant += await self._upcoming(question, day, relevant)
         passages = {f"P{i}": chunk for i, chunk in enumerate(relevant, start=1)}
 
         draft = await self._text_model.generate_json(
-            _DRAFT_PROMPT.format(question=question, passages=_format_passages(passages)),
+            _DRAFT_PROMPT.format(
+                question=question, day=_spoken(day), passages=_format_passages(passages, day)
+            ),
             schema=DRAFT_SCHEMA,
         )
         answer = str(draft.get("answer") or "").strip()
@@ -166,10 +233,15 @@ class GroundedAnswerer:
         if not used_ids:
             return GroundedAnswer(answered=False, reason="The draft answer cited no passage.")
         used = {pid: passages[pid] for pid in dict.fromkeys(used_ids)}
+        if all(_starts_after(chunk, day) for chunk in used.values()):
+            # What applies later can be added to an answer, but is never the answer itself.
+            return GroundedAnswer(
+                answered=False, reason="The draft answer relied only on entries not yet in force."
+            )
 
         verdict = await self._text_model.generate_json(
             _VERIFY_PROMPT.format(
-                question=question, answer=answer, passages=_format_passages(used)
+                question=question, answer=answer, passages=_format_passages(used, day)
             ),
             schema=VERIFY_SCHEMA,
         )

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from conftest import WriteEntry
+from google.genai import errors as genai_errors
 from google.genai import types
 
 from voice_agent.config import Settings
@@ -21,6 +22,7 @@ from voice_agent.kb import (
     make_embedder,
     parse_entry,
 )
+from voice_agent.kb.embedders import QUERY_RETRY_SECONDS
 
 
 def make_kb(knowledge_dir: Path, tmp_path: Path, dimensions: int = 1024) -> LocalKnowledgeBase:
@@ -266,7 +268,13 @@ def test_make_embedder_picks_backend_from_settings(monkeypatch: pytest.MonkeyPat
     offline = Settings(_env_file=None, gemini_api_key="", google_genai_use_vertexai=False)
     assert isinstance(make_embedder(offline), HashingEmbedder)
 
-    monkeypatch.setattr("voice_agent.kb.embedders.make_client", lambda settings: FakeClient())
+    regions: list[str | None] = []
+
+    def fake_client(settings: Settings, *, location: str | None = None) -> FakeClient:
+        regions.append(location)
+        return FakeClient()
+
+    monkeypatch.setattr("voice_agent.kb.embedders.make_client", fake_client)
     with_key = make_embedder(Settings(_env_file=None, gemini_api_key="test-key"))
     assert with_key.name == f"gemini:{DEFAULT_EMBEDDING_MODEL}:768"
 
@@ -279,6 +287,93 @@ def test_make_embedder_picks_backend_from_settings(monkeypatch: pytest.MonkeyPat
 
     override = Settings(_env_file=None, gemini_api_key="test-key", embedding_model="custom-model")
     assert make_embedder(override).name == "gemini:custom-model:768"
+
+    # Embeddings are made in Mumbai unless told otherwise; empty falls back to the main region.
+    assert regions == ["asia-south1"] * 3
+    make_embedder(Settings(_env_file=None, gemini_api_key="k", embedding_location=""))
+    assert regions[-1] is None
+
+
+class Clock:
+    """Stands in for `time` in the embedder: sleeping only moves the clock."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+        self.sleeps: list[float] = []
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+class FailingModels(FakeModels):
+    """Fails the first `failures` calls with an API error, each taking `seconds`."""
+
+    def __init__(self, clock: Clock, failures: int, *, code: int = 429, seconds: float = 0.0):
+        super().__init__()
+        self.clock, self.failures, self.code, self.seconds = clock, failures, code, seconds
+
+    def embed_content(self, **kwargs):
+        self.clock.now += self.seconds
+        if len(self.calls) < self.failures:
+            self.calls.append(kwargs)
+            raise genai_errors.APIError(self.code, {"error": {"message": "try later"}})
+        return super().embed_content(**kwargs)
+
+
+def failing_embedder(
+    monkeypatch: pytest.MonkeyPatch, failures: int, **how
+) -> tuple[GeminiEmbedder, Clock]:
+    clock = Clock()
+    monkeypatch.setattr("voice_agent.kb.embedders.time", clock)
+    client = FakeClient()
+    client.models = FailingModels(clock, failures, **how)
+    return GeminiEmbedder(client, "gemini-embedding-001"), clock  # type: ignore[arg-type]
+
+
+def test_query_embedding_gives_up_within_a_few_seconds(monkeypatch: pytest.MonkeyPatch) -> None:
+    embedder, clock = failing_embedder(monkeypatch, failures=99)
+
+    with pytest.raises(genai_errors.APIError):
+        embedder.embed_query("q")
+
+    # Two short waits, then the error: the caller is a person waiting for a spoken answer.
+    assert clock.sleeps == [0.5, 1.0]
+    assert clock.now <= QUERY_RETRY_SECONDS
+
+
+def test_query_embedding_still_rides_out_a_brief_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    embedder, _clock = failing_embedder(monkeypatch, failures=2, code=503)
+    assert embedder.embed_query("q") == [0.6, 0.8]
+
+
+def test_slow_failures_count_against_the_query_time_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Each failed request itself took 1.5 s, so one retry is all there is time for.
+    embedder, clock = failing_embedder(monkeypatch, failures=99, seconds=1.5)
+
+    with pytest.raises(genai_errors.APIError):
+        embedder.embed_query("q")
+
+    assert clock.sleeps == [0.5]
+
+
+def test_document_embedding_keeps_its_long_retries(monkeypatch: pytest.MonkeyPatch) -> None:
+    embedder, clock = failing_embedder(monkeypatch, failures=7)
+
+    assert embedder.embed_documents(["a"]) == [[0.6, 0.8]]
+    assert clock.sleeps == [0.5, 1.0, 2.0, 4.0, 4.0, 4.0, 4.0]
+
+
+def test_a_refused_request_is_not_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    embedder, clock = failing_embedder(monkeypatch, failures=99, code=400)
+
+    with pytest.raises(genai_errors.APIError):
+        embedder.embed_query("q")
+
+    assert clock.sleeps == []
 
 
 def test_search_results_carry_their_origin_system(sample_kb):
@@ -352,3 +447,50 @@ def test_repository_knowledge_never_serves_an_expired_or_future_entry(sample_kb)
     # The warranty that was replaced on 1 October 2026 is no longer served.
     warranties = sample_kb.search("Vireo ECG-3 warranty", top_k=50, as_of=date(2026, 12, 6))
     assert "warranty-vireo-ecg-3-v1" not in {hit.entry_id for hit in warranties}
+
+
+def test_results_carry_the_effective_window(
+    knowledge_dir, write_entry: WriteEntry, tmp_path: Path
+) -> None:
+    write_entry(
+        "price-q4", body="Quokka price.", effective_from="2026-10-01", effective_to="2026-12-31"
+    )
+    write_entry("always", body="Quokka care notes.")
+    kb = make_kb(knowledge_dir, tmp_path)
+    kb.rebuild_index()
+
+    for whole in (False, True):
+        hits = kb.search("quokka", top_k=10, as_of=date(2026, 12, 6), whole_entries=whole)
+        windows = {hit.entry_id: (hit.effective_from, hit.effective_to) for hit in hits}
+        assert windows == {"price-q4": ("2026-10-01", "2026-12-31"), "always": (None, None)}
+
+
+def test_an_index_built_before_effective_windows_is_searched_without_them(
+    knowledge_dir, write_entry: WriteEntry, tmp_path: Path
+) -> None:
+    write_entry("price-q4", body="Quokka price.", effective_to="2026-12-31")
+    kb = make_kb(knowledge_dir, tmp_path)
+    kb.rebuild_index()
+    # Rewrite the collection the way an older build left it: no flag, no window metadata.
+    client = kb.index._client
+    stored = client.get_collection("knowledge").get(
+        include=["documents", "metadatas", "embeddings"]
+    )
+    client.delete_collection("knowledge")
+    old = client.create_collection(
+        "knowledge", metadata={"hnsw:space": "cosine", "embedder": HashingEmbedder().name}
+    )
+    old.add(
+        ids=stored["ids"],
+        documents=stored["documents"],
+        embeddings=stored["embeddings"],
+        metadatas=[
+            {k: v for k, v in meta.items() if k not in ("eff_from", "eff_to")}
+            for meta in stored["metadatas"]
+        ],
+    )
+
+    hits = kb.search("quokka", as_of=date(2027, 6, 1))
+
+    assert [hit.entry_id for hit in hits] == ["price-q4"]  # no date filter to apply
+    assert (hits[0].effective_from, hits[0].effective_to) == (None, None)

@@ -4,6 +4,7 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import date
 from typing import Any
 
 from conftest import DRAFT_OK, VERIFIED, FakeKB, FakeTextModel, FakeTickets, chunk
@@ -11,6 +12,7 @@ from google.genai import types
 
 from voice_agent.config import Settings
 from voice_agent.live import run_live_session
+from voice_agent.live.prompts import build_system_instruction
 from voice_agent.live.session import (
     DEFAULT_LIVE_MODEL,
     DEFAULT_VERTEX_LIVE_MODEL,
@@ -123,8 +125,11 @@ def spoken_audio() -> types.LiveServerMessage:
     return content(model_turn=types.Content(parts=[audio]))
 
 
-def lookup_call(call_id: str, question: str = "Return window?") -> types.LiveServerMessage:
-    call = types.FunctionCall(id=call_id, name="answer_from_knowledge", args={"question": question})
+def lookup_call(
+    call_id: str, question: str = "Return window?", **more: str
+) -> types.LiveServerMessage:
+    args = {"question": question, **more}
+    call = types.FunctionCall(id=call_id, name="answer_from_knowledge", args=args)
     return types.LiveServerMessage(tool_call=types.LiveServerToolCall(function_calls=[call]))
 
 
@@ -554,6 +559,36 @@ async def test_unclaimed_lookup_is_dropped_when_the_turn_ends():
 
     ws.push_json(type="end")
     await finish(task)
+
+
+async def test_the_same_question_about_another_day_gets_its_own_lookup():
+    ws, upstream = FakeWebSocket(), FakeUpstream()
+    kb, text_model = FakeKB([chunk()]), FakeTextModel(DRAFT_OK, VERIFIED, DRAFT_OK, VERIFIED)
+    ws.push_json(type="start", language="en")
+    task = start(ws, upstream, kb=kb, text_model=text_model)
+    await ws.next_of_type("ready")
+
+    upstream.push(lookup_call("call-1"))
+    first = await asyncio.wait_for(upstream.tool_responses.get(), timeout=2)
+    assert first[0].response["status"] == "lookup_started"
+
+    # Same words, but now about January: today's pending answer must not be handed back.
+    upstream.push(spoken_audio(), lookup_call("call-2", as_of="2027-01-01"))
+    second = await asyncio.wait_for(upstream.tool_responses.get(), timeout=2)
+    assert second[0].response["answered"] is True
+    assert len(kb.searched_days) == 2
+    assert kb.searched_days[-1].isoformat() == "2027-01-01"
+
+    ws.push_json(type="end")
+    await finish(task)
+
+
+async def test_system_instruction_states_todays_date_for_as_of():
+    instruction = build_system_instruction("en", today=date(2026, 12, 6))
+    assert "Today is Sunday, 6 December 2026, 2026-12-06 (India time)." in instruction
+    assert '"as_of" as YYYY-MM-DD' in instruction
+    # The default is the real date, in the same form.
+    assert "Today is " in build_live_config("en").system_instruction
 
 
 async def test_system_instruction_keeps_the_agent_in_scope():

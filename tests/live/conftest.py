@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
@@ -20,8 +20,12 @@ from voice_agent.contracts import (
 NOW = datetime(2026, 12, 5, tzinfo=UTC)
 
 
-def chunk(entry_id: str = "returns-policy", score: float = 0.9, text: str = "") -> RetrievedChunk:
+def chunk(
+    entry_id: str = "returns-policy", score: float = 0.9, text: str = "", **window: str
+) -> RetrievedChunk:
+    """A retrieved passage; `window` takes effective_from / effective_to."""
     return RetrievedChunk(
+        **window,
         entry_id=entry_id,
         title=entry_id.replace("-", " ").title(),
         version="1.2.0",
@@ -35,6 +39,9 @@ def chunk(entry_id: str = "returns-policy", score: float = 0.9, text: str = "") 
 class FakeKB:
     def __init__(self, chunks: list[RetrievedChunk] | None = None) -> None:
         self.chunks = chunks or []
+        # Passages served instead when a search asks for that day (ISO date).
+        self.on_day: dict[str, list[RetrievedChunk]] = {}
+        self.searched_days: list[date | None] = []
         self.gaps: list[tuple[str, str, str | None]] = []
         self.tips: list[tuple[str, str, str | None]] = []
 
@@ -45,9 +52,12 @@ class FakeKB:
         top_k: int = 4,
         category: str | None = None,
         whole_entries: bool = False,
+        as_of: date | None = None,
     ) -> list[RetrievedChunk]:
         self.whole_entries = whole_entries
-        return self.chunks[:top_k]
+        self.searched_days.append(as_of)
+        chunks = self.on_day.get(as_of.isoformat(), self.chunks) if as_of else self.chunks
+        return chunks[:top_k]
 
     def log_gap(self, question: str, *, language: str, session_id: str | None = None) -> ContentGap:
         self.gaps.append((question, language, session_id))

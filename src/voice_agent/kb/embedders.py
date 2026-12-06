@@ -21,7 +21,11 @@ from voice_agent.genai_client import make_client
 DEFAULT_EMBEDDING_MODEL = "gemini-embedding-001"  # Gemini Developer API
 VERTEX_EMBEDDING_MODEL = "gemini-embedding-001"  # Vertex AI
 
+# Indexing is a batch job and can wait out a rate limit or a slow permission change.
 _MAX_ATTEMPTS = 8
+# A query is a person waiting for a spoken answer. No retry starts after this many seconds:
+# past that, an honest "I don't know" is better than more silence.
+QUERY_RETRY_SECONDS = 2.5
 
 _TOKEN = re.compile(r"\w+")
 _STOPWORDS = frozenset(
@@ -93,9 +97,16 @@ class GeminiEmbedder:
     def embed_query(self, text: str) -> list[float]:
         return self._embed([text], query=True)[0]
 
-    def _embed_with_retry(self, contents: list, config: types.EmbedContentConfig):
+    def _embed_with_retry(
+        self, contents: list, config: types.EmbedContentConfig, *, give_up_after: float | None
+    ):
         """Retry rate limits, server errors, and the 403 Vertex AI returns
-        intermittently while a billing or API change is still propagating."""
+        intermittently while a billing or API change is still propagating.
+
+        `give_up_after` is in seconds from the first attempt: the error is raised instead
+        of starting a wait that would end later than that. None means every attempt is used.
+        """
+        started = time.monotonic()
         for attempt in range(_MAX_ATTEMPTS):
             try:
                 return self._client.models.embed_content(
@@ -103,9 +114,13 @@ class GeminiEmbedder:
                 )
             except genai_errors.APIError as exc:
                 retryable = exc.code in (403, 429) or (exc.code or 0) >= 500
-                if not retryable or attempt == _MAX_ATTEMPTS - 1:
+                delay = min(0.5 * 2**attempt, 4.0)
+                too_late = (
+                    give_up_after is not None and time.monotonic() - started + delay > give_up_after
+                )
+                if not retryable or attempt == _MAX_ATTEMPTS - 1 or too_late:
                     raise
-                time.sleep(min(0.5 * 2**attempt, 4.0))
+                time.sleep(delay)
         raise AssertionError("unreachable")
 
     def _embed(self, texts: list[str], *, query: bool) -> list[list[float]]:
@@ -121,7 +136,9 @@ class GeminiEmbedder:
                 task_type="RETRIEVAL_QUERY" if query else "RETRIEVAL_DOCUMENT",
                 output_dimensionality=self.dimensions,
             )
-        response = self._embed_with_retry(contents, config)
+        response = self._embed_with_retry(
+            contents, config, give_up_after=QUERY_RETRY_SECONDS if query else None
+        )
         embeddings = response.embeddings or []
         if len(embeddings) != len(texts):
             raise RuntimeError(
@@ -137,7 +154,9 @@ def make_embedder(settings: Settings) -> Embedder:
         return HashingEmbedder()
     default = VERTEX_EMBEDDING_MODEL if settings.use_vertexai else DEFAULT_EMBEDDING_MODEL
     return GeminiEmbedder(
-        make_client(settings),
+        # The query embedding is on the path of every spoken answer, so it is made in the
+        # region nearest the users. The index only has to be built with the same model.
+        make_client(settings, location=settings.embedding_location or None),
         settings.embedding_model or default,
         batch_size=1 if settings.use_vertexai else 50,
     )

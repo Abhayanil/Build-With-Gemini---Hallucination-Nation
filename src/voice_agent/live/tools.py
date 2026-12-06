@@ -6,10 +6,11 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import Awaitable, Callable
+from datetime import date
 from typing import Any, Protocol
 
 from google.genai import types
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from voice_agent.contracts import (
     DeviceFaultCreate,
@@ -39,11 +40,21 @@ TOOL_FAILED = "The tool failed. Tell the user it did not work and offer to try a
 
 
 class Answerer(Protocol):
-    async def answer(self, question: str, *, language: str, session_id: str) -> GroundedAnswer: ...
+    async def answer(
+        self, question: str, *, language: str, session_id: str, as_of: date | None = None
+    ) -> GroundedAnswer: ...
 
 
 class _QuestionArgs(BaseModel):
     question: str = Field(min_length=1)
+    as_of: date | None = None
+
+    @field_validator("as_of", mode="before")
+    @classmethod
+    def _blank_means_today(cls, value: object) -> object:
+        # The model sometimes sends "" for an argument it means to leave out. A date it
+        # gets wrong is still rejected: answering for a day nobody asked about is worse.
+        return None if isinstance(value, str) and not value.strip() else value
 
 
 class _TipArgs(BaseModel):
@@ -85,7 +96,11 @@ FUNCTION_DECLARATIONS: list[types.FunctionDeclaration] = [
         {
             "question": _string(
                 "The user's question, translated into clear, self-contained English."
-            )
+            ),
+            "as_of": _string(
+                "YYYY-MM-DD: the date the answer must be valid for, when the user asks about "
+                "a date or period other than today. Omit for today."
+            ),
         },
         ["question"],
     ),
@@ -188,9 +203,10 @@ class ToolDispatcher:
         return {"error": message}
 
     async def _answer_from_knowledge(self, args: dict[str, Any]) -> dict[str, Any]:
-        question = _QuestionArgs.model_validate(args).question
+        asked = _QuestionArgs.model_validate(args)
+        question = asked.question
         answer = await self._answerer.answer(
-            question, language=self._language, session_id=self._session_id
+            question, language=self._language, session_id=self._session_id, as_of=asked.as_of
         )
         result = answer.model_dump(mode="json")
         if answer.answered:

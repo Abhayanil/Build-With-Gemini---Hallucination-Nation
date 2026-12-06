@@ -7,7 +7,7 @@ deliberately: it is the seam between the parts.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Any, Protocol, runtime_checkable
 
@@ -69,6 +69,12 @@ class RetrievedChunk(BaseModel):
     category: str
     source_type: str = SourceType.DOCUMENT.value
     source_ref: str = ""
+    effective_from: str | None = Field(
+        default=None, description="ISO date the entry starts to apply; None means always"
+    )
+    effective_to: str | None = Field(
+        default=None, description="Last ISO date the entry applies; None means no end"
+    )
     text: str
     score: float = Field(description="Similarity in [0, 1]; higher is closer")
     path: str
@@ -83,6 +89,9 @@ class Source(BaseModel):
     path: str
     source_type: str = SourceType.DOCUMENT.value
     source_ref: str = ""
+    # The entry's effective window, so the listener can be shown "valid until 31 Dec 2026".
+    effective_from: str | None = None
+    effective_to: str | None = None
 
 
 class ContentGap(BaseModel):
@@ -113,8 +122,11 @@ class KnowledgeBase(Protocol):
         top_k: int = 4,
         category: str | None = None,
         whole_entries: bool = False,
+        as_of: date | None = None,
     ) -> list[RetrievedChunk]:
         """Return passages from APPROVED entries only, best first.
+
+        Only entries in force on `as_of` are searched; None means today in India.
 
         With `whole_entries`, the best `top_k` passages are widened to the full text of
         the entries they come from: one result per entry, scored by its best passage.

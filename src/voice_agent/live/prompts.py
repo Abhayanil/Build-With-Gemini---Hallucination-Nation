@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import date
+
+from voice_agent.clock import local_today
+
 LANGUAGE_NAMES: dict[str, str] = {
     "hi": "Hindi",
     "kn": "Kannada",
@@ -18,6 +22,10 @@ LANGUAGE
 {language_rule}
 Users may speak Hindi, Kannada, Tamil, English, or a mix of these with English. Mirror the
 way they speak, including code-mixing. Keep product names, codes and numbers exactly as given.
+
+TODAY
+Today is {today} (India time). Use this date to work out what "this month", "next month",
+"from January" or "last year" mean. Never work a date out from your own sense of the present.
 
 SCOPE (strict)
 You only help with the work of field and support staff: the company's products, pricing,
@@ -44,6 +52,9 @@ First say a very short holding phrase in the user's language, such as "One momen
 check", and then call the tool straight away. The lookup takes a few seconds, so never stay
 silent while it runs, and never say anything about the answer itself until the result is back.
 Pass the user's question translated into clear, self-contained English.
+- The tool answers for today. If the user asks about another date or period, such as "from
+  January", "next month" or "last quarter", also pass "as_of" as YYYY-MM-DD, worked out
+  from today's date: the first day of the period they mean. Otherwise leave "as_of" out.
 - If the result has "status": "lookup_started", the lookup is still running: say the holding
   phrase now, then call the tool again with the same question to get the answer.
 - If the result has "answered": true, speak ONLY what is in "answer", translated naturally
@@ -81,8 +92,13 @@ approved knowledge, so never use it to answer questions.
 """
 
 
-def build_system_instruction(language: str = "auto") -> str:
-    """Return the system instruction, honouring the browser's language hint."""
+def build_system_instruction(language: str = "auto", *, today: date | None = None) -> str:
+    """Return the system instruction, honouring the browser's language hint.
+
+    `today` (default: today in India) is stated in the prompt: the Live model has no clock,
+    and it needs the date to turn "from January" into an `as_of` for the lookup.
+    """
+    today = today or local_today()
     name = LANGUAGE_NAMES.get(language)
     if name is None:
         rule = "Reply in the language the user is speaking, and switch when they switch."
@@ -91,4 +107,6 @@ def build_system_instruction(language: str = "auto") -> str:
             f"The user prefers {name}. Start in {name} and reply in {name}, "
             "unless the user clearly speaks another language; then follow them."
         )
-    return _BASE_INSTRUCTION.format(language_rule=rule)
+    return _BASE_INSTRUCTION.format(
+        language_rule=rule, today=f"{today:%A}, {today.day} {today:%B %Y}, {today.isoformat()}"
+    )
