@@ -5,7 +5,7 @@
 // from the network is ever parsed as HTML.
 
 import { MicCapture, MicError, NoiseCheck, VoiceGate, pcmPeak } from "./audio-capture.js";
-import { PcmPlayer } from "./audio-player.js";
+import { PcmPlayer, setAudioSession } from "./audio-player.js";
 import { drawAudit, fetchAudit, plainName, planId } from "./audit.js";
 import { DemoSocket } from "./demo.js";
 import { clearDraft, draftBody, draftComplete, loadDraft, normaliseDraft, saveDraft } from "./fault-draft.js";
@@ -1349,6 +1349,8 @@ function startMic(s) {
   s.capture = capture;
 
   let micStart;
+  // iOS only opens the microphone in this mode; it still plays on the loudspeaker.
+  setAudioSession("play-and-record");
   try {
     capture.prepare();
     micStart = capture.start();
@@ -1359,6 +1361,9 @@ function startMic(s) {
     () => {
       if (session !== s || s.capture !== capture) return;
       s.mic = "on";
+      // Output names are known now that the microphone is allowed: keep a phone on its
+      // loudspeaker, not the earpiece.
+      s.player.preferLoudspeaker();
       resumePress();
       render();
     },
@@ -1366,6 +1371,7 @@ function startMic(s) {
       if (session !== s || s.capture !== capture) return;
       s.mic = "off";
       capture.stop();
+      setAudioSession("playback"); // typed questions are still answered aloud
       s.micIssue = err instanceof MicError ? micMessage(err) : t("micFail");
       render();
     },
@@ -1496,7 +1502,7 @@ function playTone(player) {
     osc.type = "sine";
     osc.frequency.setValueAtTime(660, now);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(player.output || ctx.destination);
     osc.onended = () => {
       osc.disconnect();
       gain.disconnect();
@@ -1795,6 +1801,7 @@ function teardown(s) {
   if (s.capture) s.capture.stop();
   s.player.onPlayingChange = () => {};
   s.player.close();
+  setAudioSession("auto");
   try {
     if (s.ws.readyState === WebSocket.OPEN) s.ws.send(JSON.stringify({ type: "end" }));
     if (s.ws.readyState === WebSocket.OPEN || s.ws.readyState === WebSocket.CONNECTING) s.ws.close(1000);
