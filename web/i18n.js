@@ -33,9 +33,9 @@ const en = {
   cancel: "Cancel",
   stop: "Stop",
   body: "Speak Hindi, Kannada, Tamil or English. Every answer comes from approved entries, and you can talk over Bolo to interrupt it.",
-  ex1: "How do I clean and disinfect the machine?",
-  ex2: "The printouts are coming out faded. What should I check?",
-  ex3: "The trace gets noisy on inverter power. What do I do?",
+  ex1: "What is the warranty on the Pulse-3?",
+  ex2: "What is the price of the Pulse-12?",
+  ex3: "The Pulse-3 shows error E21. What should I check?",
   placeholder: "Or type a question",
   send: "Send question",
   evidence: "Evidence",
@@ -101,9 +101,9 @@ const hi = {
   cancel: "रद्द करें",
   stop: "रोकें",
   body: "हिंदी, कन्नड़, तमिल या अंग्रेज़ी में बोलिए. हर जवाब स्वीकृत जानकारी से ही आता है, और आप बीच में बोलकर Bolo को रोक सकते हैं.",
-  ex1: "मशीन को साफ़ और डिसइन्फ़ेक्ट कैसे करें?",
-  ex2: "प्रिंटआउट फीके आ रहे हैं, क्या जाँचूँ?",
-  ex3: "इन्वर्टर पर चलाने से ट्रेस में नॉइज़ आ रहा है, क्या करूँ?",
+  ex1: "Pulse-3 की वारंटी कितनी है?",
+  ex2: "Pulse-12 की कीमत क्या है?",
+  ex3: "Pulse-3 पर E21 एरर आ रहा है, क्या जाँचूँ?",
   placeholder: "या अपना सवाल टाइप करें",
   send: "सवाल भेजें",
   evidence: "प्रमाण",
@@ -167,9 +167,9 @@ const kn = {
   cancel: "ರದ್ದುಮಾಡಿ",
   stop: "ನಿಲ್ಲಿಸಿ",
   body: "ಹಿಂದಿ, ಕನ್ನಡ, ತಮಿಳು ಅಥವಾ ಇಂಗ್ಲಿಷ್‌ನಲ್ಲಿ ಮಾತನಾಡಿ. ಪ್ರತಿ ಉತ್ತರವೂ ಅನುಮೋದಿತ ಮಾಹಿತಿಯಿಂದ ಮಾತ್ರ ಬರುತ್ತದೆ, ಮತ್ತು ನೀವು ಮಧ್ಯದಲ್ಲಿ ಮಾತನಾಡಿ Bolo ಅನ್ನು ನಿಲ್ಲಿಸಬಹುದು.",
-  ex1: "ಯಂತ್ರವನ್ನು ಸ್ವಚ್ಛಗೊಳಿಸಿ ಸೋಂಕುರಹಿತ ಮಾಡುವುದು ಹೇಗೆ?",
-  ex2: "ಪ್ರಿಂಟ್‌ಔಟ್ ಮಸುಕಾಗಿ ಬರುತ್ತಿದೆ, ಏನು ಪರಿಶೀಲಿಸಬೇಕು?",
-  ex3: "ಇನ್ವರ್ಟರ್ ಪವರ್‌ನಲ್ಲಿ ಟ್ರೇಸ್‌ನಲ್ಲಿ ನಾಯ್ಸ್ ಬರುತ್ತಿದೆ, ಏನು ಮಾಡಬೇಕು?",
+  ex1: "Pulse-3 ವಾರಂಟಿ ಎಷ್ಟು ಅವಧಿ?",
+  ex2: "Pulse-12 ಬೆಲೆ ಎಷ್ಟು?",
+  ex3: "Pulse-3 ನಲ್ಲಿ E21 ಎರರ್ ಬರುತ್ತಿದೆ, ಏನು ಪರಿಶೀಲಿಸಬೇಕು?",
   placeholder: "ಅಥವಾ ಪ್ರಶ್ನೆಯನ್ನು ಟೈಪ್ ಮಾಡಿ",
   send: "ಪ್ರಶ್ನೆ ಕಳುಹಿಸಿ",
   evidence: "ಪುರಾವೆ",
@@ -233,9 +233,9 @@ const ta = {
   cancel: "ரத்து செய்",
   stop: "நிறுத்து",
   body: "இந்தி, கன்னடம், தமிழ் அல்லது ஆங்கிலத்தில் பேசுங்கள். ஒவ்வொரு பதிலும் அங்கீகரிக்கப்பட்ட தகவலிலிருந்து மட்டுமே வருகிறது, மேலும் இடையில் பேசி Bolo-வை நிறுத்தலாம்.",
-  ex1: "இயந்திரத்தை எப்படி சுத்தம் செய்து கிருமி நீக்கம் செய்வது?",
-  ex2: "பிரிண்ட்அவுட் மங்கலாக வருகிறது, எதைச் சரிபார்க்க வேண்டும்?",
-  ex3: "இன்வெர்ட்டர் பவரில் டிரேஸில் நாய்ஸ் வருகிறது, என்ன செய்வது?",
+  ex1: "Pulse-3 வாரண்டி எவ்வளவு காலம்?",
+  ex2: "Pulse-12 விலை என்ன?",
+  ex3: "Pulse-3 இல் E21 பிழை வருகிறது, எதைச் சரிபார்க்க வேண்டும்?",
   placeholder: "அல்லது கேள்வியை தட்டச்சு செய்யுங்கள்",
   send: "கேள்வியை அனுப்பு",
   evidence: "ஆதாரம்",
@@ -769,7 +769,7 @@ Object.assign(hi, {
 
 // With "Auto" the agent follows whatever is spoken, so the third example shows
 // a code-mixed question.
-const auto = { ...en, ex3: "Inverter power par trace noisy aa raha hai, kya karu?" };
+const auto = { ...en, ex3: "Pulse-3 par E21 error aa raha hai, kya check karu?" };
 
 export const STRINGS = { auto, en, hi, kn, ta, mr, bn, ml, or, kok, bho };
 
