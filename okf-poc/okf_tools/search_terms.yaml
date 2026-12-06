@@ -1,0 +1,65 @@
+# Word lists for okf_tools/search.py. Add a word here, not a rule in the code.
+
+# Words that say what kind of question it is. Keys are the kinds the search knows.
+kinds:
+  price: [price, cost, rate, mrp]
+  warranty: [warranty, guarantee]
+  scheme: [scheme, discount, offer, subsidy]
+  fault: [error, fault, fix, frozen, stuck, broken, problem, repair]
+
+# Other ways to write a word (inflections, Hindi, Kannada, Tamil; native script and Latin).
+# Each form is replaced by its key before matching.
+synonyms:
+  price: [prices, pricing, kimat, keemat, qeemat, daam, bele, vilai, कीमत, क़ीमत, दाम, मूल्य, ಬೆಲೆ, ದರ, விலை]
+  cost: [costs]
+  warranty: [warrantee, वारंटी, वॉरंटी, ವಾರಂಟಿ, ಖಾತರಿ, வாரண்டி, உத்தரவாதம்]
+  guarantee: [guaranty, गारंटी, ಗ್ಯಾರಂಟಿ, கேரண்டி]
+  scheme: [schemes, yojana, योजना, स्कीम, ಯೋಜನೆ, ಸ್ಕೀಮ್, திட்டம்]
+  discount: [discounts, chhoot, छूट, डिस्काउंट, ರಿಯಾಯಿತಿ, தள்ளுபடி]
+  error: [errors, एरर, त्रुटि, ಎರರ್, ದೋಷ, பிழை]
+  fault: [faults, खराबी, ख़राबी]
+  fix: [fixed, fixing, theek, ठीक, ಸರಿಪಡಿಸ, சரிசெய்]
+  frozen: [freeze, freezes, froze, hang, hangs, hanging, hung]
+  broken: [not working, "doesn't work", "does not work", kharab, खराब, ख़राब]
+  battery: [batteries, बैटरी, ಬ್ಯಾಟರಿ, பேட்டரி]
+  hours: [hour, hrs, ghante, ghanta, घंटे, घंटा, ಗಂಟೆ, மணி நேரம்]
+  months: [month, mahine, mahina, महीने, महीना, ತಿಂಗಳು, மாதம்]
+  wifi: [wi-fi, wi fi, वाई-फाई, वाईफाई, ವೈಫೈ, வைஃபை]
+  weight: [weigh, weighs, vajan, वजन, वज़न, ತೂಕ, எடை]
+
+# Words that carry no meaning for matching.
+stopwords: [a, an, the, of, is, are, was, what, which, who, when, where, why, how, do, does, did,
+  i, it, its, to, on, in, at, for, with, and, or, there, have, has, had, can, could, will, would,
+  my, me, we, our, you, your, be, been, this, that, these, those, many, much, long, need, any,
+  mean, means, keeps, coming, back, under, covered, showing, please, tell, about, new,
+  kya, ki, ka, ke, ko, se, hai, hain, mein, par, kitni, kitna, kitne, chalti, chalta, hota, hoti]
+
+# English letter names as written in Devanagari, to read spelled-out model names.
+devanagari_letters:
+  ए: a
+  बी: b
+  सी: c
+  डी: d
+  ई: e
+  एफ: f
+  जी: g
+  एच: h
+  आई: i
+  जे: j
+  के: k
+  एल: l
+  एम: m
+  एन: n
+  ओ: o
+  पी: p
+  क्यू: q
+  आर: r
+  एस: s
+  टी: t
+  यू: u
+  वी: v
+  डब्ल्यू: w
+  एक्स: x
+  वाई: y
+  ज़ेड: z
+  जेड: z

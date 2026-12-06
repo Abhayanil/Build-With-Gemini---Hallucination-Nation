@@ -8,5 +8,8 @@ __pycache__/
 *.sqlite
 *.db
 index/
+# Unanswered questions recorded by a local run (POST /gaps)
+gaps.jsonl
+gaps.jsonl.tmp
 # Held-out evaluation data is kept off the repo until final evaluation
 evals/heldout/

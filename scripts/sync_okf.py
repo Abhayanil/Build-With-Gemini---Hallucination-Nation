@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 import yaml
@@ -34,6 +35,7 @@ sys.path.insert(0, str(ROOT / "okf-poc"))
 
 from okf import Entry, load_entry, validate_corpus
 
+from voice_agent.clock import local_today
 from voice_agent.kb.entries import render_entry
 
 OKF_KB = ROOT / "okf-poc" / "kb"
@@ -126,6 +128,27 @@ def render_facts(entries: list[Entry]) -> str:
     return json.dumps(records, indent=2, ensure_ascii=False) + "\n"
 
 
+def next_boundary(entries: list[Entry], today: date) -> tuple[date, list[str]] | None:
+    """The first day after `today` on which the served entries change, and the ids involved.
+
+    An approved entry starts being served on `effective_from` and stops the day after
+    `effective_to`. The agent's index filters by date at query time, so nothing has to be
+    rebuilt on that day; this is for people, and for checking that a change is coming.
+    """
+    days: dict[date, list[str]] = {}
+    for entry in entries:
+        if entry.status.value != "approved":
+            continue
+        if entry.effective_from > today:
+            days.setdefault(entry.effective_from, []).append(entry.id)
+        if entry.effective_to and entry.effective_to >= today:
+            days.setdefault(entry.effective_to + timedelta(days=1), []).append(entry.id)
+    if not days:
+        return None
+    day = min(days)
+    return day, sorted(set(days[day]))
+
+
 def _generated_from(file: Path) -> str | None:
     """The OKF path a generated agent entry came from, or None for a hand-written one."""
     text = file.read_text(encoding="utf-8")
@@ -187,6 +210,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--okf-kb", type=Path, default=OKF_KB)
     parser.add_argument("--knowledge", type=Path, default=KNOWLEDGE)
     parser.add_argument("--check", action="store_true", help="report differences, change nothing")
+    parser.add_argument(
+        "--today",
+        type=date.fromisoformat,
+        default=None,
+        help="report the next served-entry change after this day (default: today in India)",
+    )
     args = parser.parse_args(argv)
 
     writes, deletes, problems = plan(args.okf_kb, args.knowledge)
@@ -195,6 +224,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR {problem}")
     if problems:
         return 1
+
+    # The knowledge base is valid here, so every file loads.
+    okf_entries = [load_entry(file) for file in sorted(args.okf_kb.rglob("*.md"))]
+    boundary = next_boundary(okf_entries, args.today or local_today())
+    if boundary:
+        day, ids = boundary
+        print(f"Next change in what is served: {day.isoformat()} ({', '.join(ids)})")
 
     for target in writes:
         print(f"{'differs' if target.exists() else 'missing'}: {target.relative_to(base)}")

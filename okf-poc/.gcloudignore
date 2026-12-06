@@ -1,0 +1,13 @@
+# What `gcloud run deploy --source okf-poc` must not upload (docs/DEPLOY.md).
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+gaps.jsonl
+tests/
+evals/
+inbox/
+issues/
