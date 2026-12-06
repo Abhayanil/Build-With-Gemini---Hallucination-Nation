@@ -16,6 +16,7 @@ import statistics
 import sys
 import time
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -96,7 +97,8 @@ async def run(cases: list[dict[str, Any]]) -> list[Outcome]:
     outcomes = []
     for case in cases:
         started = time.perf_counter()
-        result = await answerer.answer(case["q"], language=case["lang"], session_id="eval")
+        as_of = date.fromisoformat(str(case["as_of"])) if case.get("as_of") else None
+        result = await answerer.answer(case["q"], language=case["lang"], session_id="eval", as_of=as_of)
         seconds = time.perf_counter() - started
         correct, detail = score(case, result)
         outcomes.append(

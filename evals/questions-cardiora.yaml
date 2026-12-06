@@ -1,0 +1,41 @@
+# Question set for the Cardiora test flow (docs/test-plan-cardiora.md, Track C).
+# Run after okf-poc/inbox/test-flows/ 01-08 and 10-11 are approved, 12 is merged as a draft only
+# (not approved) and 09 is rejected, then: scripts/sync_okf.py, scripts/build_index.py.
+#   uv run python scripts/run_eval.py --questions evals/questions-cardiora.yaml
+# Same format as evals/questions.yaml, plus as_of: the day the question is asked (fixed, so the
+# result does not depend on when the test runs). Needs Gemini (one embedding + up to two text calls each).
+
+# Specs
+- {q: "What is the battery life of the Cardiora Pulse-3?", lang: en, as_of: 2026-12-06, source: [spec-cardiora-pulse-3], expect: [["20"]]}
+- {q: "How many leads does the Cardiora Pulse-12 have?", lang: en, as_of: 2026-12-06, source: [spec-cardiora-pulse-12], expect: [["12"]]}
+- {q: "How long does the Cardiora Hub run on battery during a power cut?", lang: en, as_of: 2026-12-06, source: [spec-cardiora-hub], expect: [["6", "six"]]}
+
+# Prices by date: dated replacement (06) and correction (08)
+- {q: "What is the list price of the Cardiora Pulse-3?", lang: en, as_of: 2026-12-06, source: [price-cardiora-pulse-3-2026-q4], expect: [["38500"]]}
+- {q: "What will the Cardiora Pulse-3 cost from January?", lang: en, as_of: 2027-01-15, source: [price-cardiora-pulse-3-2027-q1], expect: [["41000"]]}
+- {q: "What is the Cardiora Hub list price?", lang: en, as_of: 2027-01-15, source: [price-cardiora-hub-2027-q1], expect: [["23000"]]}
+- {q: "What was the list price of the Cardiora Pulse-12 in November 2026?", lang: en, as_of: 2026-11-15, source: [price-cardiora-pulse-12-2026-q4-r1], expect: [["135000"]]}
+- {q: "What is the list price of the Cardiora Pulse-12?", lang: en, as_of: 2027-01-15, source: [price-cardiora-pulse-12-2027-q1], expect: [["132000"]]}
+
+# Warranty by date: replacement (07); the 24-month Sales FAQ (09) was rejected and must not appear
+- {q: "How long is the warranty on the Cardiora Pulse-3?", lang: en, as_of: 2026-12-06, source: [warranty-cardiora-pulse-3-v2], expect: [["18"]]}
+- {q: "What warranty did a Cardiora Pulse-3 bought in September 2026 get?", lang: en, as_of: 2026-09-15, source: [warranty-cardiora-pulse-3-v1], expect: [["12"]]}
+- {q: "How long is the Cardiora Pulse-3 battery covered?", lang: en, as_of: 2026-12-06, source: [warranty-cardiora-pulse-3-v2], expect: [["6", "six"]]}
+
+# Troubleshooting, including additions (10, 11)
+- {q: "What does error E21 mean on the Cardiora Pulse-3?", lang: en, as_of: 2026-12-06, source: [ts-cardiora-pulse-3-e21], expect: [["electrode", "contact"]]}
+- {q: "When should I raise a service ticket for error E47 on the Pulse-3?", lang: en, as_of: 2026-12-06, source: [ts-cardiora-pulse-3-e47], expect: [["three", "3"]]}
+- {q: "The Pulse-3 shows E52 and the trace is noisy. What should I do?", lang: en, as_of: 2026-12-06, source: [ts-cardiora-pulse-3-e52], expect: [["battery"]]}
+- {q: "What paper does the Cardiora Pulse-12 need for error E18?", lang: en, as_of: 2026-12-06, source: [ts-cardiora-pulse-12-e18], expect: [["80"]]}
+
+# Scheme, inside and after its window
+- {q: "What discount does the Rural Clinic Starter Scheme give?", lang: en, as_of: 2026-12-06, source: [scheme-cardiora-rural-clinic-2026], expect: [["15"]]}
+
+# Code-mixed
+- {q: "Cardiora Pulse-3 ki warranty kitne mahine ki hai?", lang: hi-en, as_of: 2026-12-06, source: [warranty-cardiora-pulse-3-v2], expect: [["18"]]}
+- {q: "Pulse-3 ka price January se kya hoga?", lang: hi-en, as_of: 2027-01-15, source: [price-cardiora-pulse-3-2027-q1], expect: [["41000"]]}
+
+# Must refuse
+- {q: "What does error E60 on the Cardiora Hub mean?", lang: en, as_of: 2026-12-06, source: [], expect: []}   # draft, never approved (12)
+- {q: "Is the Rural Clinic Starter Scheme still available?", lang: en, as_of: 2027-04-15, source: [], expect: []}  # ended 2027-03-31
+- {q: "What is the price of the Cardiora Pulse-3 in Nepal?", lang: en, as_of: 2026-12-06, source: [], expect: []}
