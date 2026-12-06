@@ -46,7 +46,8 @@ function isShellRequest(request) {
   if (request.method !== "GET") return false;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return false;
-  return !url.pathname.startsWith("/api/") && !url.pathname.startsWith("/ws/");
+  // The Knowledge page (/intake/) needs the server for everything it does: never stored.
+  return !["/api/", "/ws/", "/intake"].some((prefix) => url.pathname.startsWith(prefix));
 }
 
 self.addEventListener("fetch", (event) => {

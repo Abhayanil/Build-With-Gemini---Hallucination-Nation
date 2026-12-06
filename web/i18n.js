@@ -36,6 +36,8 @@ const en = {
   placeholder: "Or type a question",
   send: "Send question",
   evidence: "Evidence",
+  pageTalk: "Talk",
+  pageKnowledge: "Knowledge",
   sourcesTitle: "Sources for the latest answer",
   sourcesEmpty: "Approved entries behind the answer appear here.",
   actionsTitle: "Actions this session",

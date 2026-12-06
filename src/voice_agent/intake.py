@@ -7,6 +7,10 @@ against `okf-poc/kb`, and the page opens a pull request. Once that is approved a
 The intake code stays in `okf-poc/` (its own project and tests). This module only makes it
 importable, hands it the app's settings and returns its FastAPI app for mounting. Where
 `okf-poc/` is absent (the Cloud Run image leaves it out), the app runs without intake.
+
+The page is okf-poc's own file, shown in Bolo's shell: `bolo_page` adds the app's header
+(brand, the Talk / Knowledge switch, the theme button) and `web/intake.css`, which gives it
+Bolo's colours and type. Nothing is copied, so a change to the okf-poc page shows up here.
 """
 
 from __future__ import annotations
@@ -24,6 +28,57 @@ logger = logging.getLogger(__name__)
 
 OKF_ROOT = Path(__file__).resolve().parents[2] / "okf-poc"
 MOUNT_PATH = "/intake"
+PAGE = Path("okf_tools") / "web" / "index.html"
+
+# Addresses are relative to /intake/, so "../" is the voice page and its files.
+_HEAD = """\
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../intake.css">
+<script>
+  // The theme chosen on the Talk page, applied before first paint.
+  document.documentElement.dataset.theme = "light";
+  try {
+    if (localStorage.getItem("voice-agent.theme") === "dark") document.documentElement.dataset.theme = "dark";
+  } catch (_) {}
+</script>
+"""
+_HEADER = """\
+<header class="bolo-top">
+  <a class="brand" href="../" aria-label="Bolo, the Talk page">
+    <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+      <rect width="32" height="32" rx="9" />
+      <path d="M5 17h6l2.5-6 4 12 3-9 1.5 3H27" />
+    </svg>
+    <span>Bolo</span>
+  </a>
+  <nav class="pages" aria-label="Pages">
+    <a href="../">Talk</a>
+    <a href="./" aria-current="page">Knowledge</a>
+  </nav>
+  <button id="bolo-theme" class="icon-btn" type="button" aria-label="Switch between light and dark">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" /></svg>
+  </button>
+</header>
+<script>
+  document.getElementById("bolo-theme").addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem("voice-agent.theme", next); } catch (_) {}
+  });
+</script>
+"""
+
+
+def bolo_page(html: str) -> str:
+    """The okf-poc intake page inside Bolo's shell: its header, colours and type.
+
+    A page without the expected `</head>` and `<body>` is returned as it is.
+    """
+    if html.count("</head>") != 1 or html.count("<body>") != 1:
+        logger.warning("The intake page has no plain </head> and <body>; shown without Bolo's shell.")
+        return html
+    return html.replace("</head>", _HEAD + "</head>").replace("<body>", "<body>\n" + _HEADER)
 
 
 def _share_settings(settings: Settings) -> None:

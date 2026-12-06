@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from voice_agent.app import create_app
 from voice_agent.config import Settings
-from voice_agent.intake import _share_settings, build_intake_app
+from voice_agent.intake import OKF_ROOT, PAGE, _share_settings, bolo_page, build_intake_app
 
 ROOT = Path(__file__).resolve().parents[1]
 READY_MADE = ROOT / "okf-poc" / "inbox" / "test-flows" / "01-product-specs.md"
@@ -32,15 +32,43 @@ def test_the_app_serves_the_intake_page_and_says_so(client: TestClient) -> None:
 
     page = client.get("/intake/")
     assert page.status_code == 200
-    assert "Knowledge intake" in page.text
+    assert "knowledge base" in page.text
     # Relative, so the page calls /intake/api/... here and /api/... when run on its own.
     assert 'fetch("api/health")' in page.text
-    assert 'fetch("/api/' not in page.text and "fetch(`/api/" not in page.text
+    assert 'fetch("/' not in page.text and "fetch(`/" not in page.text
 
     # Without the trailing slash those relative addresses would point at the voice app.
     bare = client.get("/intake", follow_redirects=False)
     assert bare.status_code in (307, 308)
     assert bare.headers["location"].endswith("/intake/")
+
+
+def test_the_knowledge_page_wears_bolos_shell(client: TestClient) -> None:
+    page = client.get("/intake/").text
+
+    # Bolo's stylesheet comes after the page's own styles, so its colours and type win.
+    assert page.index("</style>") < page.index('href="../intake.css"') < page.index("</head>")
+    # The header with the page switch is the first thing in the body.
+    assert page.index("<body>") < page.index('class="bolo-top"') < page.index("<main>")
+    assert '<a href="../">Talk</a>' in page
+    assert '<a href="./" aria-current="page">Knowledge</a>' in page
+    # The stylesheet and the font it names are served by the voice app.
+    assert client.get("/intake.css").status_code == 200
+    assert client.get("/fonts/anek-latin.woff2").status_code == 200
+    # The okf-poc page on its own is untouched.
+    assert "bolo-top" not in (OKF_ROOT / PAGE).read_text(encoding="utf-8")
+
+
+def test_the_talk_page_links_to_the_knowledge_page(client: TestClient) -> None:
+    page = client.get("/").text
+    assert '<a href="intake/" data-i18n="pageKnowledge">Knowledge</a>' in page
+    # Hidden until /api/health says the Knowledge page is served here.
+    assert '<nav id="pages" class="pages" aria-label="Pages" hidden>' in page
+
+
+def test_a_page_without_the_expected_markers_is_shown_unchanged() -> None:
+    odd = "<html><body class='x'><p>hello</p></body></html>"
+    assert bolo_page(odd) == odd
 
 
 def test_intake_and_voice_app_keep_their_own_health_routes(client: TestClient) -> None:

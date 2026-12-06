@@ -8,12 +8,13 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, WebSocket
-from fastapi.responses import RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from voice_agent.config import Settings, get_settings
 from voice_agent.intake import MOUNT_PATH as INTAKE_PATH
-from voice_agent.intake import build_intake_app
+from voice_agent.intake import OKF_ROOT, bolo_page, build_intake_app
+from voice_agent.intake import PAGE as INTAKE_PAGE
 from voice_agent.kb import build_knowledge_base
 from voice_agent.live import GeminiTextModel, run_live_session
 from voice_agent.live.answering import verifier_from_settings
@@ -79,7 +80,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     if intake is not None:
-        # The knowledge upload page and its API (voice_agent/intake.py).
+        # The Knowledge page: okf-poc's page in Bolo's shell. Declared before the mount, so
+        # this answers /intake/ and the mounted app answers everything under it (its API).
+        @app.get(f"{INTAKE_PATH}/", include_in_schema=False)
+        def intake_page() -> HTMLResponse:
+            page = (OKF_ROOT / INTAKE_PAGE).read_text(encoding="utf-8")
+            return HTMLResponse(bolo_page(page), headers={"Cache-Control": "no-cache"})
+
         app.mount(INTAKE_PATH, intake, name="intake")
 
         @app.get(INTAKE_PATH, include_in_schema=False)

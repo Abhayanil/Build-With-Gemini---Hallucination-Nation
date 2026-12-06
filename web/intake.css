@@ -1,0 +1,221 @@
+/* Bolo's look for the Knowledge page (/intake/).
+
+   The page itself is okf-poc/okf_tools/web/index.html. The app adds this stylesheet after
+   the page's own styles (voice_agent/intake.py), so the colours, type and header here
+   replace the page's defaults. The tokens are the ones in styles.css: keep them the same. */
+
+@font-face {
+  font-family: "Anek";
+  src: url("fonts/anek-latin.woff2") format("woff2");
+  font-weight: 100 800;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC,
+    U+2122, U+2191, U+2193, U+2212, U+2215;
+}
+/* The rupee sign lives in this file. */
+@font-face {
+  font-family: "Anek";
+  src: url("fonts/anek-devanagari.woff2") format("woff2");
+  font-weight: 100 800;
+  font-display: swap;
+  unicode-range: U+0900-097F, U+1CD0-1CF9, U+200C-200D, U+20A8, U+20B9, U+25CC, U+A830-A839, U+A8E0-A8FF;
+}
+
+:root {
+  color-scheme: light;
+
+  --bg: #f5f2ea;
+  --surface: #fffdf8;
+  --surface-2: #ece8dc;
+  --border: #dcd6c6;
+  --text: #16211d;
+  --muted: #5a665f;
+  --accent: #0a6b5c;
+  --accent-soft: #d9ece5;
+  --on-accent: #ffffff;
+  --ok: #14713a;
+  --danger: #a8231b;
+  --danger-bg: #fbe9e6;
+  --warn: #7a4b00;
+  --warn-bg: #fdf0cf;
+  --warn-border: #e0b450;
+  --shadow: 0 1px 2px rgb(22 33 29 / 6%), 0 8px 24px rgb(22 33 29 / 6%);
+
+  --font: "Anek", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari",
+    "Nirmala UI", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --radius: 16px;
+  --gutter: 16px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #0d1412;
+  --surface: #151e1b;
+  --surface-2: #1f2a26;
+  --border: #2e3b36;
+  --text: #e9efea;
+  --muted: #9fada6;
+  --accent: #5ccdb6;
+  --accent-soft: #143930;
+  --on-accent: #06211c;
+  --ok: #5fcf86;
+  --danger: #ff9a90;
+  --danger-bg: #3a1a17;
+  --warn: #ffd27a;
+  --warn-bg: #33270c;
+  --warn-border: #7d6220;
+  --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 8px 24px rgb(0 0 0 / 30%);
+}
+
+body {
+  font: 400 1.0625rem/1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------------------------------------------------------------- header */
+
+.bolo-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  /* As wide as the page's own column. */
+  max-width: 860px;
+  margin: 0 auto;
+  padding: calc(12px + env(safe-area-inset-top)) var(--gutter) 12px;
+}
+
+.bolo-top svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.bolo-top .brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  font-size: 1.125rem;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.005em;
+  text-decoration: none;
+}
+
+.bolo-top .mark {
+  flex: none;
+  width: 36px;
+  height: 36px;
+}
+
+.bolo-top .mark rect {
+  fill: var(--accent);
+  stroke: none;
+}
+
+.bolo-top .mark path {
+  stroke: var(--on-accent);
+  stroke-width: 2;
+}
+
+.bolo-top .icon-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.bolo-top .icon-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* The page switch. The same rules are in styles.css for the Talk page. */
+.pages {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.pages a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.pages a:hover {
+  color: var(--text);
+}
+
+.pages a[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+@media (max-width: 480px) {
+  .bolo-top .brand span {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- page */
+
+main {
+  padding-top: 16px;
+}
+
+h1 {
+  font-size: 1.5rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.card {
+  box-shadow: var(--shadow);
+}
+
+#health:not(:empty) {
+  margin-bottom: 12px;
+}
+
+button {
+  border-radius: 999px;
+}
+
+button.link {
+  border-radius: 6px;
+}
+
+input[type="text"],
+input[type="search"],
+input[type="date"] {
+  border-radius: 12px;
+}
+
+:focus-visible,
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

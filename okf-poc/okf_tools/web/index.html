@@ -494,7 +494,7 @@ async function loadMine() {
   const mark = (st, [text, kind]) => { st.textContent = text; st.className = "pill" + (kind ? " " + kind : ""); };
   if (!githubReady) { pills.forEach(st => mark(st, ["Status unavailable: GitHub is not set up here", ""])); return; }
   try {
-    const r = await fetch("/api/submissions?n=" + items.map(s => s.number).join(","));
+    const r = await fetch("api/submissions?n=" + items.map(s => s.number).join(","));
     if (!r.ok) throw new Error();
     for (const s of (await r.json()).submissions) if (pills.has(s.number)) mark(pills.get(s.number), STAGES[s.stage] || STAGES.unknown);
   } catch { pills.forEach(st => mark(st, STAGES.unknown)); }
@@ -511,7 +511,7 @@ $("kbForm").addEventListener("submit", async (ev) => {
   setStatus("kbStatus", "Searching…", "", true);
   const box = $("kbHits"); box.replaceChildren(); box.classList.add("hidden");
   try {
-    const r = await fetch(`/search?q=${encodeURIComponent(q)}&limit=5` + (day ? `&as_of=${day}` : ""));
+    const r = await fetch(`search?q=${encodeURIComponent(q)}&limit=5` + (day ? `&as_of=${day}` : ""));
     if (!r.ok) throw new Error(await errorMessage(r));
     const { as_of, hits } = await r.json();
     if (!hits.length) { setStatus("kbStatus", `No approved entry matches “${q}” on ${date(as_of)}. The voice agent would say it doesn't know.`, "warn"); return; }

@@ -173,7 +173,8 @@ What exists:
 
 1. **Intake.** `okf-poc/okf_tools/server.py` is a small upload page and API. The app serves
    it at `/intake/` when it runs from a checkout (`src/voice_agent/intake.py` mounts it and
-   passes on the Gemini and GitHub settings; the page header links to it). A Gemini text
+   passes on the Gemini and GitHub settings, and shows the page in Bolo's header, colours
+   and type from `web/intake.css`; a Talk / Knowledge switch in the header joins the two pages). A Gemini text
    call (the structurer) drafts entries from the uploaded document with status forced to
    draft, the bookkeeper checks them against `okf-poc/kb` for conflicts and replaced
    entries, and the tool opens a pull request. It is not deployed: `okf-poc/` is excluded
