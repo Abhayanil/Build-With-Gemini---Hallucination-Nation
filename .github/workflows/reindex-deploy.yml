@@ -71,6 +71,10 @@ jobs:
       - run: uv sync --frozen
       # The scheduled run deploys whatever is on main, so check it first.
       - run: uv run pytest -q
+        env:
+          # The tests run before the sign-in below and must not need Google Cloud: with
+          # Vertex AI on, importing the app would look for credentials that are not there yet.
+          GOOGLE_GENAI_USE_VERTEXAI: "false"
       - uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
