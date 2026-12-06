@@ -23,7 +23,8 @@ src/voice_agent/
   live/             Gemini Live bridge, tools, answering and verifier
   app.py            FastAPI app
 web/                Browser client (static, no build step)
-scripts/            Knowledge validation and index build
+scripts/            Knowledge validation, index build, evaluation
+evals/              Question set for the evaluation
 tests/              Tests, one folder per component
 data/               Runtime files (git-ignored)
 ```
@@ -59,6 +60,16 @@ Open http://127.0.0.1:8000 and allow microphone access.
 
 Rebuild the index (`scripts/build_index.py`) whenever entries change or you switch
 Gemini credentials or embedding model.
+
+## Measure
+
+```bash
+uv run python scripts/run_eval.py
+```
+
+Runs the questions in `evals/questions.yaml` through the answer pipeline against the
+configured Gemini backend and reports accuracy, refusal rate and lookup time. It makes
+text and embedding calls only (no audio), so it costs very little.
 
 ## Test
 

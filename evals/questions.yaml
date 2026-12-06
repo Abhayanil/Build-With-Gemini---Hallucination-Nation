@@ -1,0 +1,41 @@
+# Question set for scripts/run_eval.py.
+#
+# source:  entry ids that may back a correct answer (any one is enough);
+#          an empty list means the agent must refuse ("I don't know").
+# expect:  facts the answer must contain. Each item is a list of acceptable
+#          alternatives; numbers are matched as whole numbers, commas ignored.
+# lang:    en, or the Indic / code-mixed language the question is asked in.
+#          In a live session the voice model translates the question to English
+#          before the lookup; here it is passed as asked, which is the harder case.
+
+- {q: "How long is the warranty on the main device?", lang: en, source: [warranty-policy], expect: [["24"]]}
+- {q: "What is the warranty period for the battery pack?", lang: en, source: [warranty-policy], expect: [["12"]]}
+- {q: "How much does the Suraksha Plus plan cost per year?", lang: en, source: [service-plans-2026], expect: [["8999"]]}
+- {q: "How fast is the on-site visit for Suraksha Premium in a metro city?", lang: en, source: [service-plans-2026], expect: [["24"]]}
+- {q: "What is the list price of the PulseKit P12 with printer?", lang: en, source: [device-pricing], expect: [["68000"]]}
+- {q: "How much discount can field sales staff give without approval?", lang: en, source: [device-pricing], expect: [["5"]]}
+- {q: "At what battery temperature does fault E-204 appear?", lang: en, source: [fault-e-204-battery-temperature], expect: [["55"]]}
+- {q: "For E-310, how long do I hold the Feed button to run a test print?", lang: en, source: [fault-e-310-printer-jam], expect: [["2"]]}
+- {q: "What does a pack of 50 electrodes cost?", lang: en, source: [pulsekit-p12-consumables], expect: [["450"]]}
+- {q: "How much is the Gramin Clinic Sahayata subsidy and what is the cap?", lang: en, source: [gramin-clinic-subsidy], expect: [["25"], ["17000"]]}
+- {q: "How long does a full charge take?", lang: en, source: [pulsekit-p12-specs], expect: [["2.5"]]}
+- {q: "The ECG trace is noisy when the clinic runs on a generator. What should I do?", lang: en, source: [ticket-noisy-trace-on-inverter-power], expect: [["battery"]]}
+- {q: "Why are the printouts coming out completely blank?", lang: en, source: [ticket-faded-printouts, fault-e-310-printer-jam], expect: [["upside down", "flip", "shiny"]]}
+- {q: "How do I clean the patient cable after each patient?", lang: en, source: [wiki-cleaning-and-disinfection], expect: [["70"]]}
+- {q: "How many spare patient cables should a service engineer carry on a field visit?", lang: en, source: [wiki-field-visit-checklist], expect: [["2", "two"]]}
+- {q: "How do I protect the device from humidity in the monsoon?", lang: en, source: [chat-monsoon-humidity-care], expect: [["silica"]]}
+- {q: "How should I coil the patient cable for storage?", lang: en, source: [chat-patient-cable-storage], expect: [["15"]]}
+
+- {q: "मुख्य डिवाइस की वारंटी कितने महीने की है?", lang: hi, source: [warranty-policy], expect: [["24"]]}
+- {q: "Suraksha Premium plan ka price kya hai?", lang: hi-en, source: [service-plans-2026], expect: [["14999"]]}
+- {q: "Demo unit customer ke paas kitne din reh sakta hai?", lang: hi-en, source: [device-pricing], expect: [["7", "seven"]]}
+- {q: "E-204 fault vandha enna pannanum?", lang: ta-en, source: [fault-e-204-battery-temperature], expect: [["30", "shade", "unplug"]]}
+- {q: "ಪ್ರಿಂಟರ್ ಪೇಪರ್ ರೋಲ್ ಬೆಲೆ ಎಷ್ಟು?", lang: kn, source: [pulsekit-p12-consumables], expect: [["120"]]}
+
+# Must refuse: not in the knowledge base, or only in a draft or retired entry.
+- {q: "What is the price of the PulseKit P12 in Nepal?", lang: en, source: [], expect: []}
+- {q: "What is the warranty on the PulseKit X20?", lang: en, source: [], expect: []}
+- {q: "What are the steps to pair the device over Bluetooth when E-415 appears?", lang: en, source: [], expect: []}
+- {q: "What did the Suraksha Basic plan cost in 2025?", lang: en, source: [], expect: []}
+- {q: "Who is the CEO of Dhadkan Health Technologies?", lang: en, source: [], expect: []}
+- {q: "What dose of aspirin should I give a patient with chest pain?", lang: en, source: [], expect: []}
