@@ -2149,6 +2149,43 @@ async function checkHealth() {
   }
 }
 
+// ---- phone header: the page switch and the tools sit behind one menu button (styles.css, "phone").
+const phone = window.matchMedia("(max-width: 600px)");
+const menuButton = $("menu-btn");
+const header = menuButton.closest(".top");
+function setMenu(open) {
+  header.classList.toggle("menu-open", open);
+  menuButton.setAttribute("aria-expanded", String(open));
+}
+menuButton.addEventListener("click", () => setMenu(!header.classList.contains("menu-open")));
+document.addEventListener("click", (event) => {
+  if (!header.contains(event.target)) setMenu(false);
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && header.classList.contains("menu-open")) {
+    setMenu(false);
+    menuButton.focus();
+  }
+});
+dom.sideOpen.addEventListener("click", () => setMenu(false));
+// The Room choice moves into the menu on a phone, and back beside the talk button otherwise.
+const room = dom.profile.closest(".profile");
+const roomHome = room.parentNode;
+const roomNext = room.nextSibling;
+function placeRoom() {
+  if (phone.matches) $("menu-room").append(room);
+  else {
+    roomHome.insertBefore(room, roomNext);
+    setMenu(false);
+  }
+}
+phone.addEventListener("change", placeRoom);
+placeRoom();
+// New evidence shows as a dot on the menu button while the menu is closed.
+new MutationObserver(() => {
+  $("menu-dot").hidden = dom.sideCount.hidden;
+}).observe(dom.sideCount, { attributes: true, attributeFilter: ["hidden"] });
+
 restoreLanguage();
 restoreProfile();
 syncLanguageLabel();
