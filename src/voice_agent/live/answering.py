@@ -22,6 +22,7 @@ from voice_agent.contracts import (
     TextModel,
 )
 from voice_agent.genai_client import make_client
+from voice_agent.live import usage
 
 logger = logging.getLogger(__name__)
 
@@ -190,6 +191,7 @@ class GroundedAnswerer:
     async def _retrieve(self, question: str, day: date) -> list[RetrievedChunk]:
         # Whole entries, not single sections: the section that matched best is not always
         # the one that holds the fact.
+        usage.record_lookup()
         chunks = await asyncio.to_thread(
             self._kb.search, question, top_k=self._top_k, whole_entries=True, as_of=day
         )
@@ -285,6 +287,7 @@ class GeminiTextModel:
                 thinking_config=types.ThinkingConfig(thinking_budget=0),
             ),
         )
+        usage.record_text_call(self._model, getattr(response, "usage_metadata", None))
         data = json.loads(response.text or "")
         if not isinstance(data, dict):
             raise TypeError("text model did not return a JSON object")
