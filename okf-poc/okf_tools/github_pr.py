@@ -134,3 +134,27 @@ def open_pr(intake, body: str) -> str:
     except Exception:  # labels are a convenience; the PR body already has the conflict report
         pass
     return pr["html_url"]
+
+
+def _stage(pr: dict) -> str:
+    """Where a knowledge PR is, in the uploader's words. kb-approved is set by .github/workflows/okf-approve.yml."""
+    labels = {lb["name"] for lb in pr.get("labels", [])}
+    if pr.get("merged_at"):
+        return "live" if "kb-approved" in labels else "merged_unapproved"
+    if pr.get("state") == "closed":
+        return "closed"
+    if "kb-approved" in labels:
+        return "approved"
+    return "needs_decision" if "needs-human" in labels else "waiting"
+
+
+def pr_status(numbers: list[int]) -> list[dict]:
+    """The stage of each knowledge PR the uploader opened; a PR that can't be read is reported as unknown."""
+    repo, out = os.environ["GITHUB_REPO"], []
+    for n in numbers:
+        try:
+            pr = _call("GET", f"/repos/{repo}/pulls/{n}")
+            out.append({"number": n, "url": pr["html_url"], "title": pr["title"], "stage": _stage(pr)})
+        except Exception:
+            out.append({"number": n, "url": None, "title": None, "stage": "unknown"})
+    return out

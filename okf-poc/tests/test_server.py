@@ -118,3 +118,39 @@ def test_invalid_entries_file_returns_400_with_the_errors(client):
     bad = b"---\nid: Bad Id\ntype: warranty\ntitle: Warranty\nentity: e\neffective_from: 2026-01-01\nowner: o\n---\n"
     r = client.post("/api/intake", files={"file": ("w.md", bad)})
     assert r.status_code == 400 and "entry Bad Id: id: String should match pattern" in r.json()["detail"]
+
+
+def test_drafts_name_their_source_document(client):
+    r = client.post("/api/intake", files={"file": (DOC.name, DOC.read_bytes(), "text/markdown")})
+    assert r.status_code == 200
+    assert {d["source"] for d in r.json()["drafts"]} == {DOC.name}
+
+
+def test_submissions_report_each_pr_stage(client, monkeypatch):
+    prs = {
+        1: {"state": "open", "labels": []},
+        2: {"state": "open", "labels": [{"name": "needs-human"}]},
+        3: {"state": "open", "labels": [{"name": "kb-approved"}]},
+        4: {"state": "closed", "merged_at": "2026-12-01T00:00:00Z", "labels": [{"name": "kb-approved"}]},
+        5: {"state": "closed", "merged_at": "2026-12-01T00:00:00Z", "labels": []},
+        6: {"state": "closed", "merged_at": None, "labels": []},
+    }
+
+    def fake_call(method, path, body=None):
+        n = int(path.rsplit("/", 1)[1])
+        if n not in prs:
+            raise OSError("404")
+        return {**prs[n], "html_url": f"https://github.com/o/r/pull/{n}", "title": f"KB intake {n}"}
+
+    monkeypatch.setattr(github_pr, "_call", fake_call)
+    r = client.get("/api/submissions?n=1,2,3,4,5,6,9,1")
+    assert r.status_code == 200
+    assert [(s["number"], s["stage"]) for s in r.json()["submissions"]] == [
+        (1, "waiting"), (2, "needs_decision"), (3, "approved"), (4, "live"), (5, "merged_unapproved"),
+        (6, "closed"), (9, "unknown")]
+    assert client.get("/api/submissions?n=abc").status_code == 400
+
+
+def test_submissions_without_github(client, monkeypatch):
+    monkeypatch.delenv("GITHUB_TOKEN")
+    assert client.get("/api/submissions?n=1").json() == {"github": False, "submissions": []}

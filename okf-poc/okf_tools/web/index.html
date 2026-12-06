@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Knowledge intake</title>
+<title>Add to the knowledge base</title>
 <style>
   /* Same palette as the voice client (web/styles.css). No external assets. */
   :root {
@@ -24,7 +24,7 @@
   body { margin:0; font:16px/1.5 var(--font); color:var(--text); background:var(--bg); }
   main { max-width: 860px; margin: 0 auto; padding: 28px 16px 72px; }
   h1 { font-size: 1.5rem; margin: 0 0 4px; }
-  h2 { font-size: 1.05rem; margin: 28px 0 10px; display:flex; align-items:center; gap:8px; }
+  h2 { font-size: 1.05rem; margin: 28px 0 10px; display:flex; align-items:center; gap:8px; flex-wrap: wrap; }
   h2:focus { outline: none; }
   p { margin: 0 0 12px; }
   .lead { color: var(--muted); }
@@ -32,96 +32,123 @@
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; }
   .row { display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; }
   label { font-size: .85rem; color: var(--muted); display:block; margin-bottom: 4px; }
-  input[type=text] { padding: 10px 12px; border:1px solid var(--border); border-radius: 10px; font: inherit;
-                     width: 220px; background: var(--surface); color: var(--text); }
+  input[type=text], input[type=search], input[type=date] { padding: 10px 12px; border:1px solid var(--border); border-radius: 10px;
+                     font: inherit; width: 220px; background: var(--surface); color: var(--text); min-height: 44px; }
+  .grow { flex: 1 1 240px; display: flex; flex-direction: column; }
+  .grow input { width: 100%; }
   #drop { flex: 1 1 280px; border: 2px dashed var(--border); border-radius: var(--radius); padding: 18px; text-align: center;
           cursor: pointer; transition: border-color .15s, background-color .15s; }
   #drop:hover, #drop:focus-visible, #drop.over { border-color: var(--accent); background: var(--surface-2); outline: none; }
   #drop .name { font-weight: 600; display:block; overflow-wrap:anywhere; }
-  #drop .hint { color: var(--muted); font-size: .85rem; }
+  .hint { color: var(--muted); font-size: .85rem; }
+  ul.chips { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  ul.chips li { display: inline-flex; align-items: center; gap: 2px; background: var(--surface-2); border-radius: 99px;
+                padding: 2px 2px 2px 12px; font-size: .9rem; overflow-wrap: anywhere; }
+  ul.chips button { min-height: 32px; min-width: 32px; padding: 0; border-radius: 99px; background: transparent;
+                    border: 0; color: var(--muted); font-size: 1.15rem; line-height: 1; }
+  ul.chips button:hover { color: var(--danger); }
   button { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 10px; border: 1px solid var(--accent);
            background: var(--accent); color: var(--on-accent); cursor: pointer; min-height: 44px; }
   button.secondary { background: transparent; color: var(--accent); }
+  button.link { background: none; border: 0; padding: 4px; min-height: 0; color: var(--accent); font-weight: 500; font-size: .9rem; text-decoration: underline; }
   button:disabled { opacity: .45; cursor: not-allowed; }
-  button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  a { color: var(--accent); }
   .status { margin-top: 12px; font-size: .95rem; min-height: 1.5em; }
   .status:empty { margin-top: 0; min-height: 0; }
   .banner { padding: 10px 12px; border-radius: 10px; border: 1px solid; }
   .banner.bad { color: var(--danger); background: var(--danger-bg); border-color: var(--danger); }
   .banner.warn { color: var(--warn); background: var(--warn-bg); border-color: var(--warn-border); }
   .banner.ok { color: var(--ok); border-color: var(--ok); }
+  .banner button { margin-top: 8px; }
   .spinner { display:inline-block; width:1em; height:1em; border:2px solid currentColor; border-right-color: transparent;
              border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 8px; }
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
-  .pill { font-size: .75rem; font-weight: 500; padding: 1px 9px; border-radius: 99px; background: var(--surface-2); color: var(--muted); }
+  .pill { font-size: .75rem; font-weight: 500; padding: 1px 9px; border-radius: 99px; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
   .pill.bad { background: var(--danger-bg); color: var(--danger); }
   .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.ok { color: var(--ok); }
+  .summary ul { margin: 6px 0 0; padding-left: 20px; }
   .entry { border-top: 1px solid var(--border); padding: 14px 0; }
   .entry:first-child { border-top: 0; padding-top: 0; }
   .entry:last-child { padding-bottom: 0; }
-  .entry h3 { font-size: 1rem; margin: 0; }
+  .entry h3 { font-size: 1rem; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .meta { color: var(--muted); font-size: .9rem; margin: 2px 0 8px; }
-  .id { font-family: var(--mono); font-size: .8rem; color: var(--muted); }
+  .id { font-family: var(--mono); font-size: .75rem; color: var(--muted); margin-top: 6px; }
   dl.facts { display: grid; grid-template-columns: minmax(130px, max-content) 1fr; gap: 4px 16px; margin: 0; }
   dl.facts dt { color: var(--muted); }
   dl.facts dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   dl.facts .flag { color: var(--warn); }
   dl.facts .flag::before { content: "⚠ "; }
+  dl.facts .why { display: block; font-size: .8rem; }
+  details.group { border-top: 1px solid var(--border); padding: 10px 0; }
+  details.group:first-child { border-top: 0; padding-top: 0; }
+  details.group:last-child { padding-bottom: 0; }
+  details.group > summary { font-weight: 600; color: var(--text); }
+  details.group > div { margin-top: 12px; }
   ul.list { margin: 0; padding-left: 20px; }
   ul.list li + li { margin-top: 6px; }
-  .bad { color: var(--danger); } .warn { color: var(--warn); } .ok { color: var(--ok); }
   pre { white-space: pre-wrap; background: var(--surface-2); border-radius: 10px; padding: 12px; font: .85rem/1.45 var(--mono); margin: 10px 0 0; }
   details summary { cursor: pointer; color: var(--muted); }
   .hidden { display: none !important; }
-  .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  .bad { color: var(--danger); } .warn { color: var(--warn); } .ok { color: var(--ok); }
+  hr { border: 0; border-top: 1px solid var(--border); margin: 36px 0 0; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Knowledge intake</h1>
-  <p class="lead">Add a product sheet, price list, warranty policy or troubleshooting guide to the knowledge base the voice agent answers from.</p>
+  <h1>Add to the knowledge base</h1>
+  <p class="lead">Upload a product sheet, price list, warranty policy or troubleshooting guide. The voice agent answers only from approved knowledge.</p>
   <ol class="steps">
-    <li>Gemini reads the document and drafts knowledge entries. A file that already holds OKF entries skips this step.</li>
-    <li>We check them against what is already in the knowledge base.</li>
-    <li>You review and open a pull request. A maintainer approves it before the agent can use it.</li>
+    <li>Upload. Gemini turns the document into knowledge entries (files of ready-made entries skip this).</li>
+    <li>We compare them with what the knowledge base already says.</li>
+    <li>You send them for approval. The agent uses them once a maintainer approves.</li>
   </ol>
 
   <div class="card">
     <div id="health" class="status" role="status" aria-live="polite"></div>
     <div class="row">
       <div id="drop" role="button" tabindex="0" aria-describedby="dropHint">
-        <span id="dropName" class="name">Choose a document</span>
-        <span id="dropHint" class="hint">or drop it here · .md, .txt or .pdf, up to 5 MB each · up to 10 at once, checked in name order</span>
+        <span id="dropName" class="name">Choose documents</span>
+        <span id="dropHint" class="hint">or drop them here · .md, .txt or .pdf, up to 5 MB each · up to 10 at once</span>
       </div>
       <input id="file" type="file" accept=".md,.txt,.pdf" multiple class="hidden" aria-hidden="true" tabindex="-1">
       <div id="whoBox">
-        <label for="who">Your name <span class="hint">(shown on the pull request)</span></label>
+        <label for="who">Your name <span class="hint">(optional · shown to the maintainer)</span></label>
         <input id="who" type="text" autocomplete="name" maxlength="100">
       </div>
       <p id="signedIn" class="meta hidden"></p>
       <button id="go" disabled>Check document</button>
     </div>
+    <ul id="chosen" class="chips hidden" aria-label="Chosen documents"></ul>
+    <p id="orderHint" class="hint hidden" style="margin:8px 0 0">Checked in name order, each against the ones before it, so name them in the order they apply.</p>
     <div id="status" class="status" role="status" aria-live="polite"></div>
   </div>
 
   <section id="result" class="hidden" aria-labelledby="resultHead">
-    <h2 id="resultHead" tabindex="-1">Draft entries <span id="ndrafts" class="pill"></span></h2>
-    <p id="mode" class="meta"></p>
-    <div id="drafts" class="card"></div>
+    <h2 id="resultHead" tabindex="-1">Check result</h2>
+    <div id="summary" class="banner summary"></div>
 
-    <div id="updatesBox" class="hidden">
-      <h2>Changes to existing entries</h2>
-      <div class="card"><p class="meta">Applied when a maintainer approves. Replaced entries stay valid for past dates.</p>
-        <ul id="updates" class="list"></ul></div>
+    <div id="removedBox" class="hidden">
+      <h2 class="bad">Removed from this upload</h2>
+      <div class="card"><ul id="removed" class="list bad"></ul></div>
     </div>
 
-    <h2>Conflicts <span id="nconf" class="pill"></span></h2>
-    <div class="card"><ul id="conflicts" class="list"></ul></div>
-
     <div id="problemsBox" class="hidden">
-      <h2 class="bad">Must fix before a pull request</h2>
+      <h2 class="bad">Must be fixed before it can be sent</h2>
       <div class="card"><ul id="problems" class="list bad"></ul></div>
+    </div>
+
+    <div id="conflictsBox" class="hidden">
+      <h2 class="bad">Disagrees with the knowledge base <span id="nconf" class="pill bad"></span></h2>
+      <div class="card"><ul id="conflicts" class="list bad"></ul></div>
+    </div>
+
+    <div id="updatesBox" class="hidden">
+      <h2>Changes to current entries</h2>
+      <div class="card"><p class="meta">These happen only when a maintainer approves. Replaced entries still answer for past dates.</p>
+        <ul id="updates" class="list"></ul></div>
     </div>
 
     <div id="warningsBox" class="hidden">
@@ -129,16 +156,42 @@
       <div class="card"><ul id="warnings" class="list"></ul></div>
     </div>
 
-    <h2>Pull request</h2>
+    <h2>New entries <span id="ndrafts" class="pill"></span></h2>
+    <p id="mode" class="meta"></p>
+    <div id="drafts" class="card"></div>
+
+    <h2>Send for approval</h2>
     <div class="card">
-      <details><summary>Preview the pull request text and files</summary>
+      <details><summary>Preview what the maintainer will see (a GitHub pull request)</summary>
         <pre id="body"></pre><p class="meta" id="files" style="margin-top:8px"></p></details>
       <div class="row" style="margin-top:14px">
-        <button id="pr">Open pull request</button>
-        <button id="again" class="secondary">Check another document</button>
+        <button id="pr">Send for approval</button>
+        <button id="again" class="secondary">Start over</button>
       </div>
       <div id="prStatus" class="status" role="status" aria-live="polite"></div>
     </div>
+  </section>
+
+  <section id="mine" class="hidden" aria-labelledby="mineHead">
+    <h2 id="mineHead">My submissions <button id="mineRefresh" class="link" type="button">Refresh</button>
+      <button id="mineClear" class="link" type="button">Clear list</button></h2>
+    <div class="card"><ul id="mineList" class="list"></ul>
+      <p class="meta" style="margin:8px 0 0">Kept in this browser only.</p></div>
+  </section>
+
+  <hr>
+  <section aria-labelledby="kbHead">
+    <h2 id="kbHead">What the knowledge base says now</h2>
+    <form id="kbForm" class="card row" role="search">
+      <div class="grow">
+        <label for="kbQ">Search approved entries</label>
+        <input id="kbQ" type="search" placeholder="e.g. Pulse-3 price, warranty, E47" maxlength="200" required>
+      </div>
+      <div><label for="kbDate">On date</label><input id="kbDate" type="date"></div>
+      <button type="submit">Search</button>
+    </form>
+    <div id="kbStatus" class="status" role="status" aria-live="polite"></div>
+    <div id="kbHits" class="card hidden" style="margin-top:12px"></div>
   </section>
 </main>
 <script>
@@ -146,52 +199,67 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; };
 const MAX = 5 * 1024 * 1024, MAX_FILES = 10, TYPES = [".md", ".txt", ".pdf"];
 const TYPE_NAMES = { product_spec: "Product spec", pricing_scheme: "Price / scheme", troubleshooting: "Troubleshooting", warranty: "Warranty" };
+const STATUS_NAMES = { draft: "Waits for approval", approved: "Approved", superseded: "Replaced", deprecated: "Withdrawn" };
 const LABELS = { list_price_inr: "List price", warranty_months: "Warranty", battery_warranty_months: "Battery warranty",
   battery_hours: "Battery life", fault_code: "Fault code", escalate_to_service: "Needs service visit",
   escalation_condition: "Service visit when", scheme_name: "Scheme", weight_g: "Weight", ip_rating: "IP rating",
   wifi_supported: "Wi-Fi", leads: "Leads", category: "Category", connectivity: "Connectivity", meaning: "Meaning" };
 const dateFmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" });
-let chosen = [], current = null, busy = false;
+const FILE_PREFIX = /^(\S+\.(?:md|txt|pdf)): /i;
+let chosen = [], current = null, busy = false, kbEntries = null, githubReady = false;
 
 const label = (k) => LABELS[k] || (k.charAt(0).toUpperCase() + k.slice(1)).replace(/_/g, " ");
 const date = (s) => s ? dateFmt.format(new Date(s + "T00:00:00")) : "";
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const span = (from, to) => `from ${date(from)}` + (to ? ` to ${date(to)}` : "");
 function value(f) {
   if (typeof f.value === "boolean") return f.value ? "Yes" : "No";
   if (typeof f.value === "number") {
     if (/_inr$/.test(f.key)) return "₹" + f.value.toLocaleString("en-IN");
-    const unit = f.unit || (/_months$/.test(f.key) ? "months" : "");
+    const unit = f.unit || (/_months$/.test(f.key) ? "months" : /_hours$/.test(f.key) ? "hours" : "");
     return f.value.toLocaleString("en-IN") + (unit ? " " + unit : "");
   }
   return String(f.value) + (f.unit ? " " + f.unit : "");
 }
 function setStatus(id, text, kind, spin) {
   const n = $(id); n.replaceChildren();
-  if (!text) return;
+  if (!text) return null;
   const b = el("div", null, kind ? "banner " + kind : "");
   if (spin) b.append(el("span", null, "spinner"));
   b.append(text); n.append(b);
+  return b;
 }
+const list = (id, items, boxId) => { $(id).replaceChildren(...items.map(x => el("li", x))); if (boxId) $(boxId).classList.toggle("hidden", !items.length); };
 
 // ---- file choice
-// Several documents are checked in name order, each against the ones before it, so name
-// them in the order they apply (the server keeps this order).
-function pick(list) {
-  let files = Array.from(list || []).sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
+function pick(files) {
+  files = Array.from(files || []);
   const wrongType = files.find(f => !TYPES.some(t => f.name.toLowerCase().endsWith(t)));
   const tooBig = files.find(f => f.size > MAX);
-  const names = new Set(files.map(f => f.name));
   let problem = "";
-  if (wrongType) problem = `“${wrongType.name}” is not a .md, .txt or .pdf file.`;
-  else if (tooBig) problem = `“${tooBig.name}” is larger than 5 MB.`;
-  else if (files.length > MAX_FILES) problem = `Choose at most ${MAX_FILES} documents at a time.`;
-  else if (names.size !== files.length) problem = "Two of the documents have the same name. Rename one.";
-  if (problem) files = [];
-  setStatus("status", problem, problem ? "bad" : "");
-  chosen = files;
-  $("dropName").textContent = !chosen.length ? "Choose a document"
-    : chosen.length === 1 ? chosen[0].name : `${chosen.length} documents: ${chosen.map(f => f.name).join(", ")}`;
-  $("go").textContent = chosen.length > 1 ? "Check documents" : "Check document";
-  $("go").disabled = !chosen.length || busy || !!current;
+  if (wrongType) problem = `“${wrongType.name}” is not a .md, .txt or .pdf file. Choose those files only.`;
+  else if (tooBig) problem = `“${tooBig.name}” is larger than 5 MB. Split it or remove pages, then choose it again.`;
+  else if (files.length > MAX_FILES) problem = `You chose ${files.length} documents. Choose at most ${MAX_FILES} at a time.`;
+  else if (new Set(files.map(f => f.name)).size !== files.length) problem = "Two of the documents have the same name. Rename one.";
+  setStatus("status", problem, "bad");
+  setChosen(problem ? [] : files);
+}
+// Several documents are checked in name order, each against the ones before it (the server keeps this order).
+function setChosen(files) {
+  chosen = [...files].sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
+  const locked = busy || !!current;
+  $("dropName").textContent = !chosen.length ? "Choose documents" : chosen.length === 1 ? chosen[0].name : `${chosen.length} documents chosen`;
+  const ul = $("chosen"); ul.replaceChildren();
+  if (chosen.length > 1) for (const f of chosen) {
+    const li = el("li", f.name), x = el("button", "×");
+    x.type = "button"; x.setAttribute("aria-label", `Remove ${f.name}`); x.disabled = locked;
+    x.addEventListener("click", () => { setStatus("status", ""); setChosen(chosen.filter(c => c !== f)); });
+    li.append(x); ul.append(li);
+  }
+  ul.classList.toggle("hidden", chosen.length < 2); $("orderHint").classList.toggle("hidden", chosen.length < 2);
+  $("go").textContent = chosen.length > 1 ? `Check ${chosen.length} documents` : "Check document";
+  $("go").disabled = !chosen.length || locked;
 }
 const openPicker = () => { if (!busy && !current) $("file").click(); };
 $("drop").addEventListener("click", openPicker);
@@ -204,29 +272,43 @@ $("drop").addEventListener("drop", e => { if (!current && !busy) pick(e.dataTran
 // ---- server health
 fetch("api/health").then(r => r.json()).then(h => {
   const bits = [];
+  kbEntries = h.kb_entries; githubReady = !!h.github;
   if (h.user) {  // signed in through Identity-Aware Proxy: the name is not typed
     $("whoBox").classList.add("hidden"); $("signedIn").classList.remove("hidden");
-    $("signedIn").textContent = `Signed in as ${h.user}. Pull requests carry this address.`;
+    $("signedIn").textContent = `Signed in as ${h.user}. The maintainer sees this address.`;
   }
-  if (!h.gemini) bits.push("Gemini is not set up, so only files of ready-made OKF entries can be checked.");
-  if (!h.github) bits.push("GitHub is not set up, so pull requests can't be opened yet.");
+  if (!h.gemini) bits.push("Gemini is not set up, so only files of ready-made entries can be checked.");
+  if (!h.github) bits.push("GitHub is not set up, so nothing can be sent for approval from here yet.");
   if (bits.length) setStatus("health", bits.join(" "), "warn");
-  else setStatus("health", `Ready · knowledge base has ${h.kb_entries} ${h.kb_entries === 1 ? "entry" : "entries"}.`, "ok");
+  else setStatus("health", `Ready · the knowledge base has ${plural(h.kb_entries, "entry", "entries")}.`, "ok");
+  loadMine();
 }).catch(() => setStatus("health", "Can't reach the intake server. Check that it is running, then reload.", "bad"));
 
+// A message for the page from an error response: says what to fix, not how the parser failed.
+function friendly(detail) {
+  let msg = detail.replace(/^(.*?)The entries in this file have errors: /, "$1The entries in this file can't be read: ")
+                  .replace(/cannot read the YAML/gi, "its header (the fields at the top) is not valid");
+  if (/month must be in|day is out of range|invalid date|isoformat/i.test(detail))
+    msg = msg.replace(/\.?$/, ".") + " Dates must be real dates written YYYY-MM-DD, for example 2026-10-01.";
+  return msg;
+}
 async function errorMessage(r) {
   let detail = "";
   try { detail = (await r.json()).detail || ""; } catch {}
-  if (r.status === 422) return (typeof detail === "string" && /^[^:]+\.(md|txt|pdf): /i.test(detail) ? detail.split(": ")[0] + ": " : "")
-    + "Gemini couldn't turn this into valid knowledge entries. Check that it is a product sheet, price list, warranty policy or troubleshooting guide, and try again.";
-  if ([400, 401, 403, 409, 413, 415, 502, 503, 404].includes(r.status) && detail) return detail;
+  if (typeof detail !== "string") detail = "";
+  if (r.status === 422) return (detail.match(FILE_PREFIX) || [""])[0]
+    + "Gemini couldn't find product facts to turn into entries. Check that it is a product sheet, price list, warranty policy or troubleshooting guide.";
+  if ((r.status === 404 || r.status === 405) && /^(Not Found|Method Not Allowed)$/.test(detail))
+    return "This server doesn't support that yet. It may be an older version: ask the maintainer to update it.";
+  if ([400, 401, 403, 404, 409, 413, 415, 502, 503].includes(r.status) && detail) return friendly(detail);
   return `Something went wrong on the server (${r.status}). Try again; if it keeps happening, tell the maintainer.`;
 }
 
-// ---- check document
-$("go").addEventListener("click", async () => {
+// ---- check documents
+$("go").addEventListener("click", check);
+async function check() {
   if (!chosen.length || busy) return;
-  busy = true; $("go").disabled = true; $("drop").setAttribute("aria-disabled", "true");
+  busy = true; setChosen(chosen); $("drop").setAttribute("aria-disabled", "true");
   const many = chosen.length > 1;
   const fd = new FormData();
   if (many) chosen.forEach(f => fd.append("files", f)); else fd.append("file", chosen[0]);
@@ -234,9 +316,10 @@ $("go").addEventListener("click", async () => {
   const t0 = performance.now();
   const step = () => {
     const s = Math.round((performance.now() - t0) / 1000);
-    setStatus("status", `${s < 2 ? "Uploading" : many ? "Reading the documents" : "Gemini is reading the document"}… ${s}s`, "", true);
+    setStatus("status", `${s < 2 ? "Uploading" : many ? `Reading ${chosen.length} documents` : "Reading the document"}… ${s}s`, "", true);
   };
   step(); const timer = setInterval(step, 1000);
+  let failed = null;
   try {
     const r = await fetch(many ? "api/intake/bulk" : "api/intake", { method: "POST", body: fd });
     if (!r.ok) throw new Error(await errorMessage(r));
@@ -244,73 +327,133 @@ $("go").addEventListener("click", async () => {
     setStatus("status", "");
     render(current);
   } catch (e) {
-    setStatus("status", e instanceof TypeError ? "Can't reach the intake server. Check your connection and try again." : e.message, "bad");
+    failed = e instanceof TypeError ? "Can't reach the intake server. Check your connection and try again." : e.message;
   } finally {
     clearInterval(timer); busy = false;
-    $("drop").removeAttribute("aria-disabled"); $("go").disabled = !chosen.length || !!current;
+    $("drop").removeAttribute("aria-disabled"); setChosen(chosen);
   }
-});
+  if (failed) {
+    const b = setStatus("status", failed, "bad");
+    const name = (failed.match(FILE_PREFIX) || [])[1], bad = many && chosen.find(f => f.name === name);
+    if (bad) {  // one bad file in a bulk upload: offer to go on without it
+      const go = el("button", `Remove ${bad.name} and check the other ${plural(chosen.length - 1, "document", "documents")}`, "secondary");
+      go.addEventListener("click", () => { setStatus("status", ""); setChosen(chosen.filter(f => f !== bad)); check(); });
+      b.append(el("br"), go);
+    }
+  }
+}
+
+// Sort the warnings: the routine ready-made notice is said once, removed entries get their own section.
+function sortWarnings(warnings) {
+  const out = { readyMade: 0, removed: [], other: [] };
+  for (const w of warnings) {
+    const file = (w.match(FILE_PREFIX) || [])[1], text = file ? w.replace(FILE_PREFIX, "") : w;
+    const where = file ? `${file}: ` : "";
+    let m;
+    if (/^Ready-made OKF entries: Gemini was not used/i.test(text)) out.readyMade++;
+    else if ((m = text.match(/^dropped (\S+): .*possible injection/i)))
+      out.removed.push(`${where}“${m[1]}” was removed. The file tried to mark it as already approved; only a maintainer can approve.`);
+    else if ((m = text.match(/^dropped (\S+): (.*)$/i))) out.removed.push(`${where}“${m[1]}” was removed: ${m[2]}`);
+    else out.other.push(where + cap(text));
+  }
+  return out;
+}
 
 function render(d) {
-  $("ndrafts").textContent = d.drafts.length;
-  $("mode").textContent = d.mode === "entries" ? "Read from ready-made OKF entries in the file. Gemini was not used."
-                                                : "Drafted by Gemini from the document.";
-  const box = $("drafts"); box.replaceChildren();
-  if (!d.drafts.length) box.append(el("p", "No entries were created from this document.", "meta"));
-  for (const e of d.drafts) {
-    const div = el("div", null, "entry");
-    const h = el("h3", e.title + " ");
-    h.append(el("span", TYPE_NAMES[e.type] || e.type, "pill"), " ", el("span", e.status, "pill"));
-    if (e.flagged.length) h.append(" ", el("span", "check facts", "pill warn"));
-    const when = `from ${date(e.effective_from)}` + (e.effective_to ? ` to ${date(e.effective_to)}` : "")
-      + (e.review_by ? ` · review by ${date(e.review_by)}` : "");
-    div.append(h, el("div", `${e.entity} · ${when} · ${e.owner}`, "meta"));
-    const dl = el("dl", null, "facts");
-    for (const f of e.facts) {
-      const flagged = e.flagged.includes(f.key);
-      const dd = el("dd", value(f) + (f.provenance === "inferred" ? " (inferred)" : ""), flagged ? "flag" : "");
-      if (flagged) dd.title = "Not found in the document, or inferred by Gemini. Check before approving.";
-      dl.append(el("dt", label(f.key)), dd);
-    }
-    for (const rel of e.relations) dl.append(el("dt", rel.kind === "supersedes" ? "Replaces" : label(rel.kind)), el("dd", rel.target));
-    div.append(dl, el("div", e.id, "id"));
-    box.append(div);
-  }
-  const list = (id, items, boxId) => { $(id).replaceChildren(...items.map(x => el("li", x))); if (boxId) $(boxId).classList.toggle("hidden", !items.length); };
+  const w = sortWarnings(d.warnings);
+  const nFiles = new Set(d.drafts.map(e => e.source)).size || 1;
+  const flagged = d.drafts.reduce((n, e) => n + e.flagged.length, 0);
+  const blocked = d.problems.length > 0;
+
+  // Summary: everything that needs attention, before any detail.
+  const sum = $("summary"); sum.replaceChildren();
+  sum.className = "banner summary " + (blocked ? "bad" : d.conflicts.length || w.removed.length || flagged ? "warn" : "ok");
+  sum.append(el("strong", plural(d.drafts.length, "new entry", "new entries") + (nFiles > 1 ? ` from ${nFiles} documents` : "")));
+  const ul = el("ul"), add = (t) => ul.append(el("li", t));
+  if (blocked) add(`${plural(d.problems.length, "problem", "problems")} to fix before it can be sent`);
+  if (d.conflicts.length) add(`${plural(d.conflicts.length, "disagreement", "disagreements")} with the knowledge base: a maintainer must decide`);
+  else if (kbEntries === 0) add("Nothing to compare against yet: the knowledge base is empty");
+  else add("Nothing in the knowledge base disagrees with " + (nFiles > 1 ? "these documents" : "this document"));
+  if (w.removed.length) add(`${plural(w.removed.length, "entry was", "entries were")} removed for safety`);
+  if (d.updates.length) add(`${plural(d.updates.length, "current entry is", "current entries are")} replaced or corrected once approved`);
+  if (flagged) add(`${plural(flagged, "value was", "values were")} not found in the document (marked ⚠)`);
+  if (d.unchanged && d.unchanged.length) add(`${plural(d.unchanged.length, "entry is", "entries are")} identical to the knowledge base and left out`);
+  sum.append(ul);
+
+  list("removed", w.removed, "removedBox");
+  list("problems", d.problems, "problemsBox");
+  list("conflicts", d.conflicts.map(c => `${label(c.key)}: ${c.entries[0]} says ${value({ key: c.key, value: c.values[0] })}, but ${c.entries[1]} says ${value({ key: c.key, value: c.values[1] })}. A maintainer must decide which is right before approving.`), "conflictsBox");
+  $("nconf").textContent = d.conflicts.length;
   list("updates", d.updates.map(u => {
     const ch = [];
-    if (u.before.effective_to !== u.after.effective_to) ch.push(`valid until ${date(u.after.effective_to)}`);
-    if (u.before.status !== u.after.status) ch.push(`marked ${u.after.status} (corrected)`);
+    if (u.before.effective_to !== u.after.effective_to) ch.push(`will end on ${date(u.after.effective_to)}`);
+    if (u.before.status !== u.after.status) ch.push(u.after.status === "superseded" ? "will be replaced by the corrected version" : `will be marked ${u.after.status}`);
     return `${u.before.title}: ${ch.join(", ")}`;
   }), "updatesBox");
-  const conf = d.conflicts.map(c => `${label(c.key)}: ${c.entries[0]} says ${value({ key: c.key, value: c.values[0] })}, ${c.entries[1]} says ${value({ key: c.key, value: c.values[1] })}. A maintainer must decide which is right.`);
-  list("conflicts", conf.length ? conf : ["None. Nothing in the knowledge base disagrees with this document."]);
-  $("conflicts").className = "list " + (conf.length ? "bad" : "ok");
-  $("nconf").textContent = conf.length; $("nconf").className = "pill" + (conf.length ? " bad" : "");
-  list("problems", d.problems, "problemsBox");
-  // A warning from a bulk upload starts with its file name, which keeps its own case.
-  list("warnings", d.warnings.map(w => /^\S+\.(md|txt|pdf): /i.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)), "warningsBox");
+  list("warnings", w.other, "warningsBox");
+
+  // New entries, grouped by document; the groups fold when there are many.
+  $("ndrafts").textContent = d.drafts.length;
+  $("mode").textContent = d.mode === "entries"
+    ? `Read from ready-made entries in the file${nFiles > 1 ? "s" : ""}. Gemini was not used, so nothing was checked against a source document: check every value.`
+    : "Drafted by Gemini from the document. Values marked ⚠ were not found in it.";
+  const box = $("drafts"); box.replaceChildren();
+  if (!d.drafts.length) box.append(el("p", "No new entries came from this upload.", "meta"));
+  const groups = new Map();
+  for (const e of d.drafts) { if (!groups.has(e.source)) groups.set(e.source, []); groups.get(e.source).push(e); }
+  const fold = d.drafts.length > 3 && groups.size > 1;
+  for (const [src, entries] of groups) {
+    let target = box;
+    if (fold) {
+      const det = el("details", null, "group"), s = el("summary", `${src} · ${plural(entries.length, "entry", "entries")} `);
+      if (entries.some(e => e.flagged.length)) { s.append(el("span", "check values", "pill warn")); det.open = true; }
+      target = el("div"); det.append(s, target); box.append(det);
+    }
+    for (const e of entries) target.append(entryCard(e));
+  }
+
   $("body").textContent = d.pr_body; $("files").textContent = "Files: " + d.files.join(", ");
   $("pr").disabled = !d.can_submit; $("pr").classList.remove("hidden");
-  if (d.problems.length) setStatus("prStatus", "Fix the problems above, then check the document again.", "bad");
-  else if (!d.can_submit) setStatus("prStatus", "GitHub is not set up on the server, so the pull request can't be opened from here.", "warn");
-  else if (conf.length) setStatus("prStatus", "The pull request will be labelled needs-human because of the conflicts.", "warn");
+  if (blocked) setStatus("prStatus", "Fix the problems above in the document, then upload it again.", "bad");
+  else if (!d.drafts.length && !d.updates.length) setStatus("prStatus", "Nothing in this upload is new or changed, so there is nothing to send.", "warn");
+  else if (!d.can_submit) setStatus("prStatus", "GitHub is not set up on the server, so this can't be sent for approval from here.", "warn");
+  else if (d.conflicts.length) setStatus("prStatus", "It will be marked “needs a decision” because of the disagreement above.", "warn");
   else setStatus("prStatus", "");
   $("result").classList.remove("hidden");
   $("resultHead").focus({ preventScroll: true });
   $("resultHead").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
 }
 
+function entryCard(e) {
+  const div = el("div", null, "entry"), h = el("h3", e.title);
+  h.append(el("span", TYPE_NAMES[e.type] || e.type, "pill"), el("span", STATUS_NAMES[e.status] || e.status, "pill"));
+  if (e.flagged.length) h.append(el("span", "check values", "pill warn"));
+  const when = `valid ${span(e.effective_from, e.effective_to)} once approved` + (e.review_by ? ` · review by ${date(e.review_by)}` : "");
+  div.append(h, el("div", `${e.entity} · ${when} · ${e.owner}`, "meta"));
+  const dl = el("dl", null, "facts");
+  for (const f of e.facts) {
+    const isFlagged = e.flagged.includes(f.key);
+    const dd = el("dd", value(f) + (f.provenance === "inferred" ? " (inferred)" : ""), isFlagged ? "flag" : "");
+    if (isFlagged) dd.append(el("span", "Not found in the document. Check it before sending.", "why"));
+    dl.append(el("dt", label(f.key)), dd);
+  }
+  for (const rel of e.relations) dl.append(el("dt", rel.kind === "supersedes" ? "Replaces" : label(rel.kind)), el("dd", rel.target));
+  div.append(dl, el("div", "id: " + e.id, "id"));
+  return div;
+}
+
+// ---- send for approval
 $("pr").addEventListener("click", async () => {
-  $("pr").disabled = true; setStatus("prStatus", "Opening the pull request…", "", true);
+  $("pr").disabled = true; setStatus("prStatus", "Sending for approval…", "", true);
   try {
     const r = await fetch(`api/intake/${current.id}/pr`, { method: "POST" });
     if (!r.ok) throw new Error(await errorMessage(r));
     const { url } = await r.json();
+    remember(url, current.doc);
     const n = $("prStatus"); n.replaceChildren();
-    const b = el("div", "Pull request opened: ", "banner ok");
-    const a = el("a", url); a.href = url; a.target = "_blank"; a.rel = "noopener"; b.append(a, el("br"),
-      "A maintainer reviews it and comments /approve, then merges. After that the voice agent can use these entries.");
+    const b = el("div", "Sent for approval: ", "banner ok"), a = el("a", url);
+    a.href = url; a.target = "_blank"; a.rel = "noopener";
+    b.append(a, el("br"), "A maintainer checks and approves it. Follow it under “My submissions” below.");
     n.append(b); $("pr").classList.add("hidden");
   } catch (e) {
     setStatus("prStatus", e instanceof TypeError ? "Can't reach the intake server. Try again." : e.message, "bad");
@@ -319,8 +462,73 @@ $("pr").addEventListener("click", async () => {
 });
 
 $("again").addEventListener("click", () => {
-  current = null; $("file").value = ""; pick([]); setStatus("status", ""); setStatus("prStatus", "");
+  current = null; $("file").value = ""; setChosen([]); setStatus("status", ""); setStatus("prStatus", "");
   $("result").classList.add("hidden"); $("drop").focus();
+});
+
+// ---- my submissions (pull request numbers kept in this browser; stage from GET /api/submissions)
+const KEY = "okf-intake.submissions";
+const STAGES = { waiting: ["Waiting for a maintainer", ""], needs_decision: ["Needs a decision: it disagrees with the knowledge base", "warn"],
+  approved: ["Approved, waiting to be merged", "ok"], live: ["Approved and merged: the agent uses it after the next refresh", "ok"],
+  merged_unapproved: ["Merged without approval: the agent does not use it", "warn"], closed: ["Closed without approval", "bad"],
+  unknown: ["Couldn't check right now", ""] };
+const mine = () => { try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { return []; } };
+function remember(url, doc) {
+  const m = url.match(/\/pull\/(\d+)/); if (!m) return;
+  const items = [{ number: +m[1], url, doc: (doc || "").split("/").pop(), at: new Date().toLocaleDateString("en-CA") },
+                 ...mine().filter(s => s.number !== +m[1])];
+  try { localStorage.setItem(KEY, JSON.stringify(items.slice(0, 20))); } catch {}
+  loadMine();
+}
+async function loadMine() {
+  const items = mine();
+  $("mine").classList.toggle("hidden", !items.length);
+  if (!items.length) return;
+  const ul = $("mineList"); ul.replaceChildren();
+  const pills = new Map();
+  for (const s of items) {
+    const li = el("li"), a = el("a", `#${s.number} ${s.doc}`), st = el("span", "checking…", "pill");
+    a.href = s.url; a.target = "_blank"; a.rel = "noopener";
+    li.append(a, " ", st, el("span", ` · sent ${date(s.at)}`, "hint")); ul.append(li); pills.set(s.number, st);
+  }
+  const mark = (st, [text, kind]) => { st.textContent = text; st.className = "pill" + (kind ? " " + kind : ""); };
+  if (!githubReady) { pills.forEach(st => mark(st, ["Status unavailable: GitHub is not set up here", ""])); return; }
+  try {
+    const r = await fetch("/api/submissions?n=" + items.map(s => s.number).join(","));
+    if (!r.ok) throw new Error();
+    for (const s of (await r.json()).submissions) if (pills.has(s.number)) mark(pills.get(s.number), STAGES[s.stage] || STAGES.unknown);
+  } catch { pills.forEach(st => mark(st, STAGES.unknown)); }
+}
+$("mineRefresh").addEventListener("click", loadMine);
+$("mineClear").addEventListener("click", () => { try { localStorage.removeItem(KEY); } catch {} loadMine(); });
+
+// ---- what the knowledge base says now (GET /search: approved entries in force on the date)
+$("kbDate").value = new Date().toLocaleDateString("en-CA");
+$("kbForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const q = $("kbQ").value.trim(), day = $("kbDate").value;
+  if (!q) return;
+  setStatus("kbStatus", "Searching…", "", true);
+  const box = $("kbHits"); box.replaceChildren(); box.classList.add("hidden");
+  try {
+    const r = await fetch(`/search?q=${encodeURIComponent(q)}&limit=5` + (day ? `&as_of=${day}` : ""));
+    if (!r.ok) throw new Error(await errorMessage(r));
+    const { as_of, hits } = await r.json();
+    if (!hits.length) { setStatus("kbStatus", `No approved entry matches “${q}” on ${date(as_of)}. The voice agent would say it doesn't know.`, "warn"); return; }
+    setStatus("kbStatus", "");
+    box.append(el("p", `What the voice agent can use on ${date(as_of)}, best match first:`, "meta"));
+    for (const h of hits) {
+      const div = el("div", null, "entry"), t = el("h3", h.title);
+      t.append(el("span", `version ${h.version}`, "pill"));
+      div.append(t, el("div", `valid ${span(h.effective_from, h.effective_to)} · source ${h.source.split("/").pop()}`, "meta"));
+      const dl = el("dl", null, "facts");
+      for (const [k, v] of Object.entries(h.facts)) dl.append(el("dt", label(k)), el("dd", value({ key: k, value: v })));
+      div.append(dl, el("div", "id: " + h.entry_id, "id")); box.append(div);
+    }
+    box.classList.remove("hidden");
+  } catch (e) {
+    setStatus("kbStatus", e instanceof TypeError ? "Can't reach the intake server." : e.message, "bad");
+  }
 });
 </script>
 </body>

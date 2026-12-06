@@ -74,7 +74,7 @@ def main() -> None:
     g.add_argument("--files", nargs="+", help="entry files (e.g. from the PR diff); drafts among them are approved")
     ap.add_argument("--date", default=None, help="approval date, YYYY-MM-DD (default today)")
     a = ap.parse_args()
-    if a.ids:
+    if a.ids is not None:
         ids = {i.strip() for i in a.ids.split(",") if i.strip()}
     else:
         ids = set()
