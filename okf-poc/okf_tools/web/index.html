@@ -82,7 +82,7 @@
   <h1>Knowledge intake</h1>
   <p class="lead">Add a product sheet, price list, warranty policy or troubleshooting guide to the knowledge base the voice agent answers from.</p>
   <ol class="steps">
-    <li>Gemini reads the document and drafts knowledge entries.</li>
+    <li>Gemini reads the document and drafts knowledge entries. A file that already holds OKF entries skips this step.</li>
     <li>We check them against what is already in the knowledge base.</li>
     <li>You review and open a pull request. A maintainer approves it before the agent can use it.</li>
   </ol>
@@ -106,6 +106,7 @@
 
   <section id="result" class="hidden" aria-labelledby="resultHead">
     <h2 id="resultHead" tabindex="-1">Draft entries <span id="ndrafts" class="pill"></span></h2>
+    <p id="mode" class="meta"></p>
     <div id="drafts" class="card"></div>
 
     <div id="updatesBox" class="hidden">
@@ -190,7 +191,7 @@ $("drop").addEventListener("drop", e => { if (!current && !busy) pick(e.dataTran
 // ---- server health
 fetch("/api/health").then(r => r.json()).then(h => {
   const bits = [];
-  if (!h.gemini) bits.push("Gemini is not set up on the server, so documents can't be checked yet.");
+  if (!h.gemini) bits.push("Gemini is not set up, so only files of ready-made OKF entries can be checked.");
   if (!h.github) bits.push("GitHub is not set up, so pull requests can't be opened yet.");
   if (bits.length) setStatus("health", bits.join(" "), "warn");
   else setStatus("health", `Ready · knowledge base has ${h.kb_entries} ${h.kb_entries === 1 ? "entry" : "entries"}.`, "ok");
@@ -200,7 +201,7 @@ async function errorMessage(r) {
   let detail = "";
   try { detail = (await r.json()).detail || ""; } catch {}
   if (r.status === 422) return "Gemini couldn't turn this into valid knowledge entries. Check that it is a product sheet, price list, warranty policy or troubleshooting guide, and try again.";
-  if ([409, 413, 415, 502, 503, 404].includes(r.status) && detail) return detail;
+  if ([400, 409, 413, 415, 502, 503, 404].includes(r.status) && detail) return detail;
   return `Something went wrong on the server (${r.status}). Try again; if it keeps happening, tell the maintainer.`;
 }
 
@@ -231,6 +232,8 @@ $("go").addEventListener("click", async () => {
 
 function render(d) {
   $("ndrafts").textContent = d.drafts.length;
+  $("mode").textContent = d.mode === "entries" ? "Read from ready-made OKF entries in the file. Gemini was not used."
+                                                : "Drafted by Gemini from the document.";
   const box = $("drafts"); box.replaceChildren();
   if (!d.drafts.length) box.append(el("p", "No entries were created from this document.", "meta"));
   for (const e of d.drafts) {

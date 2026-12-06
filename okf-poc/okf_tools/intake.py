@@ -27,6 +27,7 @@ class Intake:
     problems: list[str]
     warnings: list[str]
     flagged: dict[str, list[str]] = field(default_factory=dict)  # draft id -> fact keys to check
+    mode: str = "gemini"  # "entries" when the upload already held OKF entries
     files: dict[str, bytes] = field(default_factory=dict)  # path relative to the okf-poc root -> content
 
     @property
@@ -51,7 +52,7 @@ def safe_name(filename: str) -> str:
     return name or "document.txt"
 
 
-def run_intake(document: bytes, filename: str, kb_dir: str | Path, llm: LLM) -> Intake:
+def run_intake(document: bytes, filename: str, kb_dir: str | Path, llm: LLM | None) -> Intake:
     """Files are keyed relative to the okf-poc root: kb/<type>/<id>.md and inbox/submitted/<doc>."""
     kb = _load_kb(Path(kb_dir))
     existing = [e for _, e in kb.values()]
@@ -67,7 +68,7 @@ def run_intake(document: bytes, filename: str, kb_dir: str | Path, llm: LLM) -> 
     files = {doc_name: document}
     files |= {f"kb/{d.type.value}/{d.id}.md": dump_entry(d).encode() for d in res.entries}
     files |= {f"kb/{kb[new.id][0]}": dump_entry(new).encode() for _, new in updates}
-    return Intake(doc_name, res.entries, updates, conflicts, problems, res.warnings, res.flagged, files)
+    return Intake(doc_name, res.entries, updates, conflicts, problems, res.warnings, res.flagged, res.mode, files)
 
 
 def _fmt(v) -> str:
@@ -75,7 +76,8 @@ def _fmt(v) -> str:
 
 
 def pr_body(it: Intake, requester: str | None = None) -> str:
-    lines = [f"Source document: `{it.doc}`" + (f", submitted by {requester}" if requester else ""), "",
+    how = "ready-made OKF entries (Gemini not used)" if it.mode == "entries" else "document read by Gemini"
+    lines = [f"Source: `{it.doc}`, {how}" + (f", submitted by {requester}" if requester else ""), "",
              "## New draft entries"]
     for d in it.drafts:
         facts = ", ".join(f"{f.key}={_fmt(f.value)}{' ' + f.unit if f.unit else ''}" for f in d.facts)
