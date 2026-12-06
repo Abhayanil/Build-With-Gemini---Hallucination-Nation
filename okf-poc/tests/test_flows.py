@@ -80,5 +80,20 @@ def test_full_flow(tmp_path):
         step("13-invalid-entry.md", kb)
     assert "month must be in 1..12" in str(e.value)
 
-    again = step("03-warranty-pulse-3-v1.md", kb)  # re-upload: blocked until issue #18
-    assert again.blocked and "already exists" in again.problems[0]
+    again = step("03-warranty-pulse-3-v1.md", kb)  # identical re-upload: dropped as unchanged
+    assert again.unchanged == ["warranty-cardiora-pulse-3-v1"] and again.drafts == [] and again.problems == []
+
+    wrong = step("02-price-list-2026-q4.md", kb)  # the old list again: must not bring the wrong price back
+    assert sorted(wrong.unchanged) == ["price-cardiora-hub-2026-q4", "price-cardiora-pulse-12-2026-q4",
+                                       "price-cardiora-pulse-3-2026-q4"] and wrong.drafts == []
+    assert price(kb, "cardiora-pulse-12", "2026-11-15") == 135000
+
+    edited = (FLOWS / "03-warranty-pulse-3-v1.md").read_bytes().replace(b"value: 12,", b"value: 15,")
+    it = run_intake(edited, "03-warranty-pulse-3-v1.md", kb, llm=None)  # changed re-upload: a correction
+    [fix] = it.drafts
+    assert (fix.id, fix.version, str(fix.effective_to)) == ("warranty-cardiora-pulse-3-v1-r2", 2, "2026-10-31")
+    assert [(o.id, n.status) for o, n in it.updates] == [("warranty-cardiora-pulse-3-v1", Status.superseded)]
+    assert not it.blocked and not it.conflicts
+    merge_and_approve(it, kb)
+    served = [e for e in load_corpus(kb) if e.type.value == "warranty" and eligible(e, date(2026, 6, 1))]
+    assert [(e.id, e.fact("warranty_months")) for e in served] == [("warranty-cardiora-pulse-3-v1-r2", 15)]

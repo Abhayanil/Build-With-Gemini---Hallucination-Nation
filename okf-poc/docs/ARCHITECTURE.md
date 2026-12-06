@@ -27,6 +27,13 @@ Each type has required facts (see `okf/schema.py`).
   The old entry stays `approved`, so past dates still resolve correctly.
 - **Correction** (the old value was wrong): the old entry becomes `status: superseded`
   and is never served.
+- **Correction by re-upload** (intake, in code): a draft whose `id` is already in the knowledge base is
+  compared with that entry and its earlier versions. Identical: dropped as unchanged. Different: saved as
+  `<id>-rN` with `version` N = current version + 1 and a `supersedes` link to the current entry.
+  Drafts written by Gemini are compared on facts, dates and links only (wording varies between runs);
+  ready-made entries are compared on title and body too.
+- **Links to missing entries**: an unknown `supersedes` or `related` target blocks; an unknown
+  `applies_to` target is a warning for the reviewer.
 - **Conflict**: two non-superseded entries about the same subject (`type`, `entity`, plus
   `fault_code` / `scheme_name` where present) sharing a fact `key`,
   overlapping windows, different values and no `supersedes` link between them. A conflict
@@ -38,6 +45,9 @@ Each type has required facts (see `okf/schema.py`).
    self-correction retries. Status is forced to `draft`.
 3. **Check**: validator (schema, ids, relations) and bookkeeper (conflicts, supersession).
    PR gets a diff summary and a conflict report.
+   Before the PR is written, every kb file it would write is compared (blob sha) with the base
+   branch; if the branch has moved on for one of them the PR is refused, so an old local copy
+   cannot overwrite newer work.
 4. **Approve**: maintainer merges. Merge sets `approved` and `approved_by`.
 5. **Publish**: indexer rebuilds from eligible entries.
 6. **Serve**: `GET /search?q&lang&as_of`, `GET /entry/{id}` (`openapi/search-api.yaml`).
