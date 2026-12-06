@@ -39,3 +39,5 @@ asyncio_mode = "auto"
 [tool.ruff]
 line-length = 100
 src = ["src", "tests"]
+# okf-poc is a separate project with its own lint and CI.
+extend-exclude = ["okf-poc"]

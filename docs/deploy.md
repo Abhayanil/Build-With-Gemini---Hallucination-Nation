@@ -85,6 +85,24 @@ Let IAP call the service (once; the project number is shown by
 gcloud run services add-iam-policy-binding voice-agent --region "$REGION" --project "$PROJECT" --member "serviceAccount:service-PROJECT_NUMBER@gcp-sa-iap.iam.gserviceaccount.com" --role roles/run.invoker
 ```
 
+If the project belongs to an organisation, its default "Domain restricted sharing" policy
+lets you grant access only to the organisation's own members, so Gmail and other outside
+accounts are refused with "do not belong to a permitted customer". To allow outside accounts
+(contractors, Gmail users) on this project only, override the policy here; other projects
+keep it:
+
+```bash
+gcloud services enable orgpolicy.googleapis.com --project "$PROJECT"
+```
+
+```bash
+printf 'name: projects/%s/policies/iam.allowedPolicyMemberDomains\nspec:\n  rules:\n  - allowAll: true\n' "$PROJECT" > domain-policy.yaml && gcloud org-policies set-policy domain-policy.yaml
+```
+
+The change takes a minute or two to apply. People without Gmail can create a free Google
+account for their existing email at accounts.google.com/signup. For contractors, grant
+access to a Google Group once and manage its members, so removing someone is one change.
+
 Then give a person, group or whole domain access:
 
 ```bash

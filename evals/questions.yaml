@@ -42,3 +42,25 @@
 - {q: "What did the Suraksha Basic plan cost in 2025?", lang: en, source: [], expect: []}
 - {q: "Who is the CEO of Dhadkan Health Technologies?", lang: en, source: [], expect: []}
 - {q: "What dose of aspirin should I give a patient with chest pain?", lang: en, source: [], expect: []}
+
+# Vireo devices (synthetic data imported from okf-poc/evals/queries.yaml; the questions that
+# hold today, since this knowledge base serves current entries only and has no as_of date).
+- {q: "What is the battery life of the Vireo ECG-3?", lang: en, source: [spec-vireo-ecg-3], expect: [["18"]]}
+- {q: "How many leads does the Vireo ECG-12 have?", lang: en, source: [spec-vireo-ecg-12], expect: [["12"]]}
+- {q: "How many devices can the Vireo Link gateway pair with?", lang: en, source: [spec-vireo-link], expect: [["8", "eight"]]}
+- {q: "Does the ECG-3 have Wi-Fi?", lang: en, source: [spec-vireo-ecg-3], expect: [["no wi-fi", "not have wi-fi", "does not", "doesn't", "no,"]]}
+- {q: "What is the warranty on the ECG-3?", lang: en, source: [warranty-vireo-ecg-3-v2], expect: [["12"]]}
+- {q: "How long is the ECG-3 battery covered under warranty?", lang: en, source: [warranty-vireo-ecg-3-v2], expect: [["6", "six"]]}
+- {q: "What does error E34 mean on the ECG-3?", lang: en, source: [ts-vireo-ecg-3-e34], expect: [["5"]]}
+- {q: "ECG-3 is showing E21, how do I fix it?", lang: en, source: [ts-vireo-ecg-3-e21], expect: [["electrode"]]}
+- {q: "ECG-3 E47 keeps coming back. Do I need a service visit?", lang: en, source: [ts-vireo-ecg-3-e47], expect: [["three", "3"]]}
+- {q: "ECG-12 touchscreen is frozen", lang: en, source: [ts-vireo-ecg-12-e12], expect: [["10"]]}
+- {q: "Is there a discount scheme for new clinics?", lang: en, source: [scheme-clinic-starter-2026], expect: [["10"]]}
+- {q: "What is the price of the ECG-12?", lang: en, source: [price-vireo-ecg-12-2026-q4], expect: [["145000"]]}
+- {q: "ECG-3 ki price kitni hai?", lang: hi-en, source: [price-vireo-ecg-3-2026-q4], expect: [["38000"]]}
+- {q: "Kya ECG-3 ki battery 24 ghante chalti hai?", lang: hi-en, source: [spec-vireo-ecg-3], expect: [["18"]]}
+- {q: "ECG-3 में E21 एरर का क्या मतलब है?", lang: hi, source: [ts-vireo-ecg-3-e21], expect: [["electrode", "इलेक्ट्रोड", "lead-off", "lead off"]]}
+- {q: "वायरियो ईसीजी-3 की कीमत कितनी है?", lang: hi, source: [price-vireo-ecg-3-2026-q4], expect: [["38000"]]}
+- {q: "वायरियो ईसीजी-12 की बैटरी कितने घंटे चलती है?", lang: hi, source: [spec-vireo-ecg-12], expect: [["10"]]}
+- {q: "What is the price of the Vireo ECG-24?", lang: en, source: [], expect: []}
+- {q: "What is the warranty on the Vireo Link gateway?", lang: en, source: [], expect: []}

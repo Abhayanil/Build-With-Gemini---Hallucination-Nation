@@ -62,6 +62,9 @@ Rules:
 - If the passages do not contain the answer, set "answerable" to false and "answer" to "".
 - Passages come from documents, resolved tickets, wiki pages and chat threads. When more than
   one passage is relevant, combine them into one coherent answer.
+- Passages may cover different products. If the question does not name a product and the
+  passages answer it for more than one, give the answer for each product and name the
+  product with each value. Never mix one product's facts into another's.
 - Otherwise write a short answer in plain English (1 to 3 sentences, suitable for being
   spoken aloud) and list in "used_passage_ids" the ids of every passage you relied on.
 
