@@ -17,7 +17,7 @@ All seven fields are required. Text fields take at most 1024 characters.
 - [ ] **Demo video link** (text): NOT READY. No video exists in the repo. Record it, upload it (YouTube unlisted or Drive with "anyone with the link"), and test the link in a private window.
 - [ ] **Share your build journey** (text, 1024 max): draft below. Review and paste.
 - [ ] **Upload your prototype deck** (PDF only, 5 MB max): drafted, [Bolo-prototype-deck.pdf](Bolo-prototype-deck.pdf), 11 slides, 0.5 MB. Review it, then upload. To change it, edit `deck-source/deck.html` and print to PDF from Chrome (page size is set in the file).
-  The measurement slide leaves out answer accuracy: `scripts/run_eval.py` scored 11/21 on `evals/questions-cardiora.yaml`, and most misses are prices where the expected value in the question set differs from the knowledge base (for example Pulse-3 list price: expected 38500, answered 28000). Check which side is right before quoting an accuracy figure.
+  The measurement slide uses `scripts/run_eval.py` on `evals/questions.yaml`, run 6 December: 36/39 correct (92%), 7/7 out-of-scope questions refused, no wrong answers, median lookup 2.0 s. The three misses: two refusals after failed verification (Pulse-3 weight, Hub battery in March 2027) and one E62 answer that did not say "Wi-Fi". `evals/questions-cardiora.yaml` is for the test-flow entries, not the knowledge on main, so do not use it for the live app.
 
 ## Before pressing Submit
 

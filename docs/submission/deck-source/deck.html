@@ -192,12 +192,12 @@ td { color:var(--mute); } td:first-child { color:var(--ink); }
   <div class="k">Measurement</div>
   <h1>What we measured, and how</h1>
   <div class="body">
-    <div class="card"><div class="big">1.8 s</div><div class="lab"><b>Median knowledge lookup</b><br>retrieve, draft and verify. 90th percentile 2.4 s.</div></div>
-    <div class="card"><div class="big">3 / 3</div><div class="lab"><b>Out-of-scope questions refused</b><br>No answer was given where the knowledge base has none.</div></div>
-    <div class="card"><div class="big">610</div><div class="lab"><b>Automated tests passing</b><br>across knowledge, ticketing, workflows, live bridge and web client.</div></div>
+    <div class="card"><div class="big">92%</div><div class="lab"><b>Questions handled correctly</b><br>36 of 39. Code-mixed Hindi and other Indic questions: 4 of 4.</div></div>
+    <div class="card"><div class="big">7 / 7</div><div class="lab"><b>Out-of-scope questions refused</b><br>No answer was given where the knowledge base has none. Two of the three misses were refusals.</div></div>
+    <div class="card"><div class="big">2.0 s</div><div class="lab"><b>Median knowledge lookup</b><br>retrieve, draft and verify. 90th percentile 2.8 s. 610 automated tests pass.</div></div>
     <div class="card"><h3>Measured in the app</h3><ul><li>Time to first audio</li><li>Lookup time</li><li>False interruptions</li><li>Token and audio usage per session</li></ul><h3 style="margin-top:14px">Cost controls</h3><ul><li>Session cap (180 s) and idle close (60 s)</li><li>Hold to talk sends audio only while pressed</li><li>Lighter model for the verifier pass</li></ul></div>
   </div>
-  <div class="note">Lookup time and refusals: scripts/run_eval.py on 21 Cardiora questions against Vertex AI, 6 December 2026 (text and embedding calls, no audio). Still to measure in a pilot: answer accuracy on a reviewed question set, task completion rate, time saved per lookup and cost per resolved query.</div>
+  <div class="note">Source: scripts/run_eval.py on the 39 questions in evals/questions.yaml against Vertex AI, 6 December 2026 (text and embedding calls, no audio). Still to measure in a pilot: task completion rate, time saved per lookup and cost per resolved query.</div>
   <div class="foot"><span>Bolo · Hallucination Nation</span><span>10</span></div>
 </section>
 
