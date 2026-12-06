@@ -18,7 +18,8 @@ const $ = (id) => document.getElementById(id);
 const dom = {
   body: document.body,
   conn: $("conn"),
-  latency: $("latency"),
+  langMenu: $("lang-menu"),
+  langCurrent: $("lang-current"),
   langs: $("langs"),
   health: $("health"),
   alert: $("alert"),
@@ -28,11 +29,10 @@ const dom = {
   transcript: $("transcript"),
   transcriptEmpty: $("transcript-empty"),
   tool: $("tool"),
-  gap: $("gap"),
-  gapQuestion: $("gap-question"),
+  toolLabel: $("tool-label"),
+  steps: $("steps"),
   sources: $("sources"),
   sourcesEmpty: $("sources-empty"),
-  actionsBox: $("actions-box"),
   actions: $("actions"),
   actionsEmpty: $("actions-empty"),
   actionsCount: $("actions-count"),
@@ -41,6 +41,17 @@ const dom = {
   status: $("status"),
   ask: $("ask"),
   askInput: $("ask-input"),
+  examples: $("examples"),
+  side: $("side"),
+  sideOpen: $("side-open"),
+  sideClose: $("side-close"),
+  sideCount: $("side-count"),
+  scrim: $("scrim"),
+  theme: $("theme"),
+  trace: $("trace"),
+  speedFirst: $("speed-first"),
+  speedAvg: $("speed-avg"),
+  speedLookup: $("speed-lookup"),
 };
 
 function el(tag, className, text) {
@@ -49,6 +60,23 @@ function el(tag, className, text) {
   if (text !== undefined && text !== null) node.textContent = String(text);
   return node;
 }
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const ICON_SHIELD = "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9 12l2.200 2.200L15.5 10";
+const ICON_ALERT = "M12 4l9 16H3zM12 10v4M12 17.5v.01";
+const ICON_CHECK = "M4 12.5l5 5L20 6.5";
+
+function icon(d) {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(SVG_NS, "path");
+  path.setAttribute("d", d);
+  svg.append(path);
+  return svg;
+}
+
+const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
 
 const str = (v) => (typeof v === "string" ? v : v === undefined || v === null ? "" : String(v));
 
@@ -131,7 +159,15 @@ function restoreLanguage() {
   if (input) input.checked = true;
 }
 
+function syncLanguageLabel() {
+  const checked = dom.langs.querySelector("input[name=lang]:checked");
+  const label = checked && checked.nextElementSibling;
+  dom.langCurrent.textContent = label ? label.textContent : "Auto";
+}
+
 dom.langs.addEventListener("change", () => {
+  syncLanguageLabel();
+  dom.langMenu.open = false;
   try {
     localStorage.setItem("voice-agent.language", selectedLanguage());
   } catch (_) {
@@ -144,6 +180,9 @@ dom.langs.addEventListener("change", () => {
 // --------------------------------------------------------------------------
 
 const openBubble = { user: null, agent: null };
+
+// What the current agent turn rests on, shown under its answer when it ends.
+const turn = { agentItem: null, sources: [], gap: false };
 
 function nearBottom() {
   const s = dom.scroller;
@@ -171,16 +210,19 @@ function onTranscript(role, text, final) {
   if (!bubble) {
     if (!text) return;
     const item = el("li", `msg msg--${role} msg--interim`);
-    item.append(el("span", "who", role === "user" ? "You" : "Agent"));
+    item.append(el("span", "who", role === "user" ? "You" : "Assist"));
     const body = el("p", "text");
     body.dir = "auto";
     item.append(body);
     bubble = { item, body, text: "" };
     openBubble[role] = bubble;
+    if (role === "agent") turn.agentItem = item;
     appendTranscriptItem(item);
   }
   const stick = nearBottom();
   if (text) {
+    // The holding phrase and the answer share a bubble; keep their sentences apart.
+    if (/[.!?।]$/.test(bubble.text) && /^\p{L}/u.test(text)) bubble.text += " ";
     bubble.text += text;
     bubble.body.textContent = bubble.text;
   }
@@ -196,6 +238,37 @@ function closeBubble(role, cut = false) {
   openBubble[role] = null;
 }
 
+/** Close the turn: mark the answer as verified (with its sources) or as refused. */
+function finishTurn() {
+  const item = turn.agentItem;
+  const stick = nearBottom();
+  if (item && !item.querySelector(".msg-foot")) {
+    if (turn.gap) {
+      item.classList.add("msg--refused");
+      const foot = el("p", "msg-foot");
+      foot.append(icon(ICON_ALERT), "Not in approved knowledge. Logged for the content team.");
+      item.append(foot);
+    } else if (turn.sources.length) {
+      const n = turn.sources.length;
+      const foot = el("p", "msg-foot");
+      foot.append(icon(ICON_SHIELD), `Verified against ${n} approved ${n === 1 ? "entry" : "entries"}`);
+      turn.sources.forEach((source, i) => {
+        const chip = el("button", "cite", i + 1);
+        chip.type = "button";
+        chip.dataset.cite = String(i);
+        chip.title = str(source.title) || str(source.entry_id);
+        chip.setAttribute("aria-label", `Source ${i + 1}: ${chip.title}`);
+        foot.append(chip);
+      });
+      item.append(foot);
+    }
+  }
+  turn.agentItem = null;
+  turn.sources = [];
+  turn.gap = false;
+  if (stick) dom.scroller.scrollTop = dom.scroller.scrollHeight;
+}
+
 function addNote(text, kind) {
   appendTranscriptItem(el("li", `note${kind ? ` note--${kind}` : ""}`, text));
 }
@@ -204,30 +277,65 @@ function addNote(text, kind) {
 // Tool activity, sources, gap
 // --------------------------------------------------------------------------
 
+const LOOKUP_TOOL = "answer_from_knowledge";
 const TOOL_LABELS = {
-  answer_from_knowledge: "Checking the knowledge base",
+  answer_from_knowledge: "Checking approved knowledge",
   create_ticket: "Raising the ticket",
   log_device_fault: "Logging the device fault",
   capture_tip: "Saving your tip",
 };
 
+// The server reports only "started" and "done" for a lookup, so the three
+// steps advance on a timer tuned to a typical lookup (about two seconds).
+const STEP_DELAYS_MS = [700, 1700];
+let stepTimers = [];
+let lookupStartedAt = 0;
+
+function setStep(active) {
+  [...dom.steps.children].forEach((step, i) => {
+    step.classList.toggle("is-done", i < active);
+    step.classList.toggle("is-active", i === active);
+  });
+}
+
+function clearStepTimers() {
+  stepTimers.forEach((timer) => window.clearTimeout(timer));
+  stepTimers = [];
+}
+
 function onTool(name, status) {
   const label = TOOL_LABELS[name] || `Working: ${name}`;
+  const isLookup = name === LOOKUP_TOOL;
+  clearStepTimers();
+  dom.tool.classList.toggle("tool--failed", status === "failed");
   if (status === "started") {
-    dom.tool.textContent = `${label}…`;
-    dom.tool.classList.remove("tool--failed");
+    dom.toolLabel.textContent = isLookup ? label : `${label}…`;
+    dom.steps.hidden = !isLookup;
+    if (isLookup) {
+      lookupStartedAt = performance.now();
+      setStep(0);
+      stepTimers = STEP_DELAYS_MS.map((delay, i) => window.setTimeout(() => setStep(i + 1), delay));
+    }
     dom.tool.hidden = false;
   } else if (status === "failed") {
-    dom.tool.textContent = `${label}: failed`;
-    dom.tool.classList.add("tool--failed");
+    dom.toolLabel.textContent = `${label}: failed`;
+    dom.steps.hidden = true;
     dom.tool.hidden = false;
   } else {
-    dom.tool.hidden = true;
+    if (isLookup && lookupStartedAt) {
+      dom.speedLookup.textContent = seconds(performance.now() - lookupStartedAt);
+      lookupStartedAt = 0;
+      setStep(dom.steps.children.length); // all three done; shown briefly
+      stepTimers = [window.setTimeout(hideTool, 600)];
+    } else {
+      dom.tool.hidden = true;
+    }
     if (name === "capture_tip") addNote("Tip saved as a draft for review.");
   }
 }
 
 function hideTool() {
+  clearStepTimers();
   dom.tool.hidden = true;
 }
 
@@ -236,31 +344,40 @@ const SOURCE_KINDS = { document: "Document", ticket: "Ticket", wiki: "Wiki", cha
 function renderSources(sources) {
   dom.sources.replaceChildren();
   const list = Array.isArray(sources) ? sources.filter((s) => s && typeof s === "object") : [];
-  for (const source of list) {
+  list.forEach((source, i) => {
     const item = el("li", "source");
-    const head = el("div", "source-head");
-    head.append(el("span", "source-title", str(source.title) || str(source.entry_id) || "Untitled entry"));
-    if (source.version) head.append(el("span", "badge", `v${str(source.version)}`));
+    item.append(el("span", "source-num", i + 1));
+    item.append(el("span", "source-title", str(source.title) || str(source.entry_id) || "Untitled entry"));
+    const meta = el("span", "source-meta");
     const kind = SOURCE_KINDS[str(source.source_type)];
-    if (kind) {
-      const ref = str(source.source_ref);
-      head.append(el("span", "badge badge--kind", ref ? `${kind} · ${ref}` : kind));
-    }
-    item.append(head);
+    const ref = str(source.source_ref);
+    const parts = [kind && ref ? `${kind} ${ref}` : kind || ref, source.version ? `v${str(source.version)}` : ""];
+    // Only approved entries are indexed, so every source shown here is approved.
+    meta.append(parts.filter(Boolean).join(" · "), parts.some(Boolean) ? " · " : "", el("span", "ok", "approved"));
+    item.append(meta);
     if (source.path) item.append(el("code", "source-path", str(source.path)));
     dom.sources.append(item);
-  }
+  });
+  turn.sources = list;
   dom.sourcesEmpty.hidden = list.length > 0;
-  if (list.length) dom.gap.hidden = true;
+  dom.sideCount.textContent = String(list.length);
+  dom.sideCount.hidden = list.length === 0;
 }
 
-function onGap(question) {
+function onGap() {
   // The latest answer was "I don't know": the earlier sources no longer apply.
   renderSources([]);
-  dom.gapQuestion.textContent = question ? `“${question}”` : "";
-  dom.gapQuestion.hidden = !question;
-  dom.gap.hidden = false;
-  addNote("No approved answer found. The question was logged for the content team.", "gap");
+  turn.gap = true;
+}
+
+function showSource(index) {
+  const item = dom.sources.children[index];
+  if (!item) return; // a newer answer has replaced these sources
+  setSheet(true);
+  item.scrollIntoView({ block: "nearest" });
+  item.classList.remove("is-flash");
+  void item.offsetWidth; // restart the highlight animation
+  item.classList.add("is-flash");
 }
 
 // --------------------------------------------------------------------------
@@ -323,30 +440,104 @@ function addAction(kind, record, { prepend }) {
   return true;
 }
 
-async function fetchList(url) {
-  try {
-    const response = await fetch(url, { headers: { Accept: "application/json" } });
-    if (!response.ok) return [];
-    const data = await response.json();
-    return Array.isArray(data) ? data : [];
-  } catch (_) {
-    return []; // the list is a convenience; the voice session does not need it
-  }
-}
+// --------------------------------------------------------------------------
+// Live trace: voice activity drawn like an ECG strip above the talk button
+// --------------------------------------------------------------------------
 
-async function loadActions() {
-  const [tickets, faults] = await Promise.all([fetchList("/api/tickets"), fetchList("/api/faults")]);
-  const all = [
-    ...tickets.map((record) => ({ kind: "ticket", record })),
-    ...faults.map((record) => ({ kind: "fault", record })),
-  ].filter((a) => a.record && typeof a.record === "object");
-  const time = (a) => {
-    const t = new Date(a.record.created_at).getTime();
-    return Number.isNaN(t) ? 0 : t;
-  };
-  all.sort((a, b) => time(b) - time(a)); // newest first; stable for equal times
-  for (const a of all) addAction(a.kind, a.record, { prepend: false });
-}
+// One heartbeat-shaped pulse, scaled by how loud the current speaker is.
+const PULSE = [0, 0.1, 0.18, 0.08, 0, -0.22, 1, -0.5, 0, 0, 0.08, 0.2, 0.1, 0, 0, 0, 0, 0];
+const TRACE_POINTS = 180;
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+const trace = {
+  micLevel: 0,
+  analyser: null,
+  samples: null,
+  points: new Float32Array(TRACE_POINTS),
+  phase: 0,
+  frame: 0,
+  colors: { user: "#000", agent: "#000", idle: "#888" },
+
+  readColors() {
+    const css = getComputedStyle(document.documentElement);
+    this.colors = {
+      user: css.getPropertyValue("--trace-user").trim(),
+      agent: css.getPropertyValue("--trace-agent").trim(),
+      idle: css.getPropertyValue("--border").trim(),
+    };
+  },
+
+  /** Tap the agent's playback so the trace follows what is actually heard. */
+  attach(player) {
+    this.analyser = null;
+    try {
+      const analyser = player.ctx.createAnalyser();
+      analyser.fftSize = 256;
+      player.gain.connect(analyser);
+      this.analyser = analyser;
+      this.samples = new Uint8Array(analyser.fftSize);
+    } catch (_) {
+      /* the trace is decoration; playback works without it */
+    }
+  },
+
+  level(state) {
+    if (state === "listening") {
+      this.micLevel *= 0.9; // decay between mic chunks
+      return this.micLevel;
+    }
+    if (state === "speaking" && this.analyser) {
+      this.analyser.getByteTimeDomainData(this.samples);
+      let peak = 0;
+      for (const v of this.samples) peak = Math.max(peak, Math.abs(v - 128));
+      return Math.min(1, (peak / 128) * 2.2);
+    }
+    return 0;
+  },
+
+  run() {
+    if (this.frame || reducedMotion.matches) return this.draw("idle");
+    const tick = () => {
+      const state = dom.body.dataset.state;
+      const level = this.level(state);
+      if (level > 0.05 || this.phase > 0) this.phase = (this.phase + 1) % PULSE.length;
+      this.points.copyWithin(0, 1);
+      this.points[TRACE_POINTS - 1] = PULSE[this.phase] * Math.min(1, 0.25 + level);
+      this.draw(state);
+      const flat = !session && this.points.every((v) => v === 0);
+      this.frame = flat ? 0 : requestAnimationFrame(tick);
+    };
+    this.frame = requestAnimationFrame(tick);
+  },
+
+  draw(state) {
+    const canvas = dom.trace;
+    const ratio = window.devicePixelRatio || 1;
+    const width = Math.round(canvas.clientWidth * ratio);
+    const height = Math.round(canvas.clientHeight * ratio);
+    if (!width || !height) return;
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, width, height);
+    ctx.lineWidth = 1.75 * ratio;
+    ctx.lineJoin = "round";
+    ctx.strokeStyle =
+      state === "speaking" ? this.colors.agent : state === "listening" ? this.colors.user : this.colors.idle;
+    ctx.beginPath();
+    const mid = height / 2;
+    const reach = height / 2 - 2 * ratio;
+    for (let i = 0; i < TRACE_POINTS; i++) {
+      const x = (i / (TRACE_POINTS - 1)) * width;
+      const y = mid - this.points[i] * reach;
+      if (i) ctx.lineTo(x, y);
+      else ctx.moveTo(x, y);
+    }
+    ctx.stroke();
+  },
+};
 
 // --------------------------------------------------------------------------
 // Session
@@ -373,6 +564,7 @@ function start() {
   let ws;
   try {
     player.init();
+    trace.attach(player);
     ws = new WebSocket(socketUrl());
   } catch (err) {
     player.close();
@@ -400,6 +592,7 @@ function start() {
     latencies: [],
   };
   session = s;
+  trace.run();
 
   capture = new MicCapture({
     onChunk: (pcm) => onMicChunk(s, pcm),
@@ -470,7 +663,8 @@ function onMicChunk(s, pcm) {
   if (session !== s || !s.ready || s.ws.readyState !== WebSocket.OPEN) return;
   if (s.ws.bufferedAmount > MAX_BUFFERED_BYTES) return;
   const peak = pcmPeak(pcm);
-  dom.talk.style.setProperty("--level", Math.min(1, peak * 2.5).toFixed(2));
+  trace.micLevel = Math.min(1, peak * 2.5);
+  dom.talk.style.setProperty("--level", trace.micLevel.toFixed(2));
   // Ignore the mic while the agent talks, so its echo is not mistaken for the user.
   if (peak > VOICE_PEAK && !s.agentTurnOpen) s.lastVoiceAt = performance.now();
   s.ws.send(pcm);
@@ -489,14 +683,8 @@ function onAgentAudioStart(s) {
 function renderLatency(s) {
   const last = s.latencies[s.latencies.length - 1];
   const avg = s.latencies.reduce((a, b) => a + b, 0) / s.latencies.length;
-  const seconds = (ms) => `${(ms / 1000).toFixed(2)} s`;
-  const value = el("strong", "", seconds(last));
-  dom.latency.replaceChildren(
-    "Response time ",
-    value,
-    s.latencies.length > 1 ? ` · average ${seconds(avg)} over ${s.latencies.length} replies` : "",
-  );
-  dom.latency.hidden = false;
+  dom.speedFirst.textContent = seconds(last);
+  dom.speedAvg.textContent = seconds(avg);
 }
 
 function onServerText(s, raw) {
@@ -525,12 +713,14 @@ function onServerText(s, raw) {
       s.agentTurnOpen = false;
       closeBubble("agent", true);
       closeBubble("user");
+      finishTurn();
       render();
       break;
     case "turn_complete":
       s.agentTurnOpen = false;
       closeBubble("user");
       closeBubble("agent");
+      finishTurn();
       hideTool();
       break;
     case "tool":
@@ -542,14 +732,17 @@ function onServerText(s, raw) {
     case "action": {
       const kind = msg.kind === "fault" ? "fault" : "ticket";
       if (addAction(kind, msg.record, { prepend: true })) {
-        dom.actionsBox.open = true;
-        const id = msg.record && msg.record.id ? ` ${str(msg.record.id)}` : "";
-        addNote(kind === "fault" ? `Device fault${id} logged.` : `Ticket${id} raised.`, "done");
+        const card = actionNode(kind, msg.record);
+        card.classList.add("logged");
+        const head = el("div", "logged-head");
+        head.append(icon(ICON_CHECK), kind === "fault" ? "Confirmed and logged" : "Confirmed and raised");
+        card.prepend(head);
+        appendTranscriptItem(card);
       }
       break;
     }
     case "gap":
-      onGap(str(msg.question));
+      onGap();
       break;
     case "notice":
       showError(str(msg.message));
@@ -634,8 +827,52 @@ window.addEventListener("pagehide", () => {
   if (session) teardown(session);
 });
 
-// On wide screens the actions list has room to stay open.
-if (window.matchMedia("(min-width: 900px)").matches) dom.actionsBox.open = true;
+// Example questions on the empty screen go through the same path as typing.
+dom.examples.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-q]");
+  if (!button) return;
+  dom.askInput.value = button.dataset.q;
+  dom.ask.requestSubmit();
+});
+
+// Evidence is a rail on wide screens and a bottom sheet on phones.
+function setSheet(open) {
+  if (open) dom.body.dataset.sheet = "open";
+  else delete dom.body.dataset.sheet;
+  dom.scrim.hidden = !open;
+  dom.sideOpen.setAttribute("aria-expanded", open ? "true" : "false");
+}
+
+dom.sideOpen.addEventListener("click", () => setSheet(dom.body.dataset.sheet !== "open"));
+dom.sideClose.addEventListener("click", () => setSheet(false));
+dom.scrim.addEventListener("click", () => setSheet(false));
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  setSheet(false);
+  dom.langMenu.open = false;
+});
+document.addEventListener("click", (event) => {
+  if (dom.langMenu.open && !dom.langMenu.contains(event.target)) dom.langMenu.open = false;
+});
+
+dom.transcript.addEventListener("click", (event) => {
+  const chip = event.target.closest("button[data-cite]");
+  if (chip) showSource(Number(chip.dataset.cite));
+});
+
+dom.theme.addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try {
+    localStorage.setItem("voice-agent.theme", next);
+  } catch (_) {
+    /* storage blocked */
+  }
+  trace.readColors();
+  trace.draw(dom.body.dataset.state);
+});
+
+window.addEventListener("resize", () => trace.draw(dom.body.dataset.state));
 
 async function checkHealth() {
   try {
@@ -649,6 +886,8 @@ async function checkHealth() {
 }
 
 restoreLanguage();
+syncLanguageLabel();
 render();
-loadActions();
+trace.readColors();
+trace.draw("idle");
 checkHealth();

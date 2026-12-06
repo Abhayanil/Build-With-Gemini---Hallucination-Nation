@@ -2,7 +2,8 @@
 
 Static files, no build step and no dependencies. The backend serves this folder
 at `/`; the page talks to `/ws/live` on the same origin (`ws://` on http,
-`wss://` on https) and reads `/api/tickets`, `/api/faults` and `/api/health`.
+`wss://` on https) and reads `/api/health`. The Anek fonts in `fonts/` are self-hosted under the SIL Open
+Font License (`fonts/OFL.txt`), so the page needs no outside network.
 The wire format is the "Browser WebSocket protocol" in
 [`docs/contracts.md`](../docs/contracts.md).
 
@@ -61,7 +62,7 @@ and the worklet.
    Connecting, then Listening, and the ring around the button follows your voice.
 3. Ask a question that is in the knowledge base. Expect your words and the
    agent's reply in the transcript, speech without clicks or gaps, and the entry
-   title, version and path under Sources.
+   title, version and path under Evidence, and as numbered chips under the answer.
 4. Talk over the agent mid-answer. Its audio must stop at once and the reply is
    marked "interrupted".
 5. Ask something that is not in the knowledge base. Expect the amber "Not in
