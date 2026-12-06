@@ -115,6 +115,65 @@ def test_a_failed_plan_is_undone_on_either_backend(engine: PlanEngine) -> None:
     assert done["results"][4]["detail"] == "Monday 7 December morning, 10 to 12"
 
 
+def test_a_return_waits_for_approval_then_runs_on_either_backend(engine: PlanEngine) -> None:
+    from voice_agent.workflows.roles import DEMO_APPROVER
+
+    refund = {"serial": "P12-700118", "reason": "unwanted", "sealed_box": True}
+    view = engine.propose("rma", refund, session_id="s1")
+
+    waiting = engine.execute(view["plan_id"], confirmation="yes")
+    assert waiting["status"] == "pending_approval" and engine.status("TKT-0001") is None
+    assert [item["plan_id"] for item in engine.pending_approvals()] == [view["plan_id"]]
+
+    done = engine.approve(view["plan_id"], approver=DEMO_APPROVER)
+    assert done["status"] == "done" and engine.status("RMA-0001")["status"] == "open"
+    assert engine.status("PCK-0001")["kind"] == "pickup"
+    assert engine.audit.verify(view["plan_id"]) and engine.pending_approvals() == []
+
+
+def test_an_order_and_the_later_sweep_work_on_either_backend(
+    backend: tuple[TicketStore, DocStore],
+) -> None:
+    from datetime import timedelta
+
+    now = [NOON]
+    engine = PlanEngine(backend[0], backend[1], load_facts(KNOWLEDGE), clock=lambda: now[0])
+    order = {"clinic_id": "CLN-001", "items": [{"part_number": "TP-80", "qty": 3}]}
+    placed = engine.execute(
+        engine.propose("consumables_reorder", order, session_id="s1")["plan_id"],
+        confirmation="yes",
+    )
+    visit = engine.execute(
+        engine.propose("fault_to_visit", VISIT, session_id="s1")["plan_id"], confirmation="yes"
+    )
+    assert placed["status"] == visit["status"] == "done"
+    assert engine.status("ORD-0001")["status"] == "placed"
+
+    assert engine.sweep()["messages_sent"] == ["NTF-0001", "NTF-0002"]
+    now[0] += timedelta(hours=72)
+    # The visit's battery hold runs out; the order's allocation does not.
+    assert engine.sweep()["holds_expired"] == ["RSV-0002"]
+    assert engine.status("RSV-0001")["status"] == "held"
+    assert engine.status("RSV-0002")["status"] == "expired"
+
+
+def test_a_store_seeded_before_the_new_demo_rows_gains_them_and_keeps_its_own(
+    store: DocStore,
+) -> None:
+    from voice_agent.workflows.backends import OpsBackends
+
+    # As an earlier version left it: its own clinic row, no seed marker, no return stock.
+    store.create(
+        "clinics", "CLN-001", {"id": "CLN-001", "name": "Renamed", "phone": "x", "region": "hubli"}
+    )
+
+    ops = OpsBackends(store)
+
+    assert ops.clinic("CLN-001").name == "Renamed"  # never overwritten
+    assert ops.asset("P12-700118") is not None and ops.free_units("pulsekit-p12") == {"blr": 2}
+    assert store.get("meta", "seed") == {"version": 2}
+
+
 def test_firestore_collections_are_prefixed() -> None:
     db = FakeFirestore()
     FirestoreDocStore(db).put("plans", "PLN-0001", {"status": "collecting"})
