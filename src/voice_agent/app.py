@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, WebSocket
@@ -12,7 +15,7 @@ from voice_agent.kb import build_knowledge_base
 from voice_agent.live import GeminiTextModel, run_live_session
 from voice_agent.live.answering import verifier_from_settings
 from voice_agent.ticketing import build_router, build_ticket_store
-from voice_agent.workflows import build_plan_engine, build_workflow_router
+from voice_agent.workflows import build_plan_engine, build_workflow_router, run_sweeper
 
 WEB_DIR = Path(__file__).resolve().parents[2] / "web"
 
@@ -35,7 +38,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     verifier_model = verifier_from_settings(settings)
     plans = build_plan_engine(settings, tickets)
 
-    app = FastAPI(title="Bolo: Voice Knowledge & Decision Agent")
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        # The worker that releases expired part holds and sends queued messages.
+        every = settings.ops_sweep_seconds
+        sweeper = asyncio.create_task(run_sweeper(plans, every)) if every else None
+        yield
+        if sweeper is not None:
+            sweeper.cancel()
+
+    app = FastAPI(title="Bolo: Voice Knowledge & Decision Agent", lifespan=lifespan)
     app.include_router(build_router(tickets))
     app.include_router(build_workflow_router(plans))
 
