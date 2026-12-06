@@ -43,6 +43,10 @@ td { color:var(--mute); } td:first-child { color:var(--ink); }
 .title .k { color:#bfe0d5; }
 .title .meta { margin-top:44px; font-size:17px; line-height:1.7; color:#e9f4ef; }
 .title .meta b { color:#fff; }
+.cap { font-size:13px; color:var(--mute); text-align:center; margin-top:10px; letter-spacing:.08em; text-transform:uppercase; font-weight:700; }
+.phone { width:208px; height:394px; border:6px solid var(--ink); border-radius:26px; overflow:hidden; background:var(--bg); box-shadow:0 8px 24px rgba(23,33,28,.12); }
+.phone img { display:block; width:302px; max-width:none; }
+.card.sm { flex:none; padding:16px 18px; } .card.sm h3 { font-size:17px; margin-bottom:4px; } .card.sm p { font-size:14.5px; }
 </style></head><body>
 
 <section class="s title">
@@ -84,16 +88,17 @@ td { color:var(--mute); } td:first-child { color:var(--ink); }
 
 <section class="s">
   <div class="k">Working prototype</div>
-  <h1>Live on Cloud Run, open in any browser</h1>
-  <div class="body">
-    <div class="shot" style="flex:1.55; align-self:flex-start"><img src="talk.png" alt="Bolo talk screen"></div>
-    <div class="col" style="flex:1">
-      <div class="card" style="flex:none"><h3>Talk</h3><p>Hold the microphone button or type. Sample questions use the Cardiora Health demo knowledge.</p></div>
-      <div class="card" style="flex:none"><h3>Evidence panel</h3><p>Sources for the latest answer, actions confirmed this session, and a read-only audit trail for each plan.</p></div>
-      <div class="card" style="flex:none"><h3>Speed panel</h3><p>Time to first audio, lookup time and false interruptions, measured in the session.</p></div>
+  <h1>Live on Cloud Run, on desktop and phone</h1>
+  <div class="body" style="align-items:flex-start">
+    <div style="flex:none; width:640px"><div class="shot"><img src="talk.png" alt="Bolo talk screen on desktop"></div><div class="cap">Desktop</div></div>
+    <div style="flex:none; width:208px"><div class="phone"><img src="phone.png" alt="Bolo talk screen on a phone"></div><div class="cap">Phone</div></div>
+    <div class="col" style="flex:1; gap:12px">
+      <div class="card sm"><h3>Talk</h3><p>Hold the microphone button or type. Sample questions use the Cardiora Health demo knowledge.</p></div>
+      <div class="card sm"><h3>Evidence</h3><p>Sources for the latest answer, confirmed actions and a read-only audit trail.</p></div>
+      <div class="card sm"><h3>Phone layout</h3><p>Talk button beside the text box, one menu for the header tools, loudspeaker playback.</p></div>
     </div>
   </div>
-  <div class="foot"><span>Screenshot of the deployed app, 6 December 2026</span><span>4</span></div>
+  <div class="foot"><span>Screenshots of the deployed app, 6 December 2026</span><span>4</span></div>
 </section>
 
 <section class="s">
