@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+from datetime import date
 from pathlib import Path
 
 from voice_agent.kb import load_entries
@@ -157,3 +158,26 @@ def test_an_id_shared_with_a_hand_written_entry_blocks_the_sync(tmp_path: Path, 
 
     assert "a hand-written entry already uses this id" in capsys.readouterr().out
     assert clash.read_text().endswith("Hand-written.\n")
+
+
+def test_the_next_day_the_served_entries_change_is_reported(tmp_path: Path, capsys) -> None:
+    okf_kb, knowledge = dirs(tmp_path)
+    write_okf(okf_kb)  # approved, in force 2026-10-01 to 2026-12-31
+    write_okf(okf_kb, "price-draft", status="draft")
+    entries = [sync_okf.load_entry(file) for file in sorted(okf_kb.rglob("*.md"))]
+
+    # Before it starts, the next change is its first day; while in force, the day after its last.
+    assert sync_okf.next_boundary(entries, date(2026, 9, 1)) == (
+        date(2026, 10, 1),
+        ["price-quokka"],
+    )
+    assert sync_okf.next_boundary(entries, date(2026, 12, 31)) == (
+        date(2027, 1, 1),
+        ["price-quokka"],
+    )
+    # Once it has ended nothing more changes, and a draft never counts.
+    assert sync_okf.next_boundary(entries, date(2027, 1, 1)) is None
+
+    args = ["--okf-kb", str(okf_kb), "--knowledge", str(knowledge), "--today", "2026-12-06"]
+    assert sync_okf.main(args) == 0
+    assert "Next change in what is served: 2027-01-01 (price-quokka)" in capsys.readouterr().out
