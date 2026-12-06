@@ -9,7 +9,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from okf import load_entry, validate_corpus
+from okf import RelationKind, Status, load_entry, validate_corpus
 from okf_tools.bookkeeper import find_conflicts
 
 
@@ -25,6 +25,14 @@ def check(kb_dir: str | Path) -> tuple[int, list[str]]:
         except ValueError as e:  # bad frontmatter / YAML
             problems.append(f"{p}: {e}")
     problems += [f"{root}: {m}" for m in validate_corpus(entries)]
+    by_id = {e.id: e for e in entries}
+    for d in entries:  # a correction must be approved before the entry it replaces stops being served
+        for r in d.relations:
+            old = by_id.get(r.target)
+            if (r.kind == RelationKind.supersedes and old and old.status == Status.superseded
+                    and d.status != Status.approved):
+                problems.append(f"{root}: {old.id} is superseded by {d.id}, which is not approved yet "
+                                f"(comment /approve on the PR)")
     problems += [f"{root}: conflict on {c.key}: {c.entries[0]}={c.values[0]!r} vs {c.entries[1]}={c.values[1]!r}"
                  for c in find_conflicts(entries)]
     return len(entries), problems

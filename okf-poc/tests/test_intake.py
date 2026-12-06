@@ -26,8 +26,8 @@ def test_replacement_closes_old_entry(kb_with_v1):
     assert not it.blocked and it.conflicts == []
     [(old, new)] = it.updates
     assert old.effective_to is None and str(new.effective_to) == "2026-09-30"
-    assert set(it.files) == {"inbox/submitted/d07-warranty-v2.md", "kb/warranty/warranty-vireo-ecg-3-v2.md",
-                             "kb/warranty/warranty-vireo-ecg-3-v1.md"}
+    # the PR holds only the source and the draft; v1 is end-dated when the draft is approved
+    assert set(it.files) == {"inbox/submitted/d07-warranty-v2.md", "kb/warranty/warranty-vireo-ecg-3-v2.md"}
     body = pr_body(it, "Asha")
     assert "submitted by Asha" in body and "effective_to: `None` -> `2026-09-30`" in body
     assert "No conflicts." in body

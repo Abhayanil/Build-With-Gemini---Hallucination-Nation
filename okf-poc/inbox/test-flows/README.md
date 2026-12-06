@@ -5,7 +5,8 @@ Synthetic data for a fictional company, **Cardiora Health**. Every file already 
 forced draft, validation, replacement and conflict detection.
 
 Upload them **in order**, starting from an **empty** knowledge base, and merge each PR
-(in the local demo, "Open pull request" merges and approves at once).
+(in the local demo, "Open pull request" merges and runs the real approval step at once; on GitHub a
+code owner comments `/approve`, then merges).
 `tests/test_flows.py` replays exactly this sequence.
 
 | # | File | Flow | What the intake page shows |
@@ -31,5 +32,5 @@ Upload them **in order**, starting from an **empty** knowledge base, and merge e
 3. **Conflict report**: two sources disagree; decide which is right, fix the source, re-upload.
 4. **Reviewer checks**: dropped entries, injection warnings, facts Gemini could not find.
 
-Then merge. After merge the entries become `approved` and the voice agent may use them. In production
-that step is the approval flow (issue #5); in the local demo it happens on "Open pull request".
+Then comment `/approve` (a code owner who did not open the PR). That marks the drafts approved and
+applies the replacements and corrections; then merge, and the voice agent can use them.

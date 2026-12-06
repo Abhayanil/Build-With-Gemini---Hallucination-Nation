@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from okf import Status, dump_entry, eligible, load_corpus
+from okf import Status, eligible, load_corpus
+from okf_tools.approve import approve_dir
 from okf_tools.intake import run_intake
 from okf_tools.structurer import EntriesInvalid
 
@@ -12,15 +13,13 @@ FLOWS = Path(__file__).resolve().parents[1] / "inbox" / "test-flows"
 
 
 def merge_and_approve(it, kb, by="maintainer"):
-    """What a merge plus the (not yet built) approval step will do: write files, drafts become approved."""
+    """The PR's files land in kb (drafts), then `/approve` runs the approval step on them."""
     for rel, content in it.files.items():
         if rel.startswith("kb/"):
             p = kb / rel[3:]
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_bytes(content)
-    for d in it.drafts:
-        p = kb / f"{d.type.value}/{d.id}.md"
-        p.write_text(dump_entry(d.model_copy(update={"status": Status.approved, "approved_by": by})))
+    approve_dir(kb, {d.id for d in it.drafts}, by, date(2026, 12, 6))
 
 
 def step(name, kb):

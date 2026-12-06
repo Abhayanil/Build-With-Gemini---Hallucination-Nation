@@ -48,8 +48,18 @@ uvicorn okf_tools.server:app --port 8100
 ```
 Open http://127.0.0.1:8100, upload a `.md`, `.txt` or `.pdf`. Gemini drafts entries; the bookkeeper
 checks them against `kb/` (run `git pull` first); you review the drafts, replacements, conflicts and
-warnings, then open a PR. The PR holds the source document (`inbox/submitted/`), the new draft entries
-and any end dates set on entries they replace. Conflicts add a `needs-human` label.
+warnings, then open a PR. The PR holds the source document (`inbox/submitted/`) and the new draft
+entries. Conflicts add a `needs-human` label.
+
+## Approval
+A code owner of `okf-poc/kb/` (see `.github/CODEOWNERS`) who did not open the PR comments **`/approve`**.
+The `okf-approve` workflow then marks the PR's drafts `approved` (`approved_by`, `approved_on`), applies
+their replacements (old entries get an end date) and corrections (old entries become `superseded`), and
+pushes that to the PR branch. It refuses, with the reason as a comment, if that would leave a conflict or
+a broken link. Then merge; `scripts/sync_okf.py` and the reindex workflow carry the approved entries to
+the voice agent. Locally: `python -m okf_tools.approve kb --ids <id,...> --by <login>`.
+Replacements only take effect at approval, so a merged but unapproved PR never stops the current entry
+from being served.
 The same pipeline from the command line: `python -m okf_tools.intake <doc> --kb kb --dry-run`.
 
 **Without Gemini:** upload a `.md` file that already holds OKF entries (one or more YAML frontmatter

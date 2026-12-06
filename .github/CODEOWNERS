@@ -1,4 +1,8 @@
 # Required reviewers once "Require review from Code Owners" is on for main.
+# Code owners of /okf-poc/kb/ can approve knowledge entries with a "/approve" comment
+# (.github/workflows/okf-approve.yml); nobody can approve a PR they opened.
 # Teammates: add your own areas below (e.g. /src/voice_agent/ @handle).
-/okf-poc/                    @Abhayanil
-/.github/workflows/okf-poc.yml @Abhayanil
+/okf-poc/                       @Abhayanil
+/okf-poc/kb/                    @Abhayanil @sunilmorriesj
+/.github/workflows/okf-poc.yml  @Abhayanil
+/.github/workflows/okf-approve.yml @Abhayanil
