@@ -1,0 +1,69 @@
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("fastapi")
+pytest.importorskip("httpx")
+from fastapi.testclient import TestClient  # noqa: E402
+
+from fakes import FakeLLM, gold_for  # noqa: E402
+from okf_tools import github_pr, server  # noqa: E402
+
+INBOX = Path(__file__).resolve().parents[1] / "inbox" / "dev"
+DOC = INBOX / "d05-price-list-2027-q1.md"
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    from build_reference_kb import reference_entries
+    from okf import dump_entry
+    for e in reference_entries():  # the approved 2026 Q4 prices, open-ended until Q1 2027 arrives
+        if e.id.endswith("-2026-q4"):
+            (tmp_path / f"{e.id}.md").write_text(dump_entry(e.model_copy(update={"effective_to": None})))
+    monkeypatch.setenv("OKF_KB_DIR", str(tmp_path))
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    monkeypatch.setenv("GITHUB_REPO", "o/r")
+    server.app.state.llm = FakeLLM(gold_for(DOC.name))
+    yield TestClient(server.app)
+    server.app.state.llm = None
+
+
+def test_upload_then_open_pr(client, monkeypatch):
+    assert client.get("/").status_code == 200
+    r = client.post("/api/intake", files={"file": (DOC.name, DOC.read_bytes())}, data={"requester": "Ravi"})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert len(d["drafts"]) == 3 and len(d["updates"]) == 3 and d["can_submit"] and "submitted by Ravi" in d["pr_body"]
+    seen = {}
+    monkeypatch.setattr(github_pr, "open_pr", lambda it, body: seen.setdefault("n", len(it.files)) and "https://pr/1")
+    r = client.post(f"/api/intake/{d['id']}/pr")
+    assert r.json() == {"url": "https://pr/1"} and seen["n"] == 7  # source doc + 3 new + 3 closed
+    assert client.post(f"/api/intake/{d['id']}/pr").status_code == 404  # one PR per submission
+
+
+def test_rejects_unsupported_file_type(client):
+    assert client.post("/api/intake", files={"file": ("x.exe", b"MZ")}).status_code == 415
+
+
+def test_open_pr_calls_github(monkeypatch):
+    from okf_tools.intake import run_intake
+    calls = []
+
+    def fake_call(method, path, body=None):
+        calls.append((method, path))
+        if path.endswith("/git/ref/heads/main"):
+            return {"object": {"sha": "base"}}
+        if "/git/commits/" in path:
+            return {"tree": {"sha": "t0"}}
+        if path.endswith("/pulls"):
+            return {"number": 7, "html_url": "https://github.com/o/r/pull/7"}
+        return {"sha": "s"}
+
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    monkeypatch.setenv("GITHUB_REPO", "o/r")
+    monkeypatch.setattr(github_pr, "_call", fake_call)
+    d08 = INBOX / "d08-troubleshooting-ecg-3.md"
+    it = run_intake(d08.read_bytes(), d08.name, "/nonexistent", FakeLLM(gold_for(d08.name)))
+    assert github_pr.open_pr(it, "body") == "https://github.com/o/r/pull/7"
+    assert sum(1 for m, p in calls if p.endswith("/git/blobs")) == 4
+    assert ("POST", "/repos/o/r/issues/7/labels") in calls
