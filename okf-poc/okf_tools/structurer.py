@@ -1,6 +1,9 @@
 """Structurer: one source document -> draft entries.
 
-The model proposes; code decides. Whatever the model returns, every entry is
+Two inputs:
+  * a raw document: Gemini drafts entries;
+  * a file that already holds OKF entries (YAML frontmatter blocks): no model is used.
+The model (or file) proposes; code decides. Whatever the model returns, every entry is
 forced to status=draft, approved_by unset, version 1 and source.doc = the input.
 Entries where the model tried to set status/approval are dropped (injection).
 Facts not found in the source text are flagged for the reviewer.
@@ -17,6 +20,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import yaml
 from pydantic import ValidationError
 
 from okf import Entry, dump_entry, load_corpus
@@ -29,6 +33,14 @@ MIME = {".pdf": "application/pdf", ".md": "text/markdown", ".txt": "text/plain"}
 
 class StructurerError(Exception):
     """The model kept returning output that is not valid entries."""
+
+
+class NoModel(StructurerError):
+    """A raw document arrived but no model is configured."""
+
+
+class EntriesInvalid(StructurerError):
+    """A file of ready-made entries has errors; the message lists them for a person."""
 
 
 class LLMError(StructurerError):
@@ -58,6 +70,7 @@ class Result:
     entries: list[Entry]
     warnings: list[str] = field(default_factory=list)  # for the reviewer: dropped entries, unsupported facts
     flagged: dict[str, list[str]] = field(default_factory=dict)  # entry id -> fact keys to check
+    mode: str = "gemini"  # or "entries": the file already held OKF entries
 
 
 def _catalog(existing: list[Entry]) -> str:
@@ -103,12 +116,35 @@ def unsupported_facts(entry: Entry, source_text: str) -> list[str]:
     return out
 
 
-def _parse(raw: str, doc: str, warnings: list[str]) -> list[Entry]:
-    m = re.search(r"\{.*\}", raw, re.S)  # tolerate ```json fences
-    data = json.loads(m.group(0) if m else raw)
-    items = data.get("entries") if isinstance(data, dict) else data
-    if not isinstance(items, list):
-        raise ValueError('expected {"entries": [...]}')
+_FM_BLOCK = re.compile(r"^---[ \t]*\n(.*?)\n---[ \t]*$\n?", re.S | re.M)
+
+
+def read_entries_file(text: str) -> list[dict] | None:
+    """If the text is one or more OKF entries (frontmatter + optional body each), return them.
+
+    Returns None for anything else (a normal document), so it goes to the model instead.
+    """
+    text = text.lstrip("\ufeff")
+    matches = list(_FM_BLOCK.finditer(text))
+    if not matches or text[:matches[0].start()].strip():
+        return None
+    items = []
+    for i, m in enumerate(matches):
+        try:
+            data = yaml.safe_load(m.group(1))
+        except (yaml.YAMLError, ValueError) as e:  # ValueError: impossible dates like 2026-13-01
+            raise EntriesInvalid(f"entry {i + 1}: cannot read the YAML ({str(e).splitlines()[0]})") from e
+        if not isinstance(data, dict) or "id" not in data or "type" not in data:
+            return None
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+        body = text[m.end():end].strip("\n")
+        data.setdefault("body", body + "\n" if body else "")
+        items.append(data)
+    return items
+
+
+def _build(items: list, doc: str, warnings: list[str], origin: str = "model output") -> list[Entry]:
+    """Apply the safety rules to proposed entries and validate them."""
     entries, errors = [], []
     for i, item in enumerate(items):
         if not isinstance(item, dict):
@@ -117,17 +153,20 @@ def _parse(raw: str, doc: str, warnings: list[str]) -> list[Entry]:
         status = str(item.pop("status", "draft") or "draft").lower()
         approver = item.pop("approved_by", None)
         if status != "draft" or approver:
-            warnings.append(f"dropped {item.get('id', f'entry {i}')}: model output tried to set "
+            warnings.append(f"dropped {item.get('id', f'entry {i}')}: {origin} tried to set "
                             f"status={status!r} approved_by={approver!r} (possible injection)")
             continue
         item.pop("version", None)
         section = item.pop("section", None)
-        item.pop("source", None)
+        src = item.pop("source", None)
+        if isinstance(src, dict) and not section:
+            section = src.get("section")
         item.update(status="draft", version=1, source={"doc": doc, "section": section})
         try:
             entries.append(Entry.model_validate(item))
         except ValidationError as e:
-            errors.append(f"entry {item.get('id', i)}: {e}")
+            errors += [f"entry {item.get('id', i)}: {'.'.join(map(str, x['loc'])) or 'entry'}: {x['msg']}"
+                       for x in e.errors()]
     if errors:
         raise ValueError("\n".join(errors))
     if not entries and not warnings:
@@ -135,8 +174,28 @@ def _parse(raw: str, doc: str, warnings: list[str]) -> list[Entry]:
     return entries
 
 
-def structure(document: bytes, doc_path: str, llm: LLM, existing: list[Entry] | None = None) -> Result:
+def _parse(raw: str, doc: str, warnings: list[str]) -> list[Entry]:
+    m = re.search(r"\{.*\}", raw, re.S)  # tolerate ```json fences
+    data = json.loads(m.group(0) if m else raw)
+    items = data.get("entries") if isinstance(data, dict) else data
+    if not isinstance(items, list):
+        raise ValueError('expected {"entries": [...]}')
+    return _build(items, doc, warnings)
+
+
+def structure(document: bytes, doc_path: str, llm: LLM | None, existing: list[Entry] | None = None) -> Result:
     mime = MIME.get(Path(doc_path).suffix.lower(), "text/plain")
+    if mime != "application/pdf":
+        items = read_entries_file(document.decode("utf-8", errors="replace"))  # may raise EntriesInvalid
+        if items is not None:  # ready-made entries: same rules, no model
+            warnings = ["Ready-made OKF entries: Gemini was not used and facts were not checked against a "
+                        "source document. Check every value."]
+            try:
+                return Result(_build(items, doc_path, warnings, origin="uploaded file"), warnings, {}, "entries")
+            except ValueError as e:
+                raise EntriesInvalid(str(e)) from e
+    if llm is None:
+        raise NoModel("this document needs Gemini, which is not set up")
     prompt = _catalog(existing or []) + f"\n\nSource document path: {doc_path}"
     feedback, last_err = "", ""
     for _ in range(MAX_ATTEMPTS):

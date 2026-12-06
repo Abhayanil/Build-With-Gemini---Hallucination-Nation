@@ -51,3 +51,8 @@ checks them against `kb/` (run `git pull` first); you review the drafts, replace
 warnings, then open a PR. The PR holds the source document (`inbox/submitted/`), the new draft entries
 and any end dates set on entries they replace. Conflicts add a `needs-human` label.
 The same pipeline from the command line: `python -m okf_tools.intake <doc> --kb kb --dry-run`.
+
+**Without Gemini:** upload a `.md` file that already holds OKF entries (one or more YAML frontmatter
+blocks). It skips Gemini and gets the same checks. `inbox/test-flows/` is a ready-made set for a
+fictional company that walks through baseline, dated replacement, correction, conflict, a
+self-approving entry and a validation error, in order; see its README.

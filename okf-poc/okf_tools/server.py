@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse
 
 from okf_tools import github_pr, llm
 from okf_tools.intake import Intake, pr_body, run_intake
-from okf_tools.structurer import MIME, LLMError, StructurerError
+from okf_tools.structurer import MIME, EntriesInvalid, LLMError, NoModel, StructurerError
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_BYTES = 5 * 1024 * 1024
@@ -75,12 +75,15 @@ async def intake(file: UploadFile = File(...), requester: str = Form("")) -> dic
     data = await file.read(MAX_BYTES + 1)
     if not data or len(data) > MAX_BYTES:
         raise HTTPException(413, "File is empty or larger than 5 MB")
-    if app.state.llm is None:
-        if not llm.configured():
-            raise HTTPException(503, "Gemini is not configured on the server (GEMINI_API_KEY or Vertex AI)")
+    if app.state.llm is None and llm.configured():
         app.state.llm = llm.gemini()
     try:  # the Gemini call blocks; keep the event loop free for other users
         it = await run_in_threadpool(run_intake, data, name, _kb_dir(), app.state.llm)
+    except EntriesInvalid as e:
+        raise HTTPException(400, "The entries in this file have errors: " + "; ".join(str(e).splitlines()[:8]))
+    except NoModel:
+        raise HTTPException(503, "This document needs Gemini, which is not set up on the server. Upload a file of "
+                                 "ready-made OKF entries instead, or ask the maintainer to add a Gemini key.")
     except LLMError:
         raise HTTPException(502, "Gemini is busy or unreachable. Try again in a minute.")
     except StructurerError as e:
@@ -89,7 +92,7 @@ async def intake(file: UploadFile = File(...), requester: str = Form("")) -> dic
     _pending[iid] = (it, requester.strip()[:100])
     while len(_pending) > 50:
         _pending.popitem(last=False)
-    return {"id": iid, "doc": it.doc,
+    return {"id": iid, "doc": it.doc, "mode": it.mode,
             "drafts": [{**_entry_json(e), "flagged": it.flagged.get(e.id, [])} for e in it.drafts],
             "updates": [{"id": new.id, "before": _entry_json(old), "after": _entry_json(new)}
                         for old, new in it.updates],

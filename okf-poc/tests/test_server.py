@@ -97,3 +97,24 @@ def test_dotenv_strips_quotes(tmp_path, monkeypatch):
     import os
     assert (os.environ["OKF_T1"], os.environ["OKF_T2"], os.environ["OKF_T3"]) == ("quoted", "single", "plain")
     assert "OKF_T4" not in os.environ
+
+
+def test_without_gemini_entries_file_works_and_raw_doc_explains(tmp_path, monkeypatch):
+    from okf_tools import llm
+    monkeypatch.setenv("OKF_KB_DIR", str(tmp_path))
+    monkeypatch.setattr(llm, "configured", lambda: False)
+    server.app.state.llm = None
+    c = TestClient(server.app)
+    entry = (b"---\nid: warranty-cardiora-pulse-3-v1\ntype: warranty\ntitle: Pulse-3 warranty v1\n"
+             b"entity: cardiora-pulse-3\neffective_from: 2026-01-01\nowner: Support\n"
+             b"facts:\n  - {key: warranty_months, value: 12}\n---\n")
+    r = c.post("/api/intake", files={"file": ("w.md", entry)})
+    assert r.status_code == 200 and r.json()["mode"] == "entries" and len(r.json()["drafts"]) == 1
+    r = c.post("/api/intake", files={"file": (DOC.name, DOC.read_bytes())})
+    assert r.status_code == 503 and "ready-made OKF entries" in r.json()["detail"]
+
+
+def test_invalid_entries_file_returns_400_with_the_errors(client):
+    bad = b"---\nid: Bad Id\ntype: warranty\ntitle: Warranty\nentity: e\neffective_from: 2026-01-01\nowner: o\n---\n"
+    r = client.post("/api/intake", files={"file": ("w.md", bad)})
+    assert r.status_code == 400 and "entry Bad Id: id: String should match pattern" in r.json()["detail"]
