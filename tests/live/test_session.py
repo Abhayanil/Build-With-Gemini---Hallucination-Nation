@@ -14,6 +14,7 @@ from voice_agent.live import run_live_session
 from voice_agent.live.session import (
     DEFAULT_LIVE_MODEL,
     DEFAULT_VERTEX_LIVE_MODEL,
+    GENERIC_ERROR,
     default_live_model,
 )
 
@@ -375,10 +376,11 @@ async def test_upstream_error_is_reported_and_session_closes():
     task = start(ws, upstream)
     await ws.next_of_type("ready")
 
-    upstream.push(RuntimeError("1011 internal error"))
+    upstream.push(RuntimeError("1011 internal error in projects/secret-project-123"))
 
+    # The browser gets a generic message: upstream error text can name the cloud project.
     error = await ws.next()
-    assert error == {"type": "error", "message": "1011 internal error"}
+    assert error == {"type": "error", "message": GENERIC_ERROR}
     await finish(task)
     assert ws.closed and upstream.exited
 
@@ -400,14 +402,14 @@ async def test_connect_failure_is_reported():
     class Refusing(FakeUpstream):
         @asynccontextmanager
         async def connect(self, model, config):
-            raise ConnectionError("model not found")
+            raise ConnectionError("projects/secret-project-123: model not found")
             yield  # pragma: no cover
 
     ws = FakeWebSocket()
     ws.push_json(type="start", language="en")
     task = start(ws, Refusing())
 
-    assert await ws.next() == {"type": "error", "message": "model not found"}
+    assert await ws.next() == {"type": "error", "message": GENERIC_ERROR}
     await finish(task)
     assert ws.closed
 

@@ -46,6 +46,13 @@ HOLDING_INSTRUCTION = (
 )
 
 
+GENERIC_ERROR = "The agent ran into a problem and the session ended."
+
+
+class SessionError(Exception):
+    """A session failure whose message was written here and is safe to show in the browser."""
+
+
 class BrowserSocket(Protocol):
     """The part of `fastapi.WebSocket` the bridge uses."""
 
@@ -131,7 +138,7 @@ class _Bridge:
         if down.done() and not down.cancelled():
             if down.exception() is not None:
                 raise down.exception()  # type: ignore[misc]
-            raise ConnectionError("The voice session was closed by the model service.")
+            raise SessionError("The voice session was closed by the model service.")
         if not up.cancelled() and up.exception() is not None:
             logger.info("browser connection failed: %r", up.exception())
 
@@ -256,7 +263,7 @@ async def _wait_for_start(websocket: BrowserSocket) -> str | None:
         return None
     frame = _parse_frame(message.get("text") or "")
     if frame.get("type") != "start":
-        raise ValueError('The first frame must be {"type": "start"}.')
+        raise SessionError('The first frame must be {"type": "start"}.')
     language = frame.get("language")
     return language if isinstance(language, str) and language else "auto"
 
@@ -285,7 +292,7 @@ async def run_live_session(
             return
         if connect is None:
             if not settings.genai_configured:
-                raise RuntimeError(
+                raise SessionError(
                     "Gemini is not configured on the server. Set GOOGLE_GENAI_USE_VERTEXAI=true "
                     "and GOOGLE_CLOUD_PROJECT (Vertex AI), or GEMINI_API_KEY."
                 )
@@ -302,14 +309,18 @@ async def run_live_session(
                 async with asyncio.timeout(settings.max_session_seconds):
                     await _Bridge(websocket, upstream, dispatcher, emit).run()
             except TimeoutError:
-                raise RuntimeError(
+                raise SessionError(
                     f"Session time limit reached ({settings.max_session_seconds} seconds). "
                     "Start a new session to continue."
                 ) from None
     except Exception as exc:
         logger.warning("live session ended with an error", exc_info=True)
+        # Only messages written in this module go to the browser. Anything else (a Gemini
+        # or Vertex AI error, say) can name the cloud project, model or file paths, so the
+        # detail stays in the server log.
+        message = str(exc) if isinstance(exc, SessionError) else GENERIC_ERROR
         with contextlib.suppress(Exception):  # the browser may already be gone
-            await emit({"type": "error", "message": str(exc) or type(exc).__name__})
+            await emit({"type": "error", "message": message})
     finally:
         with contextlib.suppress(Exception):
             await websocket.close()

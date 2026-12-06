@@ -22,6 +22,8 @@ logger = logging.getLogger(__name__)
 
 Emit = Callable[[dict[str, Any]], Awaitable[None]]
 
+TOOL_FAILED = "The tool failed. Tell the user it did not work and offer to try again."
+
 
 class Answerer(Protocol):
     async def answer(self, question: str, *, language: str, session_id: str) -> GroundedAnswer: ...
@@ -141,16 +143,18 @@ class ToolDispatcher:
         try:
             handler = self._handlers.get(name)
             if handler is None:
-                raise ValueError(f"Unknown tool: {name}")
+                return await self._failed(name, f"Unknown tool: {name}")
             result = await handler(dict(args or {}))
         except ValidationError as exc:
             problems = "; ".join(
                 f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors()
             )
             return await self._failed(name, f"Invalid arguments: {problems}")
-        except Exception as exc:
+        except Exception:
+            # The result goes to the Live model, which may read it aloud, so the exception
+            # text (it can name the cloud project or file paths) stays in the server log.
             logger.exception("tool %s failed", name)
-            return await self._failed(name, str(exc) or type(exc).__name__)
+            return await self._failed(name, TOOL_FAILED)
         await self._emit({"type": "tool", "name": name, "status": "done"})
         return result
 

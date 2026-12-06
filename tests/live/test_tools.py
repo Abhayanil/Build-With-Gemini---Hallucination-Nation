@@ -8,7 +8,7 @@ from conftest import FakeKB, FakeTickets
 
 from voice_agent.contracts import GroundedAnswer, Source
 from voice_agent.live import ToolDispatcher
-from voice_agent.live.tools import FUNCTION_DECLARATIONS
+from voice_agent.live.tools import FUNCTION_DECLARATIONS, TOOL_FAILED
 
 SOURCE = Source(entry_id="returns-policy", title="Returns Policy", version="1.2.0", path="p.md")
 
@@ -144,5 +144,5 @@ async def test_unknown_tool_and_handler_crash_do_not_raise(kb, tickets, events):
 
     crashing = make(kb, tickets, events, RuntimeError("kb offline"))
     result = await crashing.dispatch("answer_from_knowledge", {"question": "q"})
-    assert result == {"error": "kb offline"}
+    assert result == {"error": TOOL_FAILED}  # the exception text is not passed on
     assert statuses(events) == ["started", "failed", "started", "failed"]
