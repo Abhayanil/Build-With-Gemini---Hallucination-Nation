@@ -20,6 +20,7 @@ from voice_agent.kb.gap_issues import build_gap_reporter
 from voice_agent.live import GeminiTextModel, run_live_session
 from voice_agent.live.answering import DEFAULT_MIN_SCORE, verifier_from_settings
 from voice_agent.ticketing import build_router, build_ticket_store
+from voice_agent.ticketing.ticket_issues import with_ticket_issues
 from voice_agent.workflows import build_plan_engine, build_workflow_router, run_sweeper
 
 WEB_DIR = Path(__file__).resolve().parents[2] / "web"
@@ -38,7 +39,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
 
     kb = build_knowledge_base(settings)
-    tickets = build_ticket_store(settings)
+    tickets = with_ticket_issues(build_ticket_store(settings), settings)
     text_model = GeminiTextModel(settings)
     verifier_model = verifier_from_settings(settings)
     plans = build_plan_engine(settings, tickets)

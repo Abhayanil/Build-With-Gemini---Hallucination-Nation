@@ -224,11 +224,16 @@ class LocalGapRecords:
 
 
 class FirestoreGapRecords:
-    """Collections `gap_issues` (one document per question) and `gap_issue_days` (hosting)."""
+    """Collections `gap_issues` (one document per question) and `gap_issue_days` (hosting).
 
-    def __init__(self, client: Any) -> None:
-        self._gaps = client.collection("gap_issues")
-        self._days = client.collection("gap_issue_days")
+    Support-ticket issues reuse it with their own collections (voice_agent/ticketing).
+    """
+
+    def __init__(
+        self, client: Any, records: str = "gap_issues", days: str = "gap_issue_days"
+    ) -> None:
+        self._gaps = client.collection(records)
+        self._days = client.collection(days)
 
     def claim(self, key: str, record: dict[str, Any]) -> bool:
         from google.api_core.exceptions import AlreadyExists
@@ -393,10 +398,28 @@ class GapReporter:
         return "issue_open"
 
     def _body(self, key: str, record: dict[str, Any], nearest: list[Nearest]) -> str:
-        bar = (
-            f" (none reached the {self._min_score:.2f} needed to answer)" if self._min_score else ""
-        )
         closest = [f"  - `{n.entry_id}`: {n.score:.2f}" for n in nearest[:3]]
+        passed = self._min_score is not None and any(
+            n.score >= self._min_score for n in nearest[:3]
+        )
+        if not closest:
+            found = "- No entry came close."
+        elif passed:  # the search found the entry, but it does not hold this answer
+            found = (
+                f"- Closest entries (at least one passed the {self._min_score:.2f} match bar, but "
+                "none of them holds the answer):"
+            )
+        elif self._min_score is not None:
+            found = f"- Closest entries (none reached the {self._min_score:.2f} needed to answer):"
+        else:
+            found = "- Closest entries:"
+        fix = (
+            "- A matching entry exists but lacks this answer: add it to that entry, or upload the "
+            "document that has it."
+            if passed
+            else "- If an entry exists but was not found, the question may use different words: "
+            "add them to the entry."
+        )
         return "\n".join(
             [
                 "Bolo could not answer this question from the approved knowledge.",
@@ -405,7 +428,7 @@ class GapReporter:
                 "",
                 f"- Language: `{record['language']}`",
                 f"- First asked: {record['first_seen']}",
-                f"- Closest entries{bar}:" if closest else "- No entry came close.",
+                found,
                 *closest,
                 f"- Gap id: `{key}`",
                 "",
@@ -415,10 +438,7 @@ class GapReporter:
                     "Knowledge page (`/intake/` in the Bolo app) and put `Closes #<this issue>` in "
                     "its pull request."
                 ),
-                (
-                    "- If an entry exists but was not found, the question may use different words: "
-                    "add them to the entry."
-                ),
+                fix,
                 "- If it is out of scope, close this issue.",
                 "",
                 (

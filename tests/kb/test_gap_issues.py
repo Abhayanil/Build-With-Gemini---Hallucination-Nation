@@ -120,6 +120,26 @@ def test_first_miss_opens_one_masked_issue(tmp_path: Path) -> None:
     assert "Closes #" in body
 
 
+def test_issue_text_matches_the_scores_it_lists(tmp_path: Path) -> None:
+    tracker, clock = FakeTracker(), Clock()
+    gaps = reporter(tmp_path, tracker, clock)
+    gaps.report(
+        "Can the Cardiora Hub pair with Zigbee?",
+        language="en",
+        nearest=[Nearest("spec-cardiora-hub", 0.69), Nearest("ts-cardiora-hub-h29", 0.64)],
+    )
+    gaps.report(
+        "Cardiora Pulse-24 price?",
+        language="en",
+        nearest=[Nearest("price-cardiora-pulse-12-2026-q4", 0.55)],
+    )
+
+    found, missing = (body for _, body, _ in tracker.issues)
+    assert "none reached" not in found and "passed the 0.62 match bar" in found
+    assert "lacks this answer" in found
+    assert "none reached the 0.62" in missing and "different words" in missing
+
+
 def test_repeats_count_and_comment_at_most_once_a_day(tmp_path: Path) -> None:
     tracker, clock = FakeTracker(), Clock()
     gaps = reporter(tmp_path, tracker, clock)

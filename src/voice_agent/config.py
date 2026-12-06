@@ -101,6 +101,11 @@ class Settings(BaseSettings):
     # Needs a token with Issues write; without github_token/github_repo they are only logged.
     gap_issues: bool = True
     gap_issues_per_day: int = Field(default=20, ge=0)
+    # Each new ticket opens a "Support ticket created:" issue on github_repo, labelled
+    # support-ticket and its priority; notes become comments and a cancel closes it
+    # (voice_agent/ticketing/ticket_issues.py). Without github_token/github_repo it is off.
+    ticket_issues: bool = True
+    ticket_issues_per_day: int = Field(default=20, ge=0)
 
     host: str = "127.0.0.1"
     port: int = 8000
