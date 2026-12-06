@@ -277,6 +277,9 @@ async def test_a_voice_session_logs_its_calls_and_one_total_without_user_content
             connect=upstream.connect,
         )
     )
+    # Audio counts only once it can reach the model, so wait for the session to be live.
+    while not any(isinstance(f, dict) and f.get("type") == "ready" for f in ws.sent):
+        await asyncio.sleep(0.01)
     ws.inbox.put_nowait({"type": "websocket.receive", "bytes": b"\0" * 32_000})
     call = types.FunctionCall(id="c1", name="answer_from_knowledge", args={"question": QUESTION})
     upstream.outbox.put_nowait(audio_out(48_000))  # the holding phrase

@@ -64,6 +64,40 @@ Open http://127.0.0.1:8000 and allow microphone access.
 Rebuild the index (`scripts/build_index.py`) whenever entries change or you switch
 Gemini credentials or embedding model.
 
+## Noisy places and weak networks
+
+Pick the room under the talk button before starting a session, or set the default for
+everyone with `VOICE_PROFILE` in `.env`:
+
+| Room | `VOICE_PROFILE` | What changes |
+| --- | --- | --- |
+| Auto | `auto` (default) | The Live API's own turn detection |
+| Quiet | `quiet` | Reacts fast: for a desk or a headset |
+| Noisy | `noisy` | A cough or a clatter does not interrupt the agent, and a pause of up to 900 ms (reading a serial off a label) does not end your turn |
+| Hold to talk | `ptt` | The agent listens only while you hold the button, so background voices never start a turn. Pressing it interrupts the agent |
+
+The session survives a recycled or dropped connection: it resumes the same conversation
+(`LIVE_SESSION_RESUMPTION`, on by default) on both links, model service to server and server
+to browser. A confirmation that was waiting for your yes is never saved by a reconnect.
+The details are in [docs/contracts.md](docs/contracts.md), "Reconnecting".
+
+## Cost
+
+A Live session is billed for audio in both directions and for every model pass over the
+conversation so far. These settings in `.env` reduce that. The ones that are off by default
+change what the user hears or how answers are checked, so try them before you rely on them.
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `MAX_SESSION_SECONDS` | 180 | Hard cap on one session |
+| `IDLE_CLOSE_SECONDS` | 60 | Closes a session nobody is using (no speech, typing or agent activity). 0 turns it off |
+| `CLIENT_VAD_GATE` | false | The browser sends microphone audio only around speech (0.4 s before, 1.5 s after), not silence. Check it with your microphones: a gate that is too strict clips quiet speech |
+| `HOLDING_GUARD` | speak | `speak`: when the model starts a lookup without a holding phrase, it is told to say one and call again, which is one more model pass. `tone`: the lookup is answered on the first call and the browser plays a short tone instead |
+| `VERIFIER_MODEL` | empty | A cheaper model for the verifier pass of the answer pipeline. Every answer still has to pass it. Run `scripts/run_eval.py` before and after |
+| `VERIFIER_NUMBER_CHECK` | false | Refuses a draft that states a number found in none of its cited passages, before the verifier is asked. It can only refuse more |
+
+Hold-to-talk is also the cheapest way to listen: audio is sent only while the button is down.
+
 ## Host
 
 To run it on Google Cloud (Cloud Run, Firestore, sign-in through IAP), see

@@ -6,6 +6,12 @@ import { bho, bn, kok, ml, mr, or } from "./i18n-regional.js";
 const en = {
   notConnected: "Not connected",
   connecting: "Connecting…",
+  reconnecting: "Reconnecting…",
+  holdListening: "Listening. Release when you are done.",
+  holdSpeaking: "Agent speaking. Hold the button to interrupt.",
+  holdIdle: "Hold the button and speak.",
+  holdButton: "Hold to talk",
+  room: "Room",
   live: "Live",
   liveMicOff: "Live, microphone off",
   tapToTalk: "Tap to talk",

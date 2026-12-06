@@ -1052,7 +1052,8 @@ body[data-talk="stop"] .talk .icon-stop {
   display: block;
 }
 
-body[data-state="connecting"] .talk {
+body[data-state="connecting"] .talk,
+body[data-state="reconnecting"] .talk {
   animation: blink 1.1s ease-in-out infinite;
 }
 
@@ -1114,6 +1115,55 @@ body[data-state="error"] .status {
 
 .end[hidden] {
   display: none;
+}
+
+/* Hold-to-talk: shown only while a session runs that profile. */
+.hold {
+  min-height: 48px;
+  padding: 0 28px;
+  border: 2px solid var(--accent);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  /* Holding must not scroll the page, select text or open a callout. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.hold[hidden] {
+  display: none;
+}
+
+.hold.is-held {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.profile {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.profile select {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.profile select:disabled {
+  opacity: 0.6;
 }
 
 .ask {

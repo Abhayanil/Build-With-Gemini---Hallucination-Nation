@@ -151,6 +151,16 @@
             <span id="talk-label" class="sr-only">Start talking</span>
           </button>
           <p id="status" class="status" aria-live="polite">Tap to talk, or type a question</p>
+          <button id="hold" class="hold" type="button" aria-describedby="status" data-i18n="holdButton" hidden>Hold to talk</button>
+          <label class="profile">
+            <span data-i18n="room">Room</span>
+            <select id="profile">
+              <option value="">Auto</option>
+              <option value="quiet">Quiet</option>
+              <option value="noisy">Noisy</option>
+              <option value="ptt">Hold to talk</option>
+            </select>
+          </label>
           <button id="end" class="end" type="button" data-i18n="endSession" hidden>End session</button>
         </div>
         <form id="ask" class="ask" autocomplete="off">

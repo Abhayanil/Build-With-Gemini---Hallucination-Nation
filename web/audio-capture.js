@@ -85,6 +85,9 @@ export class MicCapture {
           echoCancellation: true,
           noiseSuppression: true,
           autoGainControl: true,
+          // Stronger suppression of background voices where the browser has it;
+          // browsers that do not know the constraint ignore it.
+          voiceIsolation: true,
         },
         video: false,
       });
@@ -169,6 +172,92 @@ export class MicCapture {
     if (this.stream) this.stream.getTracks().forEach((t) => t.stop());
     if (this.ctx && this.ctx.state !== "closed") this.ctx.close().catch(() => {});
     this.node = this.source = this.sink = this.stream = this.ctx = null;
+  }
+}
+
+// Voice gate levels, as chunk peaks in [0, 1].
+const GATE_OPEN_PEAK = 0.03; // quietest peak that can open the gate
+const GATE_OPEN_PEAK_AGENT = 0.06; // while the agent talks: its echo must not open it
+const GATE_MAX_PEAK = 0.5; // the gate must stay openable however loud the room is
+const GATE_FLOOR_FACTOR = 3; // speech has to stand this far above the noise floor
+const GATE_KEEP_FACTOR = 0.6; // an open gate stays open on quieter speech
+// The noise floor follows the quiet end of what the microphone hears: it drops
+// fast, rises in about 0.4 s while the gate is closed, and rises very slowly
+// (about 10 s) while it is open. The slow rise is what lets the gate close again
+// under a steady hum that was loud enough to open it, without closing on speech.
+const GATE_FLOOR_FALL = 0.2;
+const GATE_FLOOR_RISE = 0.05;
+const GATE_FLOOR_RISE_OPEN = 0.002;
+
+/**
+ * Client-side voice gate: decides which microphone chunks are worth sending, so
+ * silence is not streamed (and billed) for the whole session.
+ *
+ * It only saves audio; the Live API still decides where a turn starts and ends.
+ * For that to work the gate is generous on both sides of speech:
+ * - the last `prerollMs` before the gate opens are sent too, so the first
+ *   syllable is not clipped;
+ * - the gate stays open for `hangoverMs` after the last loud chunk. That has to
+ *   be longer than the server's end-of-speech silence (900 ms in the noisy
+ *   profile), or the server would never hear the pause that ends the turn.
+ *
+ * Pure logic, no browser APIs, so it can be exercised outside a browser.
+ */
+export class VoiceGate {
+  constructor({ prerollMs = 400, hangoverMs = 1500, chunkMs = CHUNK_MS } = {}) {
+    this.prerollChunks = Math.max(1, Math.round(prerollMs / chunkMs));
+    this.hangoverChunks = Math.max(1, Math.round(hangoverMs / chunkMs));
+    this.preroll = [];
+    this.open = false;
+    this.quiet = 0; // chunks since the last loud one, while open
+    this.floor = 0.01; // running estimate of the room's noise peak
+  }
+
+  /** Peak a chunk must exceed to open the gate right now. */
+  threshold(agentSpeaking) {
+    const base = agentSpeaking ? GATE_OPEN_PEAK_AGENT : GATE_OPEN_PEAK;
+    return Math.min(GATE_MAX_PEAK, Math.max(base, GATE_FLOOR_FACTOR * this.floor));
+  }
+
+  /**
+   * Feed one chunk.
+   * @param {ArrayBuffer} pcm the chunk
+   * @param {number} peak its peak level in [0, 1]
+   * @param {boolean} agentSpeaking true while agent audio is playing
+   * @returns {{send: ArrayBuffer[], ended: boolean}} chunks to send now, in
+   *   order, and whether the gate just closed (tell the server the audio paused).
+   */
+  push(pcm, peak, agentSpeaking) {
+    const threshold = this.threshold(agentSpeaking);
+    if (this.open) {
+      this.track(peak, GATE_FLOOR_RISE_OPEN);
+      if (peak > threshold * GATE_KEEP_FACTOR) this.quiet = 0;
+      else this.quiet += 1;
+      if (this.quiet > this.hangoverChunks) {
+        this.open = false;
+        this.quiet = 0;
+        this.preroll = [pcm];
+        return { send: [], ended: true };
+      }
+      return { send: [pcm], ended: false };
+    }
+    if (peak > threshold) {
+      const send = this.preroll;
+      send.push(pcm);
+      this.preroll = [];
+      this.open = true;
+      this.quiet = 0;
+      return { send, ended: false };
+    }
+    this.track(peak, GATE_FLOOR_RISE);
+    this.preroll.push(pcm);
+    if (this.preroll.length > this.prerollChunks) this.preroll.shift();
+    return { send: [], ended: false };
+  }
+
+  /** Move the noise floor towards this chunk's peak. */
+  track(peak, rise) {
+    this.floor += (peak < this.floor ? GATE_FLOOR_FALL : rise) * (peak - this.floor);
   }
 }
 

@@ -6,6 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -32,8 +33,33 @@ class Settings(BaseSettings):
     text_model: str = ""
     embedding_model: str = ""
 
+    # Cheaper model for the verifier pass of the answer pipeline (the draft keeps text_model).
+    # Empty means "verify with the text model". The verifier still has to pass every answer.
+    verifier_model: str = ""
+    # Refuse a draft answer, without asking the verifier model, when it states a number that
+    # is in none of the passages it cites. It can only refuse more, never accept more.
+    verifier_number_check: bool = False
+
     # Cost guard: a voice session is closed after this many seconds.
     max_session_seconds: int = 180
+    # Cost guard: a session with no speech, typing or agent activity for this many seconds
+    # is closed. 0 turns it off.
+    idle_close_seconds: float = Field(default=60, ge=0)
+    # The browser stops sending microphone audio while nobody speaks (a client-side voice
+    # gate), so silence is not streamed to the Live API. Off by default: it needs a check
+    # with real microphones before it is trusted not to clip quiet speech.
+    client_vad_gate: bool = False
+    # What covers the wait when the model starts a knowledge lookup without speaking first.
+    # "speak": it is told to say a holding phrase and call again (one more model pass).
+    # "tone": the lookup is answered on the first call and the browser plays a short tone.
+    holding_guard: Literal["speak", "tone"] = "speak"
+
+    # Turn detection when the browser does not choose a profile: "auto" (the Live API's
+    # defaults), "quiet", "noisy" (clinics, workshops, roadsides) or "ptt" (hold-to-talk).
+    voice_profile: Literal["auto", "quiet", "noisy", "ptt"] = "auto"
+    # Ask the Live API for resumption handles, and resume after a GoAway or a dropped
+    # connection instead of ending the session.
+    live_session_resumption: bool = True
 
     # Where tickets, device faults, unanswered questions and tips are kept.
     # "local": SQLite and files under data_dir and knowledge_dir (development).
