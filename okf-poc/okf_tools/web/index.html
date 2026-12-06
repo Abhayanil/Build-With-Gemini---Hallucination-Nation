@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knowledge intake</title>
+<style>
+  :root { --ink:#1d2329; --muted:#5f6b76; --line:#d9dee3; --bg:#f6f7f9; --card:#fff;
+          --ok:#1a7f4b; --warn:#9a6700; --bad:#c62828; --accent:#1f5fbf; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width: 920px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 28px 0 8px; }
+  p.lead { color: var(--muted); margin: 0 0 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:end; }
+  label { font-size: 13px; color: var(--muted); display:block; margin-bottom: 4px; }
+  input[type=text] { padding: 8px 10px; border:1px solid var(--line); border-radius: 6px; font: inherit; width: 220px; }
+  #drop { flex:1; min-width: 260px; border: 2px dashed var(--line); border-radius: 10px; padding: 18px; text-align:center;
+          color: var(--muted); cursor: pointer; }
+  #drop.over { border-color: var(--accent); background: #eef4fd; }
+  button { font: inherit; padding: 9px 16px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent);
+           color: #fff; cursor: pointer; }
+  button.secondary { background: #fff; color: var(--accent); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .status { margin-top: 12px; font-size: 14px; }
+  .pill { display:inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; background:#eef0f3; color: var(--muted); margin-left: 6px; }
+  .entry { border-top: 1px solid var(--line); padding: 12px 0; }
+  .entry:first-child { border-top: 0; padding-top: 0; }
+  .entry .id { font-family: ui-monospace, monospace; font-weight: 600; }
+  table { border-collapse: collapse; margin-top: 6px; font-size: 14px; }
+  td { padding: 2px 14px 2px 0; vertical-align: top; }
+  td.k { color: var(--muted); font-family: ui-monospace, monospace; }
+  ul.list { margin: 0; padding-left: 18px; }
+  .bad { color: var(--bad); } .warn { color: var(--warn); } .ok { color: var(--ok); }
+  pre { white-space: pre-wrap; background: #f1f3f5; border-radius: 8px; padding: 12px; font-size: 13px; margin: 0; }
+  details summary { cursor: pointer; color: var(--muted); }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Knowledge intake</h1>
+  <p class="lead">Upload a product sheet, price list, warranty policy or troubleshooting guide. Gemini drafts
+    knowledge entries, the bookkeeper checks them against the knowledge base, and you open a pull request for a
+    maintainer to approve. Nothing is served until it is approved.</p>
+
+  <div class="card">
+    <div class="row">
+      <div id="drop" tabindex="0">Drop a file here or click to choose<br><small>.md, .txt or .pdf, up to 5 MB</small></div>
+      <input id="file" type="file" accept=".md,.txt,.pdf" class="hidden">
+      <div>
+        <label for="who">Your name</label>
+        <input id="who" type="text" placeholder="optional">
+      </div>
+      <button id="go" disabled>Check document</button>
+    </div>
+    <div id="status" class="status"></div>
+    <div id="health" class="status"></div>
+  </div>
+
+  <section id="result" class="hidden">
+    <h2>Draft entries <span id="ndrafts" class="pill"></span></h2>
+    <div id="drafts" class="card"></div>
+
+    <div id="updatesBox" class="hidden">
+      <h2>Changes to existing entries</h2>
+      <div class="card"><ul id="updates" class="list"></ul></div>
+    </div>
+
+    <h2>Conflicts</h2>
+    <div class="card"><ul id="conflicts" class="list"></ul></div>
+
+    <div id="problemsBox" class="hidden">
+      <h2 class="bad">Validation problems</h2>
+      <div class="card"><ul id="problems" class="list bad"></ul></div>
+    </div>
+
+    <div id="warningsBox" class="hidden">
+      <h2 class="warn">Please check</h2>
+      <div class="card"><ul id="warnings" class="list"></ul></div>
+    </div>
+
+    <h2>Pull request</h2>
+    <div class="card">
+      <details><summary>Preview the pull request text and files</summary>
+        <pre id="body"></pre><p><small id="files"></small></p></details>
+      <div class="row" style="margin-top:12px">
+        <button id="pr">Open pull request</button>
+        <button id="again" class="secondary">Start over</button>
+      </div>
+      <div id="prStatus" class="status"></div>
+    </div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; };
+let chosen = null, current = null;
+
+function pick(f) { chosen = f; $("drop").textContent = f ? f.name : "Drop a file here or click to choose"; $("go").disabled = !f; }
+$("drop").onclick = () => $("file").click();
+$("drop").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") $("file").click(); };
+$("file").onchange = () => pick($("file").files[0]);
+["dragover", "dragenter"].forEach(t => $("drop").addEventListener(t, e => { e.preventDefault(); $("drop").classList.add("over"); }));
+["dragleave", "drop"].forEach(t => $("drop").addEventListener(t, e => { e.preventDefault(); $("drop").classList.remove("over"); }));
+$("drop").addEventListener("drop", e => pick(e.dataTransfer.files[0]));
+
+async function errText(r) { try { return (await r.json()).detail || r.statusText; } catch { return r.statusText; } }
+
+fetch("/api/health").then(r => r.json()).then(h => {
+  const bits = [];
+  if (!h.gemini) bits.push("Gemini is not configured on the server, so documents cannot be checked yet.");
+  if (!h.github) bits.push("GitHub is not configured, so pull requests cannot be opened yet.");
+  $("health").textContent = bits.join(" ") || `Ready. Knowledge base has ${h.kb_entries} entries.`;
+  $("health").className = "status " + (bits.length ? "warn" : "ok");
+});
+
+$("go").onclick = async () => {
+  const fd = new FormData(); fd.append("file", chosen); fd.append("requester", $("who").value);
+  $("go").disabled = true; $("status").className = "status"; $("status").textContent = "Reading the document with Gemini…";
+  $("result").classList.add("hidden");
+  try {
+    const r = await fetch("/api/intake", { method: "POST", body: fd });
+    if (!r.ok) throw new Error(await errText(r));
+    current = await r.json(); render(current); $("status").textContent = "";
+  } catch (e) { $("status").className = "status bad"; $("status").textContent = e.message; }
+  $("go").disabled = !chosen;
+};
+
+function render(d) {
+  $("ndrafts").textContent = d.drafts.length;
+  const box = $("drafts"); box.replaceChildren();
+  for (const e of d.drafts) {
+    const div = el("div", null, "entry");
+    const head = el("div"); head.append(el("span", e.id, "id"), el("span", e.type, "pill"), el("span", e.status, "pill"));
+    div.append(head, el("div", `${e.title} · ${e.entity} · from ${e.effective_from}${e.effective_to ? " to " + e.effective_to : ""} · ${e.owner}`));
+    const t = el("table");
+    for (const f of e.facts) {
+      const tr = el("tr"); tr.append(el("td", f.key, "k"), el("td", `${f.value}${f.unit ? " " + f.unit : ""}${f.provenance === "inferred" ? " (inferred)" : ""}`));
+      t.append(tr);
+    }
+    for (const rel of e.relations) { const tr = el("tr"); tr.append(el("td", rel.kind, "k"), el("td", rel.target)); t.append(tr); }
+    div.append(t); box.append(div);
+  }
+  const list = (id, items, boxId) => { $(id).replaceChildren(...items.map(x => el("li", x))); if (boxId) $(boxId).classList.toggle("hidden", !items.length); };
+  list("updates", d.updates.map(u => {
+    const ch = [];
+    if (u.before.effective_to !== u.after.effective_to) ch.push(`ends ${u.after.effective_to}`);
+    if (u.before.status !== u.after.status) ch.push(`status ${u.before.status} → ${u.after.status}`);
+    return `${u.id}: ${ch.join(", ")}`;
+  }), "updatesBox");
+  const conf = d.conflicts.map(c => `${c.key}: ${c.entries[0]} says ${c.values[0]}, ${c.entries[1]} says ${c.values[1]}. A maintainer must decide.`);
+  list("conflicts", conf.length ? conf : ["No conflicts with the knowledge base."]);
+  $("conflicts").className = "list " + (conf.length ? "bad" : "ok");
+  list("problems", d.problems, "problemsBox");
+  list("warnings", d.warnings, "warningsBox");
+  $("body").textContent = d.pr_body; $("files").textContent = "Files: " + d.files.join(", ");
+  $("pr").disabled = !d.can_submit;
+  $("prStatus").className = "status" + (d.can_submit ? "" : " warn");
+  $("prStatus").textContent = d.problems.length ? "Fix the validation problems before opening a pull request."
+    : (!d.can_submit ? "GitHub is not configured on the server." : (conf.length ? "The pull request will be labelled needs-human because of the conflicts." : ""));
+  $("result").classList.remove("hidden");
+}
+
+$("pr").onclick = async () => {
+  $("pr").disabled = true; $("prStatus").className = "status"; $("prStatus").textContent = "Opening the pull request…";
+  try {
+    const r = await fetch(`/api/intake/${current.id}/pr`, { method: "POST" });
+    if (!r.ok) throw new Error(await errText(r));
+    const { url } = await r.json();
+    $("prStatus").className = "status ok"; $("prStatus").replaceChildren("Pull request opened: ");
+    const a = el("a", url); a.href = url; a.target = "_blank"; a.rel = "noopener"; $("prStatus").append(a);
+  } catch (e) { $("prStatus").className = "status bad"; $("prStatus").textContent = e.message; $("pr").disabled = false; }
+};
+$("again").onclick = () => { current = null; pick(null); $("file").value = ""; $("result").classList.add("hidden"); };
+</script>
+</body>
+</html>

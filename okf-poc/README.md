@@ -36,3 +36,15 @@ pip install -e ".[dev]"
 pytest
 python evals/run_eval.py     # reports "not implemented" until okf_tools.search exists
 ```
+
+## Intake page (upload a document, open a PR)
+```
+pip install -e ".[server]"
+cp .env.example .env          # set GEMINI_API_KEY (or Vertex AI) and GITHUB_TOKEN / GITHUB_REPO
+uvicorn okf_tools.server:app --port 8100
+```
+Open http://127.0.0.1:8100, upload a `.md`, `.txt` or `.pdf`. Gemini drafts entries; the bookkeeper
+checks them against `kb/` (run `git pull` first); you review the drafts, replacements, conflicts and
+warnings, then open a PR. The PR holds the source document (`inbox/submitted/`), the new draft entries
+and any end dates set on entries they replace. Conflicts add a `needs-human` label.
+The same pipeline from the command line: `python -m okf_tools.intake <doc> --kb kb --dry-run`.
