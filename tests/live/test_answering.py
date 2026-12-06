@@ -377,6 +377,15 @@ def test_verifier_model_comes_from_the_settings():
         update={"google_genai_use_vertexai": True, "google_cloud_project": "p"}
     )
     assert verifier_from_settings(vertex)._model == "gemini-3.5-flash-lite"
+    # Each of the two models falls back to the other, so one slow model ends no lookup.
+    assert verifier_from_settings(vertex)._models_to_try() == [
+        "gemini-3.5-flash-lite",
+        "gemini-3.5-flash",
+    ]
+    assert GeminiTextModel(vertex)._models_to_try() == [
+        "gemini-3.5-flash",
+        "gemini-3.5-flash-lite",
+    ]
 
     cheaper = verifier_from_settings(base.model_copy(update={"verifier_model": "x-flash-lite"}))
     assert isinstance(cheaper, GeminiTextModel)

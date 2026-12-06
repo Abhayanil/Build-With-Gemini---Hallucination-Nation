@@ -442,6 +442,10 @@ class GeminiTextModel:
         fallback = settings.text_fallback_model or (
             DEFAULT_VERTEX_FALLBACK_TEXT_MODEL if settings.use_vertexai else ""
         )
+        if fallback == self._model:
+            # This is the lighter model itself (the verifier): its second try goes to the
+            # main text model, so one model having a slow spell never ends a lookup.
+            fallback = settings.text_model or default
         # No fallback (or the same model) means the second try asks the same model again.
         self._fallback = fallback if fallback != self._model else ""
         self._slow_until = 0.0
