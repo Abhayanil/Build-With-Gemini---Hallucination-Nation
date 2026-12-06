@@ -781,10 +781,29 @@ function planNode(plan) {
     const value = field.say_as ? `${str(field.value)}  (${str(field.say_as)})` : str(field.value);
     item.append(el("p", "action-meta", `${str(field.label)}: ${value}`));
   }
+  // An order's lines, each with the price the knowledge base gives.
+  for (const row of !ran && Array.isArray(plan.lines) ? plan.lines : []) {
+    const price = Number.isFinite(row.line_inr) ? ` · ${rupees(row.line_inr)}` : "";
+    const stock = row.stock ? ` · ${str(row.stock)}` : "";
+    item.append(el("p", "action-meta", `${str(row.qty)} × ${str(row.name) || str(row.part)} (${str(row.part)})${price}${stock}`));
+  }
   item.append(stepList(ran ? plan.results : plan.steps));
+  // Sign-off: shown before the yes, and again while the plan waits for the approver.
+  if (plan.approval && (plan.approval.required || plan.status === "pending_approval")) {
+    const role = labelFor("role", str(plan.approval.approver_role) || "supervisor");
+    const line = el("p", "action-title plan-approval", t(ran ? "approvalWaiting" : "approvalNeeded", { role }));
+    item.append(line);
+    if (plan.approval.reason) item.append(el("p", "action-meta", str(plan.approval.reason)));
+  }
   if (!ran) {
-    const cost = plan.chargeable_inr > 0 ? t("chargeableRs", { amount: rupees(plan.chargeable_inr) }) : t("noCharge");
-    item.append(el("p", "action-title", plan.labour_quote_needed ? t("plusLabour", { cost }) : cost));
+    let cost = plan.chargeable_inr > 0 ? t("chargeableRs", { amount: rupees(plan.chargeable_inr) }) : t("noCharge");
+    if (Array.isArray(plan.total_excludes) && plan.total_excludes.length) {
+      cost = t("totalExcludes", { cost, list: plan.total_excludes.map(str).join(", ") });
+    }
+    // A refund's amount is not on record: the card says "to be quoted" in its fields, never a figure.
+    if (!plan.amount_to_be_quoted) {
+      item.append(el("p", "action-title", plan.labour_quote_needed ? t("plusLabour", { cost }) : cost));
+    }
     for (const reason of Array.isArray(plan.reasons) ? plan.reasons : []) {
       item.append(el("p", "action-meta", str(reason)));
     }
@@ -799,6 +818,23 @@ function planNode(plan) {
   const id = planId(plan.id || plan.plan_id);
   if (id) item.append(auditButton(id));
   return item;
+}
+
+/** The request cannot be done as asked: say why, with the entries the reasons come from. */
+function onPlanRefused(msg) {
+  const item = el("li", "action action--plan logged");
+  const head = el("div", "logged-head");
+  head.append(icon(ICON_ALERT), t("planRefused"));
+  item.append(head);
+  for (const reason of Array.isArray(msg.reasons) ? msg.reasons : []) {
+    item.append(el("p", "action-meta", str(reason)));
+  }
+  const sources = (Array.isArray(msg.sources) ? msg.sources : [])
+    .map((source) => `${str(source.title)} v${str(source.version)}`)
+    .join(" · ");
+  if (sources) item.append(el("p", "action-meta", t("basedOn", { list: sources })));
+  item.append(el("p", "action-meta", t("nothingSaved")));
+  appendTranscriptItem(item);
 }
 
 /** Opens the plan's read-only audit trail under Evidence. It runs nothing. */
@@ -1660,6 +1696,9 @@ function onServerText(s, raw) {
       break;
     case "plan_step":
       onPlanStep(msg);
+      break;
+    case "plan_refused":
+      onPlanRefused(msg);
       break;
     case "confirm_done":
       closeConfirm(str(msg.id), str(msg.outcome));
