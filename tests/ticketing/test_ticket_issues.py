@@ -76,6 +76,14 @@ def test_a_new_ticket_opens_one_labelled_masked_issue(tmp_path: Path) -> None:
     assert f"`{ticket.id}`" in body and "Priority: high" in body and "`E47`" in body
 
 
+def test_a_long_title_never_shows_part_of_a_number(tmp_path: Path) -> None:
+    tracker = FakeTracker()
+    summary = "TEST ticket: Cardiora Pulse-3 shows E47 for patient Anil, call 9845012345"
+    mirrored(tmp_path, tracker).create_ticket(TicketCreate(summary=summary))
+    [(title, _, _)] = tracker.issues
+    assert "984501" not in title and "Anil" not in title
+
+
 def test_notes_become_comments_and_cancel_closes(tmp_path: Path) -> None:
     tracker = FakeTracker()
     store = mirrored(tmp_path, tracker)

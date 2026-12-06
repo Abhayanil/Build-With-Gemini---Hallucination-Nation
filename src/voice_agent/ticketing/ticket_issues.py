@@ -70,7 +70,8 @@ def _clip(text: str, limit: int) -> str:
 
 
 def _public(text: str | None, limit: int = MAX_TEXT) -> str:
-    return mask(_clip(text or "", limit))
+    # Mask before shortening: a number cut short no longer looks like one and would leak.
+    return _clip(mask(" ".join((text or "").split())), limit)
 
 
 def title_for(ticket: Ticket) -> str:
