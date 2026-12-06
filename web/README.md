@@ -46,8 +46,25 @@ and the worklet.
 - `transcript` frames are deltas: chunks are appended to the open bubble for
   that role until `final`, `turn_complete`, `interrupted` or a transcript from
   the other role closes it.
-- If the microphone is blocked or missing, the session still connects and the
-  text box works; the agent's replies are still spoken.
+- The microphone is asked for only when the talk button is pressed. Typing a
+  question (or tapping an example) opens a text-only session with no permission
+  prompt; the agent's replies are still spoken. In a text-only session the talk
+  button turns the microphone on, and "End session" closes the session.
+- A blocked, missing or stopped microphone is not an error: the session carries
+  on as text and the status line under the talk button says why. Pressing the
+  talk button tries the microphone again.
+- The server ends a session after `MAX_SESSION_SECONDS` (default 180) and sends
+  the limit as `max_seconds` in `ready`. A bar counts down the last 30 seconds
+  (the server's `session_ending` notice re-times it). When the limit is reached
+  the bar says so and offers "Start a new session", which reopens the session
+  the way it was (voice or text); the transcript stays.
+- Each finished answer carries its own source chips (number, entry title and
+  version). Pressing one opens Evidence on that answer's sources, also after a
+  later answer has replaced the panel ("Sources for an earlier answer").
+- Each finished answer shows two timings: "First audio" (end of the user's
+  speech, or the typed send, to the first sound of the reply; often the holding
+  phrase) and "Lookup" (the `answer_from_knowledge` call, `started` to `done`).
+  The Speed panel keeps the latest of each and the average first audio.
 - A server `error` followed by a socket close, or an unexpected close, ends the
   session and shows the reason. Tap the button to start again; no reload needed.
 - All server-provided text is written with `textContent`.
@@ -69,11 +86,20 @@ and the worklet.
    the approved knowledge base" notice and no sources.
 6. Ask it to raise a ticket or log a device fault and confirm by voice. The
    record appears at the top of Actions. Reload: it is still there (REST).
-7. Type a question in the text box and press Send.
+7. Reload, then type a question and press Send without touching the talk
+   button. Expect no microphone prompt, "Live, text only" in the header, a
+   spoken and written answer, and an "End session" button. Tap the talk button:
+   the microphone prompt appears now, and the status goes to Listening.
 8. Tap stop: the browser's microphone indicator goes away. Tap again to start
    a new session.
-9. Failure paths: block the microphone in site settings and start (error shown,
-   typing still works); stop the backend mid-session (error shown, button turns
-   to "try again").
-10. Check a 360 px wide viewport and the dark theme in the browser's device
+9. Failure paths: block the microphone in site settings and tap the talk button
+   (no red banner; the status line explains and typing still works); stop the
+   backend mid-session (error shown, button turns to "try again").
+10. Session limit: run the backend with `MAX_SESSION_SECONDS=45`. Expect the
+    countdown bar for the last 30 seconds, then "reached the 45 seconds time limit"
+    with "Start a new session", no red banner, and the transcript kept.
+11. Ask two questions that have sources. Each answer keeps its own chips and
+    "First audio" / "Lookup" badges; pressing a chip on the first answer shows
+    that answer's sources under "Sources for an earlier answer".
+12. Check a 360 px wide viewport and the dark theme in the browser's device
     toolbar.

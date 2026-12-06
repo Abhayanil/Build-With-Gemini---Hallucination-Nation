@@ -252,7 +252,8 @@ h1 {
 }
 
 body[data-state="listening"] .conn::before,
-body[data-state="speaking"] .conn::before {
+body[data-state="speaking"] .conn::before,
+body[data-state="text"] .conn::before {
   background: var(--accent);
 }
 
@@ -407,6 +408,53 @@ body[data-state="connecting"] .conn::before {
   border: 1px solid var(--danger);
   background: var(--danger-bg);
   color: var(--danger);
+}
+
+/* Session time limit: a warning shortly before the end, then the end itself. */
+.limit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  margin-bottom: 8px;
+  border: 1px solid var(--warn-border);
+  border-radius: 12px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: 0.9375rem;
+}
+
+.limit[hidden] {
+  display: none;
+}
+
+.limit p {
+  flex: 1 1 14rem;
+}
+
+.limit-count {
+  margin-left: 6px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.limit button {
+  flex: none;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.limit--ended {
+  border-color: var(--border);
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .alert button {
@@ -577,14 +625,42 @@ body[data-state="connecting"] .conn::before {
 }
 
 .cite {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   min-width: 26px;
+  max-width: 100%;
   height: 26px;
-  padding: 0 7px;
+  padding: 0 8px 0 7px;
   border: 1px solid transparent;
   border-radius: 8px;
   background: var(--accent-soft);
   color: var(--accent);
   font: 600 0.8125rem/1 var(--mono);
+}
+
+/* The chip names its entry, so each answer shows what it rests on. */
+.cite-title {
+  overflow: hidden;
+  max-width: 14rem;
+  font-family: var(--font);
+  font-weight: 500;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Per-answer timings: first audio and knowledge lookup, kept apart. */
+.times {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.badge--time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .cite:hover {
@@ -941,11 +1017,12 @@ h3 {
   stroke: none;
 }
 
-body:not([data-state="idle"]):not([data-state="error"]) .talk .icon-mic {
+/* data-talk says what the button does next: "stop", or "mic" (start or turn on the mic). */
+body[data-talk="stop"] .talk .icon-mic {
   display: none;
 }
 
-body:not([data-state="idle"]):not([data-state="error"]) .talk .icon-stop {
+body[data-talk="stop"] .talk .icon-stop {
   display: block;
 }
 
@@ -991,6 +1068,26 @@ body[data-state="speaking"] .status {
 
 body[data-state="error"] .status {
   color: var(--danger);
+}
+
+.end {
+  min-height: 32px;
+  padding: 4px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.end:hover {
+  border-color: var(--text);
+  color: var(--text);
+}
+
+.end[hidden] {
+  display: none;
 }
 
 .ask {

@@ -53,9 +53,16 @@ HOLDING_INSTRUCTION = (
 
 GENERIC_ERROR = "The agent ran into a problem and the session ended."
 
+# The browser is told this long before the session time limit closes the session.
+SESSION_WARNING_SECONDS = 30.0
+
 
 class SessionError(Exception):
     """A session failure whose message was written here and is safe to show in the browser."""
+
+
+class SessionLimitReached(SessionError):
+    """The session ran for `max_session_seconds`. Expected, so the browser gets a code."""
 
 
 class BrowserSocket(Protocol):
@@ -308,6 +315,25 @@ async def _wait_for_start(websocket: BrowserSocket) -> str | None:
     return language if isinstance(language, str) and language else "auto"
 
 
+async def _warn_before_limit(emit: Emit, limit: float) -> None:
+    """Send one `notice` shortly before the time limit, if the session lasts that long."""
+    lead = SESSION_WARNING_SECONDS
+    if limit <= lead:
+        return
+    await asyncio.sleep(limit - lead)
+    seconds = round(lead)
+    with contextlib.suppress(Exception):  # the browser may already be gone
+        await emit(
+            {
+                "type": "notice",
+                "code": "session_ending",
+                "seconds_left": seconds,
+                "message": f"This session ends in {seconds} seconds. "
+                "Start a new session to continue after that.",
+            }
+        )
+
+
 async def run_live_session(
     websocket: BrowserSocket,
     *,
@@ -343,24 +369,34 @@ async def run_live_session(
             kb, tickets, GroundedAnswerer(kb, text_model), session_id, language, emit
         )
         async with connect(default_live_model(settings), build_live_config(language)) as upstream:
-            await emit({"type": "ready", "session_id": session_id})
+            limit = settings.max_session_seconds
+            await emit({"type": "ready", "session_id": session_id, "max_seconds": limit})
+            warning = asyncio.create_task(_warn_before_limit(emit, limit), name="live-limit")
             try:
                 # Hard cap: a Live session bills per second of audio, so never let one run on.
-                async with asyncio.timeout(settings.max_session_seconds):
+                async with asyncio.timeout(limit):
                     await _Bridge(websocket, upstream, dispatcher, emit).run()
             except TimeoutError:
-                raise SessionError(
-                    f"Session time limit reached ({settings.max_session_seconds} seconds). "
+                raise SessionLimitReached(
+                    f"Session time limit reached ({limit} seconds). "
                     "Start a new session to continue."
                 ) from None
+            finally:
+                warning.cancel()
+                await asyncio.gather(warning, return_exceptions=True)
     except Exception as exc:
         logger.warning("live session ended with an error", exc_info=True)
         # Only messages written in this module go to the browser. Anything else (a Gemini
         # or Vertex AI error, say) can name the cloud project, model or file paths, so the
         # detail stays in the server log.
-        message = str(exc) if isinstance(exc, SessionError) else GENERIC_ERROR
+        event = {
+            "type": "error",
+            "message": str(exc) if isinstance(exc, SessionError) else GENERIC_ERROR,
+        }
+        if isinstance(exc, SessionLimitReached):
+            event["code"] = "session_limit"
         with contextlib.suppress(Exception):  # the browser may already be gone
-            await emit({"type": "error", "message": message})
+            await emit(event)
     finally:
         with contextlib.suppress(Exception):
             await websocket.close()

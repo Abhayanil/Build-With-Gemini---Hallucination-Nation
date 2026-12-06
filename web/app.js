@@ -13,6 +13,7 @@ const VOICE_PEAK = 0.06; // mic peak above this counts as the user speaking
 const MAX_TRANSCRIPT_ITEMS = 200;
 const MAX_ACTIONS = 50;
 const LANGUAGES = ["auto", "hi", "kn", "ta", "en"];
+const LIMIT_WARNING_S = 30; // warn this long before the server's session limit
 
 const $ = (id) => document.getElementById(id);
 const dom = {
@@ -32,12 +33,18 @@ const dom = {
   toolLabel: $("tool-label"),
   steps: $("steps"),
   sources: $("sources"),
+  sourcesTitle: $("sources-title"),
   sourcesEmpty: $("sources-empty"),
   actions: $("actions"),
   actionsEmpty: $("actions-empty"),
   actionsCount: $("actions-count"),
   talk: $("talk"),
   talkLabel: $("talk-label"),
+  end: $("end"),
+  limit: $("limit"),
+  limitText: $("limit-text"),
+  limitCount: $("limit-count"),
+  limitRestart: $("limit-restart"),
   status: $("status"),
   ask: $("ask"),
   askInput: $("ask-input"),
@@ -87,22 +94,27 @@ const str = (v) => (typeof v === "string" ? v : v === undefined || v === null ? 
 /**
  * The live session, or null when idle.
  * @type {null | {
- *   ws: WebSocket, capture: MicCapture, player: PcmPlayer,
- *   ready: boolean, mic: "pending"|"on"|"off", stopping: boolean,
- *   pendingText: string[], readyTimer: number, sessionId: string,
- *   serverError: string
+ *   ws: WebSocket, capture: MicCapture | null, player: PcmPlayer,
+ *   ready: boolean, mic: "idle"|"pending"|"on"|"off", micIssue: string,
+ *   stopping: boolean, pendingText: string[], readyTimer: number,
+ *   sessionId: string, serverError: string, maxSeconds: number,
+ *   endsAt: number, limitTimer: number, limitTick: number, limitReached: boolean
  * }}
+ *
+ * mic: "idle" = never asked for (text only), "pending" = asking, "on" = streaming,
+ * "off" = asked for and not available (blocked, missing or stopped; see micIssue).
  */
 let session = null;
 let failed = false; // last session ended with an error; cleared on next start
 
 const UI = {
-  idle: { status: "Tap to talk", conn: "Not connected", label: "Start talking" },
+  idle: { status: "Tap to talk, or type a question", conn: "Not connected", label: "Start talking" },
   error: { status: "Tap to try again", conn: "Not connected", label: "Start again" },
   connecting: { status: "Connecting…", conn: "Connecting…", label: "Cancel" },
   listening: { status: "Listening", conn: "Live", label: "Stop" },
   speaking: { status: "Agent speaking. Just talk to interrupt.", conn: "Live", label: "Stop" },
   micoff: { status: "Microphone is off. Type your question.", conn: "Live, microphone off", label: "Stop" },
+  text: { status: "Type your question, or tap the microphone to talk.", conn: "Live, text only", label: "Stop" },
 };
 
 function currentState() {
@@ -112,17 +124,34 @@ function currentState() {
   if (s.player.playing) return "speaking";
   if (s.mic === "on") return "listening";
   if (s.mic === "pending") return "connecting";
-  return "micoff";
+  return s.mic === "off" ? "micoff" : "text";
+}
+
+/** What the talk button does now: start a voice session, turn the mic on, or stop. */
+function talkAction() {
+  const s = session;
+  if (!s) return "start";
+  if (s.ready && (s.mic === "idle" || s.mic === "off")) return "mic";
+  return "stop";
 }
 
 function render() {
   const state = currentState();
   const ui = UI[state];
+  const action = talkAction();
+  let status = ui.status;
+  if (session && state === "speaking" && session.mic !== "on") status = "Agent speaking.";
+  if (session && state === "micoff" && session.micIssue) {
+    status = `${session.micIssue} You can still type your question.`;
+  }
   dom.body.dataset.state = state;
-  dom.status.textContent = ui.status;
+  dom.body.dataset.talk = action === "stop" ? "stop" : "mic";
+  if (dom.status.textContent !== status) dom.status.textContent = status;
   dom.conn.textContent = ui.conn;
-  dom.talkLabel.textContent = ui.label;
-  dom.talk.setAttribute("aria-pressed", session ? "true" : "false");
+  dom.talkLabel.textContent = action === "mic" ? "Turn on the microphone" : ui.label;
+  dom.talk.setAttribute("aria-pressed", action === "stop" ? "true" : "false");
+  // Without the microphone the talk button turns it on, so ending needs its own button.
+  dom.end.hidden = action !== "mic";
   // The language is a hint sent in the start frame, so it is fixed per session.
   dom.langs.disabled = Boolean(session);
   if (state !== "listening") dom.talk.style.removeProperty("--level");
@@ -182,7 +211,11 @@ dom.langs.addEventListener("change", () => {
 const openBubble = { user: null, agent: null };
 
 // What the current agent turn rests on, shown under its answer when it ends.
-const turn = { agentItem: null, sources: [], gap: false };
+const turn = { agentItem: null, sources: [], gap: false, firstAudioMs: 0, lookupMs: 0 };
+
+// The sources each finished answer was verified against, so its chips keep working
+// after a later answer has replaced the Evidence panel.
+const answerSources = new WeakMap();
 
 function nearBottom() {
   const s = dom.scroller;
@@ -238,34 +271,61 @@ function closeBubble(role, cut = false) {
   openBubble[role] = null;
 }
 
-/** Close the turn: mark the answer as verified (with its sources) or as refused. */
+/**
+ * Close the turn: mark the answer as verified (with its own sources) or as refused,
+ * and show how long the first audio and the knowledge lookup took.
+ */
 function finishTurn() {
   const item = turn.agentItem;
   const stick = nearBottom();
   if (item && !item.querySelector(".msg-foot")) {
+    const foot = el("div", "msg-foot");
     if (turn.gap) {
       item.classList.add("msg--refused");
-      const foot = el("p", "msg-foot");
-      foot.append(icon(ICON_ALERT), "Not in approved knowledge. Logged for the content team.");
-      item.append(foot);
+      foot.append(icon(ICON_ALERT), el("span", "", "Not in approved knowledge. Logged for the content team."));
     } else if (turn.sources.length) {
-      const n = turn.sources.length;
-      const foot = el("p", "msg-foot");
-      foot.append(icon(ICON_SHIELD), `Verified against ${n} approved ${n === 1 ? "entry" : "entries"}`);
-      turn.sources.forEach((source, i) => {
-        const chip = el("button", "cite", i + 1);
+      const sources = turn.sources;
+      const n = sources.length;
+      answerSources.set(item, sources);
+      foot.append(
+        icon(ICON_SHIELD),
+        el("span", "", `Verified against ${n} approved ${n === 1 ? "entry" : "entries"}`),
+      );
+      sources.forEach((source, i) => {
+        const title = str(source.title) || str(source.entry_id) || "Untitled entry";
+        const chip = el("button", "cite");
         chip.type = "button";
         chip.dataset.cite = String(i);
-        chip.title = str(source.title) || str(source.entry_id);
-        chip.setAttribute("aria-label", `Source ${i + 1}: ${chip.title}`);
+        chip.title = title;
+        chip.setAttribute("aria-label", `Source ${i + 1}: ${title}`);
+        chip.append(
+          el("span", "cite-num", i + 1),
+          el("span", "cite-title", source.version ? `${title} · v${str(source.version)}` : title),
+        );
         foot.append(chip);
       });
-      item.append(foot);
     }
+    if (turn.firstAudioMs || turn.lookupMs) {
+      const times = el("span", "times");
+      if (turn.firstAudioMs) {
+        const badge = el("span", "badge badge--time", `First audio ${seconds(turn.firstAudioMs)}`);
+        badge.title = "From the end of your question to the first sound of the reply";
+        times.append(badge);
+      }
+      if (turn.lookupMs) {
+        const badge = el("span", "badge badge--time", `Lookup ${seconds(turn.lookupMs)}`);
+        badge.title = "Time spent retrieving and verifying approved knowledge";
+        times.append(badge);
+      }
+      foot.append(times);
+    }
+    if (foot.childNodes.length) item.append(foot);
   }
   turn.agentItem = null;
   turn.sources = [];
   turn.gap = false;
+  turn.firstAudioMs = 0;
+  turn.lookupMs = 0;
   if (stick) dom.scroller.scrollTop = dom.scroller.scrollHeight;
 }
 
@@ -323,7 +383,8 @@ function onTool(name, status) {
     dom.tool.hidden = false;
   } else {
     if (isLookup && lookupStartedAt) {
-      dom.speedLookup.textContent = seconds(performance.now() - lookupStartedAt);
+      turn.lookupMs = performance.now() - lookupStartedAt;
+      dom.speedLookup.textContent = seconds(turn.lookupMs);
       lookupStartedAt = 0;
       setStep(dom.steps.children.length); // all three done; shown briefly
       stepTimers = [window.setTimeout(hideTool, 600)];
@@ -341,9 +402,14 @@ function hideTool() {
 
 const SOURCE_KINDS = { document: "Document", ticket: "Ticket", wiki: "Wiki", chat: "Chat" };
 
-function renderSources(sources) {
+// The Evidence panel follows the latest answer until the user opens an earlier
+// answer's chip; the next `sources` or `gap` frame brings it back to the latest.
+const panel = { latest: [], shown: null };
+
+function fillSources(list, isLatest) {
   dom.sources.replaceChildren();
-  const list = Array.isArray(sources) ? sources.filter((s) => s && typeof s === "object") : [];
+  panel.shown = list;
+  dom.sourcesTitle.textContent = isLatest ? "Sources for the latest answer" : "Sources for an earlier answer";
   list.forEach((source, i) => {
     const item = el("li", "source");
     item.append(el("span", "source-num", i + 1));
@@ -358,10 +424,16 @@ function renderSources(sources) {
     if (source.path) item.append(el("code", "source-path", str(source.path)));
     dom.sources.append(item);
   });
-  turn.sources = list;
   dom.sourcesEmpty.hidden = list.length > 0;
   dom.sideCount.textContent = String(list.length);
   dom.sideCount.hidden = list.length === 0;
+}
+
+function renderSources(sources) {
+  const list = Array.isArray(sources) ? sources.filter((s) => s && typeof s === "object") : [];
+  panel.latest = list;
+  turn.sources = list;
+  fillSources(list, true);
 }
 
 function onGap() {
@@ -370,9 +442,11 @@ function onGap() {
   turn.gap = true;
 }
 
-function showSource(index) {
+/** Open the Evidence panel on one answer's own sources and highlight the chosen one. */
+function showSource(sources, index) {
+  if (panel.shown !== sources) fillSources(sources, sources === panel.latest);
   const item = dom.sources.children[index];
-  if (!item) return; // a newer answer has replaced these sources
+  if (!item) return;
   setSheet(true);
   item.scrollIntoView({ block: "nearest" });
   item.classList.remove("is-flash");
@@ -594,15 +668,20 @@ function sendJson(s, payload) {
   if (s.ws.readyState === WebSocket.OPEN) s.ws.send(JSON.stringify(payload));
 }
 
-function start() {
+/**
+ * Open a session. With `withMic` false nothing asks for the microphone: the user
+ * types, the agent still speaks, and the talk button can turn the microphone on later.
+ * Call synchronously inside a tap or a submit.
+ */
+function start(withMic) {
   if (session) return;
   failed = false;
   clearError();
+  hideLimit();
 
   // Audio contexts are created here, synchronously inside the tap, so mobile
   // browsers allow them to run.
   const player = new PcmPlayer({ onPlayingChange: render });
-  let capture = null;
   let ws;
   try {
     player.init();
@@ -622,12 +701,19 @@ function start() {
     capture: null,
     player,
     ready: false,
-    mic: "pending",
+    mic: "idle",
+    micIssue: "",
     stopping: false,
     pendingText: [],
     readyTimer: 0,
     sessionId: "",
     serverError: "",
+    // Session time limit, from the `ready` frame.
+    maxSeconds: 0,
+    endsAt: 0,
+    limitTimer: 0,
+    limitTick: 0,
+    limitReached: false,
     // Response latency: end of the user's speech (or a typed send) to first agent audio.
     lastVoiceAt: 0,
     agentTurnOpen: false,
@@ -636,39 +722,7 @@ function start() {
   session = s;
   trace.run();
 
-  capture = new MicCapture({
-    onChunk: (pcm) => onMicChunk(s, pcm),
-    onEnded: () => {
-      if (session !== s) return;
-      s.mic = "off";
-      showError("The microphone stopped. You can keep typing, or stop and start again.");
-      render();
-    },
-  });
-  s.capture = capture;
-
-  let micStart;
-  try {
-    capture.prepare();
-    micStart = capture.start();
-  } catch (err) {
-    micStart = Promise.reject(err);
-  }
-  micStart.then(
-    () => {
-      if (session !== s) return;
-      s.mic = "on";
-      render();
-    },
-    (err) => {
-      if (session !== s) return;
-      s.mic = "off";
-      capture.stop();
-      const message = err instanceof MicError ? err.message : "Could not start the microphone.";
-      showError(`${message} You can still type a question below.`);
-      render();
-    },
-  );
+  if (withMic) startMic(s);
 
   s.readyTimer = window.setTimeout(() => {
     if (session === s && !s.ready) fail(s, "The agent did not respond. Check your connection and try again.");
@@ -687,6 +741,10 @@ function start() {
   });
   ws.addEventListener("close", () => {
     if (session !== s || s.stopping) return;
+    if (s.limitReached) {
+      endAtLimit(s);
+      return;
+    }
     fail(
       s,
       s.serverError
@@ -698,6 +756,52 @@ function start() {
   });
   // A failed socket always fires "close" too; that handler reports it.
 
+  render();
+}
+
+/**
+ * Ask for the microphone and start streaming it into the session. Call synchronously
+ * inside a tap. A blocked or missing microphone is not an error: the session carries
+ * on as text, and the status line says why.
+ */
+function startMic(s) {
+  if (s.capture) s.capture.stop();
+  s.mic = "pending";
+  s.micIssue = "";
+  const capture = new MicCapture({
+    onChunk: (pcm) => {
+      if (s.capture === capture) onMicChunk(s, pcm);
+    },
+    onEnded: () => {
+      if (session !== s || s.capture !== capture) return;
+      s.mic = "off";
+      s.micIssue = "The microphone stopped.";
+      render();
+    },
+  });
+  s.capture = capture;
+
+  let micStart;
+  try {
+    capture.prepare();
+    micStart = capture.start();
+  } catch (err) {
+    micStart = Promise.reject(err);
+  }
+  micStart.then(
+    () => {
+      if (session !== s || s.capture !== capture) return;
+      s.mic = "on";
+      render();
+    },
+    (err) => {
+      if (session !== s || s.capture !== capture) return;
+      s.mic = "off";
+      capture.stop();
+      s.micIssue = err instanceof MicError ? err.message : "Could not start the microphone.";
+      render();
+    },
+  );
   render();
 }
 
@@ -717,7 +821,8 @@ function onAgentAudioStart(s) {
   if (s.agentTurnOpen) return;
   s.agentTurnOpen = true;
   if (!s.lastVoiceAt) return;
-  s.latencies.push(performance.now() - s.lastVoiceAt);
+  turn.firstAudioMs = performance.now() - s.lastVoiceAt;
+  s.latencies.push(turn.firstAudioMs);
   s.lastVoiceAt = 0;
   renderLatency(s);
 }
@@ -727,6 +832,75 @@ function renderLatency(s) {
   const avg = s.latencies.reduce((a, b) => a + b, 0) / s.latencies.length;
   dom.speedFirst.textContent = seconds(last);
   dom.speedAvg.textContent = seconds(avg);
+}
+
+// --------------------------------------------------------------------------
+// Session time limit: the server ends every session after a fixed time
+// --------------------------------------------------------------------------
+
+let restartWithMic = false; // how the "Start a new session" button reopens
+
+function durationLabel(totalSeconds) {
+  if (!totalSeconds) return "";
+  if (totalSeconds % 60 === 0) {
+    const minutes = totalSeconds / 60;
+    return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+  }
+  return `${totalSeconds} seconds`;
+}
+
+function hideLimit() {
+  dom.limit.hidden = true;
+  dom.limit.classList.remove("limit--ended");
+  dom.limitText.textContent = "";
+  dom.limitCount.textContent = "";
+  dom.limitRestart.hidden = true;
+}
+
+/** Start (or re-time) the countdown that warns before the session limit. */
+function armLimit(s, secondsLeft) {
+  window.clearTimeout(s.limitTimer);
+  window.clearInterval(s.limitTick);
+  s.limitTick = 0;
+  s.endsAt = performance.now() + secondsLeft * 1000;
+  s.limitTimer = window.setTimeout(() => {
+    if (session !== s) return;
+    const label = durationLabel(s.maxSeconds);
+    // The sentence is announced once; the ticking count is visual only.
+    const warning = label
+      ? `This session is about to end. Each session lasts up to ${label}.`
+      : "This session is about to end.";
+    if (dom.limitText.textContent !== warning) dom.limitText.textContent = warning;
+    dom.limitRestart.hidden = true;
+    dom.limit.classList.remove("limit--ended");
+    dom.limit.hidden = false;
+    tickLimit(s);
+    s.limitTick = window.setInterval(() => tickLimit(s), 1000);
+  }, Math.max(0, (secondsLeft - LIMIT_WARNING_S) * 1000));
+}
+
+function tickLimit(s) {
+  if (session !== s) return;
+  const left = Math.max(0, Math.ceil((s.endsAt - performance.now()) / 1000));
+  dom.limitCount.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+}
+
+/** The server closed the session at its time limit: not a failure, and easy to reopen. */
+function endAtLimit(s) {
+  const label = durationLabel(s.maxSeconds);
+  restartWithMic = s.mic === "on" || s.mic === "pending";
+  teardown(s);
+  failed = false;
+  clearError();
+  addNote("Session ended: time limit reached");
+  dom.limitText.textContent = label
+    ? `This session reached the ${label} time limit and has ended. Your conversation is still above.`
+    : "This session reached its time limit and has ended. Your conversation is still above.";
+  dom.limitCount.textContent = "";
+  dom.limit.classList.add("limit--ended");
+  dom.limitRestart.hidden = false;
+  dom.limit.hidden = false;
+  render();
 }
 
 function onServerText(s, raw) {
@@ -743,6 +917,10 @@ function onServerText(s, raw) {
       s.ready = true;
       s.sessionId = str(msg.session_id);
       window.clearTimeout(s.readyTimer);
+      if (Number.isFinite(msg.max_seconds) && msg.max_seconds > 0) {
+        s.maxSeconds = Math.round(msg.max_seconds);
+        armLimit(s, s.maxSeconds);
+      }
       for (const text of s.pendingText.splice(0)) sendText(s, text);
       render();
       break;
@@ -793,11 +971,20 @@ function onServerText(s, raw) {
       onGap();
       break;
     case "notice":
+      if (msg.code === "session_ending") {
+        // The server's own clock: re-time the countdown rather than show an error.
+        if (Number.isFinite(msg.seconds_left) && msg.seconds_left >= 0) armLimit(s, msg.seconds_left);
+        break;
+      }
       showError(str(msg.message));
       break;
     case "error":
       // The server closes the socket after a fatal error; the close handler
       // keeps this message on screen instead of a generic one.
+      if (msg.code === "session_limit") {
+        s.limitReached = true;
+        break;
+      }
       s.serverError = str(msg.message) || "The agent reported an error.";
       showError(s.serverError);
       break;
@@ -815,6 +1002,8 @@ function sendText(s, text) {
 function teardown(s) {
   s.stopping = true;
   window.clearTimeout(s.readyTimer);
+  window.clearTimeout(s.limitTimer);
+  window.clearInterval(s.limitTick);
   if (s.capture) s.capture.stop();
   s.player.onPlayingChange = () => {};
   s.player.close();
@@ -835,12 +1024,14 @@ function stop() {
   if (!session) return;
   teardown(session);
   failed = false;
+  hideLimit();
   render();
 }
 
 function fail(s, message) {
   teardown(s);
   failed = true;
+  hideLimit();
   showError(message);
   render();
 }
@@ -850,8 +1041,21 @@ function fail(s, message) {
 // --------------------------------------------------------------------------
 
 dom.talk.addEventListener("click", () => {
-  if (session) stop();
-  else start();
+  const action = talkAction();
+  if (action === "start") start(true);
+  else if (action === "mic") startMic(session);
+  else stop();
+});
+
+dom.end.addEventListener("click", () => {
+  stop();
+  dom.talk.focus(); // the End button has just been hidden
+});
+
+dom.limitRestart.addEventListener("click", () => {
+  hideLimit();
+  if (!session) start(restartWithMic);
+  (restartWithMic ? dom.talk : dom.askInput).focus();
 });
 
 dom.ask.addEventListener("submit", (event) => {
@@ -859,7 +1063,8 @@ dom.ask.addEventListener("submit", (event) => {
   const text = dom.askInput.value.trim();
   if (!text) return;
   dom.askInput.value = "";
-  if (!session) start();
+  // Typing never asks for the microphone; the talk button does.
+  if (!session) start(false);
   const s = session;
   if (!s) return; // start() failed and already showed why
   // Show the typed question right away; typed text has no speech transcript.
@@ -906,7 +1111,9 @@ document.addEventListener("click", (event) => {
 
 dom.transcript.addEventListener("click", (event) => {
   const chip = event.target.closest("button[data-cite]");
-  if (chip) showSource(Number(chip.dataset.cite));
+  if (!chip) return;
+  const sources = answerSources.get(chip.closest(".msg"));
+  if (sources) showSource(sources, Number(chip.dataset.cite));
 });
 
 dom.theme.addEventListener("click", () => {

@@ -11,6 +11,7 @@ from google.genai import types
 
 from voice_agent.config import Settings
 from voice_agent.live import run_live_session
+from voice_agent.live import session as session_module
 from voice_agent.live.session import (
     DEFAULT_LIVE_MODEL,
     DEFAULT_VERTEX_LIVE_MODEL,
@@ -496,10 +497,40 @@ async def test_session_time_limit_closes_the_session():
     limited = Settings(_env_file=None, gemini_api_key="", max_session_seconds=0)
     task = start(ws, upstream, settings=limited)
 
+    assert (await ws.next_of_type("ready"))["max_seconds"] == 0
     error = await ws.next_of_type("error")
     assert "time limit" in error["message"]
+    assert error["code"] == "session_limit"
     await finish(task)
     assert ws.closed and upstream.exited
+
+
+async def test_browser_is_warned_before_the_session_time_limit(monkeypatch):
+    # A one second session that warns 0.9 seconds before its end.
+    monkeypatch.setattr(session_module, "SESSION_WARNING_SECONDS", 0.9)
+    ws, upstream = FakeWebSocket(), FakeUpstream()
+    ws.push_json(type="start", language="en")
+    limited = Settings(_env_file=None, gemini_api_key="", max_session_seconds=1)
+    task = start(ws, upstream, settings=limited)
+
+    assert (await ws.next_of_type("ready"))["max_seconds"] == 1
+    notice = await ws.next()
+    assert notice["type"] == "notice" and notice["code"] == "session_ending"
+    assert notice["seconds_left"] == 1 and "ends in" in notice["message"]
+    error = await ws.next()
+    assert error["type"] == "error" and error["code"] == "session_limit"
+    await finish(task)
+
+
+async def test_no_time_limit_warning_when_the_session_ends_first():
+    ws, upstream = FakeWebSocket(), FakeUpstream()
+    ws.push_json(type="start", language="en")
+    task = start(ws, upstream)
+    await ws.next_of_type("ready")
+
+    ws.push_json(type="end")
+    await finish(task)  # also checks the warning task was not left behind
+    assert ws.sent.empty()
 
 
 async def test_silent_lookup_is_told_to_speak_first_then_gets_the_same_result():
