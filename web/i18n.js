@@ -268,6 +268,7 @@ const ta = {
 // Text for the text-only mode, the confirm card, validity dates and the session limit.
 Object.assign(en, {
   tapToTalk: "Tap to talk, or type a question",
+  holdStart: "Press and hold to talk, or type a question",
   speakingNoMic: "Bolo is speaking.",
   typeInstead: "You can still type your question.",
   textMode: "Type your question, or tap the microphone to talk.",
@@ -302,6 +303,7 @@ Object.assign(en, {
 
 Object.assign(hi, {
   tapToTalk: "बोलने के लिए टैप करें, या सवाल टाइप करें",
+  holdStart: "बोलने के लिए दबाकर रखें, या सवाल टाइप करें",
   speakingNoMic: "Bolo बोल रहा है.",
   typeInstead: "आप अपना सवाल टाइप कर सकते हैं.",
   textMode: "अपना सवाल टाइप करें, या बोलने के लिए माइक दबाएँ.",
@@ -336,6 +338,7 @@ Object.assign(hi, {
 
 Object.assign(kn, {
   tapToTalk: "ಮಾತನಾಡಲು ಟ್ಯಾಪ್ ಮಾಡಿ, ಅಥವಾ ಪ್ರಶ್ನೆ ಟೈಪ್ ಮಾಡಿ",
+  holdStart: "ಮಾತನಾಡಲು ಒತ್ತಿ ಹಿಡಿಯಿರಿ, ಅಥವಾ ಪ್ರಶ್ನೆ ಟೈಪ್ ಮಾಡಿ",
   speakingNoMic: "Bolo ಮಾತನಾಡುತ್ತಿದೆ.",
   typeInstead: "ನೀವು ನಿಮ್ಮ ಪ್ರಶ್ನೆಯನ್ನು ಟೈಪ್ ಮಾಡಬಹುದು.",
   textMode: "ನಿಮ್ಮ ಪ್ರಶ್ನೆಯನ್ನು ಟೈಪ್ ಮಾಡಿ, ಅಥವಾ ಮಾತನಾಡಲು ಮೈಕ್ ಒತ್ತಿ.",
@@ -370,6 +373,7 @@ Object.assign(kn, {
 
 Object.assign(ta, {
   tapToTalk: "பேச தட்டவும், அல்லது கேள்வியை தட்டச்சு செய்யவும்",
+  holdStart: "பேச அழுத்திப் பிடிக்கவும், அல்லது கேள்வியை தட்டச்சு செய்யவும்",
   speakingNoMic: "Bolo பேசுகிறது.",
   typeInstead: "உங்கள் கேள்வியை தட்டச்சு செய்யலாம்.",
   textMode: "உங்கள் கேள்வியை தட்டச்சு செய்யுங்கள், அல்லது பேச மைக்கை அழுத்துங்கள்.",

@@ -80,7 +80,7 @@ everyone with `VOICE_PROFILE` in `.env`:
 | Auto | `auto` (default) | The Live API's own turn detection |
 | Quiet | `quiet` | Reacts fast: for a desk or a headset |
 | Noisy | `noisy` | A cough or a clatter does not interrupt the agent, and a pause of up to 900 ms (reading a serial off a label) does not end your turn |
-| Hold to talk | `ptt` | The agent listens only while you hold the button, so background voices never start a turn. Pressing it interrupts the agent |
+| Hold to talk (default) | `ptt` | The agent listens only while you hold the microphone button, so background voices never start a turn. Pressing it interrupts the agent |
 
 The session survives a recycled or dropped connection: it resumes the same conversation
 (`LIVE_SESSION_RESUMPTION`, on by default) on both links, model service to server and server

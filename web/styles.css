@@ -1120,6 +1120,25 @@ body[data-state="listening"] .talk {
   box-shadow: 0 0 0 calc(6px + var(--level) * 16px) var(--accent-soft);
 }
 
+/* Press-and-hold: the button lights up only while it is held. */
+body[data-hold="on"] .talk {
+  /* Holding must not scroll the page, select text or open a callout. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+body[data-hold="on"][data-state="listening"] .talk:not(.is-held) {
+  background: var(--talk);
+  color: var(--on-talk);
+  box-shadow: none;
+}
+
+.talk.is-held {
+  transform: scale(1.08);
+}
+
 body[data-state="speaking"] .talk {
   background: var(--surface);
   color: var(--accent);

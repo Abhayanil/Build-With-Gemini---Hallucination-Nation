@@ -21,6 +21,8 @@ const LANGUAGES = ["auto", "en", "hi", "bn", "mr", "ta", "kn", "ml", "or", "kok"
 const LIMIT_WARNING_S = 30; // warn this long before the server's session limit
 // Voice profiles the server knows. "" lets the server use its own default.
 const PROFILES = ["", "quiet", "noisy", "ptt"];
+// A new key: the choice saved under the old one was made when tapping was the default.
+const PROFILE_KEY = "voice-agent.profile.v2";
 // Hold-to-talk: keep sending a little after release so the last word is not cut,
 // and treat a very short tap as a short hold.
 const PTT_TAIL_MS = 300;
@@ -222,7 +224,10 @@ function render() {
   const ui = UI[state];
   const s = session;
   const action = talkAction();
+  const hold = holdMode();
+  const holding = Boolean(s && s.holding);
   let status = holdStatus(s, state) || t(ui.status);
+  if (hold && state === "idle") status = t("holdStart");
   if (s && state === "speaking" && s.mic !== "on") status = t("speakingNoMic");
   if (s && state === "micoff" && s.micIssue) {
     status = `${s.micIssue} ${t("typeInstead")}`;
@@ -230,20 +235,25 @@ function render() {
   if (demo.on) status = s ? t(s.ready ? "demoLive" : "connecting") : t("demoIdle");
   else if (s && s.dropping) status = t("weakNet");
   dom.body.dataset.state = state;
-  dom.body.dataset.talk = action === "stop" ? "stop" : "mic";
+  // Press-and-hold: the button is always a microphone; the End button ends the session.
+  dom.body.dataset.talk = action === "stop" && !hold ? "stop" : "mic";
+  dom.body.dataset.hold = hold ? "on" : "off";
   if (dom.status.textContent !== status) dom.status.textContent = status;
   // In the demo the header never says "Live".
   dom.conn.textContent = demo.on ? t("demoConn") : t(ui.conn);
   renderNet();
-  dom.talkLabel.textContent = action === "mic" ? t("micOn") : t(ui.label);
-  dom.talk.setAttribute("aria-pressed", action === "stop" ? "true" : "false");
-  // Without the microphone the talk button turns it on, so ending needs its own button.
-  dom.end.hidden = action !== "mic";
+  if (action === "mic") dom.talkLabel.textContent = t("micOn");
+  else dom.talkLabel.textContent = hold && action !== "start" ? t("holdButton") : t(ui.label);
+  dom.talk.setAttribute("aria-pressed", (hold ? holding : action === "stop") ? "true" : "false");
+  dom.talk.classList.toggle("is-held", hold && holding);
+  // When the talk button does not stop the session (it turns the microphone on, or it
+  // is press-and-hold), ending needs its own button.
+  dom.end.hidden = !(action === "mic" || (hold && s));
   // Language and profile are sent in the start frame, so they are fixed per session.
   dom.langs.disabled = Boolean(s);
   dom.profile.disabled = Boolean(s);
-  dom.hold.hidden = !(s && s.ready && s.profile === "ptt" && s.mic === "on");
-  dom.hold.classList.toggle("is-held", Boolean(s && s.holding));
+  // The microphone button itself is held now; the separate hold button stays out of the way.
+  dom.hold.hidden = true;
   if (state !== "listening") dom.talk.style.removeProperty("--level");
 }
 
@@ -384,16 +394,28 @@ function selectedProfile() {
 function restoreProfile() {
   let saved = null;
   try {
-    saved = localStorage.getItem("voice-agent.profile");
+    saved = localStorage.getItem(PROFILE_KEY);
   } catch (_) {
     /* storage blocked */
   }
-  if (PROFILES.includes(saved)) dom.profile.value = saved;
+  // Press-and-hold is the default; the Room menu switches to a hands-free mode.
+  dom.profile.value = PROFILES.includes(saved) ? saved : "ptt";
+}
+
+/**
+ * True when the microphone button is press-and-hold: the hold-to-talk profile, outside
+ * the scripted demo. In the other profiles a tap starts and stops the session.
+ */
+function holdMode() {
+  const s = session;
+  if (demo.on || (s && s.demo)) return false;
+  return (s ? s.profile || s.wantedProfile : selectedProfile()) === "ptt";
 }
 
 dom.profile.addEventListener("change", () => {
+  render(); // the idle line and the button follow the mode
   try {
-    localStorage.setItem("voice-agent.profile", selectedProfile());
+    localStorage.setItem(PROFILE_KEY, selectedProfile());
   } catch (_) {
     /* storage blocked */
   }
@@ -1326,6 +1348,7 @@ function startMic(s) {
     () => {
       if (session !== s || s.capture !== capture) return;
       s.mic = "on";
+      resumePress();
       render();
     },
     (err) => {
@@ -1400,6 +1423,9 @@ function onMicChunk(s, pcm) {
 
 // -- hold-to-talk ----------------------------------------------------------
 
+// True while the microphone button is down (pointer or key), whatever the session's state.
+let talkPressed = false;
+
 function holdDown() {
   const s = session;
   if (!s || !s.ready || s.reconnecting || s.profile !== "ptt" || s.mic !== "on") return;
@@ -1429,6 +1455,11 @@ function holdUp() {
     sendJson(s, { type: "activity_end" });
     render();
   }, Math.max(PTT_TAIL_MS, PTT_MIN_HOLD_MS - held));
+}
+
+/** The button was pressed before the session could listen: start listening now. */
+function resumePress() {
+  if (talkPressed && holdMode()) holdDown();
 }
 
 /** Forget a press without telling the server (the connection it was made on is gone). */
@@ -1611,6 +1642,7 @@ function onServerText(s, raw) {
       // for) and whether this client should gate silence.
       s.profile = str(msg.profile);
       s.gate = msg.vad_gate === true ? new VoiceGate() : null;
+      resumePress();
       window.clearTimeout(s.readyTimer);
       if (Number.isFinite(msg.max_seconds) && msg.max_seconds > 0) {
         s.maxSeconds = Math.round(msg.max_seconds);
@@ -1786,7 +1818,45 @@ dom.talk.addEventListener("click", () => {
   const action = talkAction();
   if (action === "start") start(!demo.on);
   else if (action === "mic") startMic(session);
-  else stop();
+  // Press-and-hold: releasing the button never ends the session (the End button does).
+  else if (!holdMode()) stop();
+});
+
+// Press-and-hold on the microphone button: speak while it is down, by pointer or keyboard.
+dom.talk.addEventListener("pointerdown", (event) => {
+  if (!holdMode() || event.button > 0) return;
+  talkPressed = true;
+  try {
+    // Keep getting the pointer's events if the finger slides off the button.
+    dom.talk.setPointerCapture(event.pointerId);
+  } catch (_) {
+    /* pointer already gone */
+  }
+  // A mouse press may start audio, so the first press can open the session and be heard
+  // as soon as it is ready. A touch may not until it is lifted: there the first tap
+  // opens the session (the click above) and the next press is heard.
+  if (!session && event.pointerType === "mouse") start(true);
+  else holdDown();
+});
+for (const name of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) {
+  dom.talk.addEventListener(name, () => {
+    talkPressed = false;
+    holdUp();
+  });
+}
+dom.talk.addEventListener("keydown", (event) => {
+  if (!holdMode() || event.repeat || (event.key !== " " && event.key !== "Enter")) return;
+  talkPressed = true;
+  holdDown();
+});
+dom.talk.addEventListener("keyup", (event) => {
+  if (event.key !== " " && event.key !== "Enter") return;
+  talkPressed = false;
+  holdUp();
+});
+// A long press must not open the browser's context menu on phones.
+dom.talk.addEventListener("contextmenu", (event) => {
+  if (holdMode()) event.preventDefault();
 });
 
 dom.end.addEventListener("click", () => {

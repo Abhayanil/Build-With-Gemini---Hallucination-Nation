@@ -93,7 +93,11 @@ is higher while the agent is talking so its echo does not open the gate. The
 1.5 s must stay longer than the server's end-of-speech silence (900 ms in the
 noisy profile), because the server still decides where a turn ends.
 
-**Hold to talk.** In the `ptt` profile a second button appears. Audio is sent
+**Hold to talk.** `ptt` is the default profile, and the microphone button itself is
+press-and-hold: hold it to speak, release to send, and use End session to finish. With a
+mouse or keyboard the first press also opens the session; on a touch screen the first tap
+opens it and the next press is heard. The Room menu switches to a hands-free profile,
+where a tap starts and stops the session as before. Audio is sent
 only while it is held (plus 300 ms, so the last word is not cut), between
 `activity_start` and `activity_end`. Pressing it silences the agent at once.
 
