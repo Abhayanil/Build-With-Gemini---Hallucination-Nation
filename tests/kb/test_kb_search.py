@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -319,3 +320,35 @@ def test_whole_entries_returns_each_matching_entry_once_with_its_full_text(
         "## Window\n\nTen days.\n\n## Fee\n\nFifteen percent."
     )
     assert kb.search("   ", whole_entries=True) == []
+
+
+def test_search_serves_only_entries_in_force_on_the_day(
+    knowledge_dir, write_entry: WriteEntry, tmp_path: Path
+) -> None:
+    write_entry("price-q4", body="Quokka price: 38000.", effective_to="2026-12-31")
+    write_entry("price-q1", body="Quokka price: 41500.", effective_from="2027-01-01")
+    write_entry("always", body="Quokka care notes.")
+    kb = make_kb(knowledge_dir, tmp_path)
+    assert kb.rebuild_index() == (3, 3)
+
+    def served(day: str) -> set[str]:
+        hits = kb.search("quokka", top_k=10, as_of=date.fromisoformat(day), whole_entries=True)
+        return {hit.entry_id for hit in hits}
+
+    assert served("2026-12-31") == {"price-q4", "always"}
+    assert served("2027-01-01") == {"price-q1", "always"}
+    # The window also holds together with a category filter.
+    assert kb.search("quokka", category="product", as_of=date(2027, 1, 1))
+    assert kb.search("quokka", category="pricing", as_of=date(2027, 1, 1)) == []
+
+
+def test_repository_knowledge_never_serves_an_expired_or_future_entry(sample_kb) -> None:
+    def price_entries(day: str) -> set[str]:
+        hits = sample_kb.search("Vireo ECG-3 list price", top_k=50, as_of=date.fromisoformat(day))
+        return {hit.entry_id for hit in hits if hit.entry_id.startswith("price-vireo-ecg-3")}
+
+    assert price_entries("2026-12-06") == {"price-vireo-ecg-3-2026-q4"}
+    assert price_entries("2027-01-15") == {"price-vireo-ecg-3-2027-q1"}
+    # The warranty that was replaced on 1 October 2026 is no longer served.
+    warranties = sample_kb.search("Vireo ECG-3 warranty", top_k=50, as_of=date(2026, 12, 6))
+    assert "warranty-vireo-ecg-3-v1" not in {hit.entry_id for hit in warranties}

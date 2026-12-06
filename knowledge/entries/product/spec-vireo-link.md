@@ -1,21 +1,21 @@
 ---
 id: spec-vireo-link
-title: 'Vireo Link gateway: specifications'
+title: Vireo Link gateway specifications
 version: 1.0.0
 status: approved
 language: en
 category: product
 source_type: document
-source_ref: PS-LINK-2026-09
+source_ref: inbox/dev/d03-vireo-link-gateway-spec.md#Specifications
 tags:
-- vireo
-- vireo link
-- gateway
-- sync
-- specs
-owner: product-management-devices
-approved_by: imported-from-okf-poc
+- okf
+- product_spec
+- vireo-link
+owner: Product Management (Devices)
+approved_by: gold-fixture
 updated: '2026-09-20'
+effective_from: '2026-09-20'
+generated_from: okf-poc/kb/product_spec/spec-vireo-link.md
 ---
 
 Vireo Link is the gateway from Vireo Cardiac Systems that syncs recordings from Vireo devices to the cloud.
@@ -28,3 +28,11 @@ Vireo Link is the gateway from Vireo Cardiac Systems that syncs recordings from 
 - Power: mains, with 6 hours of battery backup.
 
 Vireo Cardiac Systems and its products are fictional; this is synthetic data from okf-poc.
+
+## Facts (quote these values exactly)
+
+- category (category): sync gateway
+- max paired devices (max_paired_devices): 8
+- uplink (uplink): 4g lte, ethernet
+- battery backup hours (battery_backup_hours): 6 hours
+- valid from: 2026-09-20

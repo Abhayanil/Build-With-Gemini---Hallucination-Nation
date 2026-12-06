@@ -22,6 +22,9 @@ tags: [eligibility, farmers]
 owner: schemes-team
 approved_by: a.sharma
 updated: 2026-11-20
+effective_from: 2026-10-01   # optional: first day the entry applies
+effective_to: 2026-12-31     # optional: last day the entry applies
+generated_from: okf-poc/kb/pricing_scheme/price.md   # only on entries synced from OKF
 ---
 
 Body in Markdown. Use `##` headings; retrieval chunks on them.
@@ -35,6 +38,31 @@ Rules:
 - A content change bumps `version`. Git history plus pull-request review is the approval gate.
 - `source_type` records which enterprise system the knowledge came from. Tickets, wiki pages and chat threads are reviewed and approved like documents before they can be spoken.
 - Captured tips are written to `knowledge/drafts/` with `status: draft` and never indexed.
+- An approved entry with `effective_from` / `effective_to` is spoken only on the days inside
+  that window. A new price list can be approved ahead of time and takes over on its start date.
+
+### Entries that come from the OKF knowledge base
+
+`okf-poc/kb` is the source of truth for the entries it holds. `scripts/sync_okf.py` writes
+each one here as a generated file, marked with `generated_from`, with the OKF facts in a
+"Facts" section so exact values reach the answer. Do not edit a generated file: change the OKF
+entry and run the sync again.
+
+```bash
+uv run python scripts/sync_okf.py           # write the changes, then rebuild the index
+uv run python scripts/sync_okf.py --check   # exit 1 if the two have drifted (runs in CI and in the tests)
+```
+
+| OKF | Agent entry |
+| --- | --- |
+| `type` | `category`: product_spec to product, warranty to policy, troubleshooting to troubleshooting, pricing_scheme to scheme (if it has a `scheme_name` fact) or pricing |
+| `status` | approved to approved, draft to draft, superseded or deprecated to retired |
+| `version` N | `version` N.0.0 |
+| `source.doc`, `source.section` | `source_ref` as `doc#section` |
+| `effective_from`, `effective_to` | same keys; `updated` is `effective_from` |
+| `facts` | "Facts" section in the body, raw value and unit |
+
+Entries without `generated_from` are written by the team and the sync never touches them.
 
 ## Browser WebSocket protocol
 

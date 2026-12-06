@@ -1,20 +1,22 @@
 ---
 id: price-vireo-link-2026-q4
-title: Vireo Link gateway list price (Q4 2026)
+title: Vireo Link list price 2026 Q4
 version: 1.0.0
 status: approved
 language: en
 category: pricing
 source_type: document
-source_ref: PL-2026-Q4
+source_ref: inbox/dev/d04-price-list-2026-q4.md#Price table
 tags:
-- vireo
-- link
-- price
-- list price
-owner: commercial-operations
-approved_by: imported-from-okf-poc
+- okf
+- pricing_scheme
+- vireo-link
+owner: Commercial Operations
+approved_by: gold-fixture
 updated: '2026-10-01'
+effective_from: '2026-10-01'
+effective_to: '2026-12-31'
+generated_from: okf-poc/kb/pricing_scheme/price-vireo-link-2026-q4.md
 ---
 
 List price of the Vireo Link gateway, from the Vireo price list for Q4 2026 (PL-2026-Q4).
@@ -26,3 +28,9 @@ List price of the Vireo Link gateway, from the Vireo price list for Q4 2026 (PL-
 - A new Vireo price list takes effect on 1 January 2027.
 
 Vireo Cardiac Systems and its products are fictional; this is synthetic data from okf-poc.
+
+## Facts (quote these values exactly)
+
+- list price inr (list_price_inr): 22000 INR
+- valid from: 2026-10-01
+- valid until: 2026-12-31

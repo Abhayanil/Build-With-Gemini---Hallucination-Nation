@@ -1,0 +1,20 @@
+name: voice-agent
+# Runs on every change: an edit under okf-poc/kb must be synced into knowledge/ too.
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with: {enable-cache: true}
+      - run: uv sync --frozen
+      - run: uv run ruff check src tests scripts
+      - name: Agent knowledge matches the OKF knowledge base
+        run: uv run python scripts/sync_okf.py --check
+      - name: Validate knowledge entries
+        run: uv run python scripts/validate_kb.py knowledge
+      - run: uv run pytest -q

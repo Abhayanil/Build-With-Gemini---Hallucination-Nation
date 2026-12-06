@@ -50,6 +50,12 @@ class KnowledgeEntry(BaseModel):
     owner: str = Field(description="Person or team accountable for the content")
     approved_by: str | None = None
     updated: str = Field(description="ISO date of the last approved change")
+    effective_from: str | None = Field(
+        default=None, description="ISO date the entry starts to apply; unset means always"
+    )
+    effective_to: str | None = Field(
+        default=None, description="Last ISO date the entry applies; unset means no end"
+    )
     body: str = Field(description="Markdown body")
     path: str = Field(description="Path relative to the repository root")
 

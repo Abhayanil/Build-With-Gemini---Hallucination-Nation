@@ -10,7 +10,9 @@ that a voice agent can call.
 
 ## Layout
 ```
-kb/                  approved + draft entries (one markdown file each)  <- filled by the pipeline
+kb/                  approved + draft entries (one markdown file each)  <- filled by the pipeline;
+                     the voice agent's copy is generated from it: run `uv run python scripts/sync_okf.py`
+                     at the repo root after any change here (CI fails if the two differ)
 inbox/dev/           raw synthetic source documents (dev split)
 evals/               answer key, queries, eval runner
 okf/                 schema, loader, serving rule (architect-owned, stable)

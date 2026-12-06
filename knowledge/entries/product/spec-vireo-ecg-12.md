@@ -1,21 +1,21 @@
 ---
 id: spec-vireo-ecg-12
-title: 'Vireo ECG-12 cart unit: specifications'
+title: Vireo ECG-12 specifications
 version: 1.0.0
 status: approved
 language: en
 category: product
 source_type: document
-source_ref: PS-ECG12-2026-09
+source_ref: inbox/dev/d02-vireo-ecg-12-product-sheet.md#Specifications
 tags:
-- vireo
-- ecg-12
-- specs
-- battery
-- display
-owner: product-management-devices
-approved_by: imported-from-okf-poc
+- okf
+- product_spec
+- vireo-ecg-12
+owner: Product Management (Devices)
+approved_by: gold-fixture
 updated: '2026-09-15'
+effective_from: '2026-09-15'
+generated_from: okf-poc/kb/product_spec/spec-vireo-ecg-12.md
 ---
 
 The Vireo ECG-12 is a 12-lead ECG unit for clinic rooms, made by Vireo Cardiac Systems, with a built-in display.
@@ -30,3 +30,13 @@ The Vireo ECG-12 is a 12-lead ECG unit for clinic rooms, made by Vireo Cardiac S
 - Weight: 620 g.
 
 Vireo Cardiac Systems and its products are fictional; this is synthetic data from okf-poc.
+
+## Facts (quote these values exactly)
+
+- category (category): 12-lead ECG unit
+- leads (leads): 12
+- battery hours (battery_hours): 10 hours
+- connectivity (connectivity): wifi, usb-c
+- display inches (display_inches): 7 inch
+- weight g (weight_g): 620 g
+- valid from: 2026-09-15

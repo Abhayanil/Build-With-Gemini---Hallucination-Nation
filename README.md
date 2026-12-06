@@ -51,6 +51,7 @@ Without either, tests and the knowledge search still work offline, but voice ses
 ## Run
 
 ```bash
+uv run python scripts/sync_okf.py        # bring in entries from the OKF knowledge base (okf-poc/kb)
 uv run python scripts/validate_kb.py
 uv run python scripts/build_index.py
 uv run uvicorn --app-dir src voice_agent.app:app --reload

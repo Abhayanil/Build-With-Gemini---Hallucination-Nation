@@ -1,23 +1,21 @@
 ---
 id: ts-vireo-ecg-12-e12
-title: 'Vireo ECG-12 error E12: touchscreen frozen'
+title: Vireo ECG-12 error E12
 version: 1.0.0
 status: approved
 language: en
 category: troubleshooting
 source_type: document
-source_ref: TS-ECG12-2026-10
+source_ref: inbox/dev/d10-troubleshooting-ecg-12.md#Error E12
 tags:
-- vireo
-- ecg-12
-- e12
-- error code
-- touchscreen
-- display
-- firmware
-owner: customer-support-operations
-approved_by: imported-from-okf-poc
+- okf
+- troubleshooting
+- vireo-ecg-12
+owner: Customer Support Operations
+approved_by: gold-fixture
 updated: '2026-10-05'
+effective_from: '2026-10-05'
+generated_from: okf-poc/kb/troubleshooting/ts-vireo-ecg-12-e12.md
 ---
 
 Error E12 on the Vireo ECG-12 means: the display stops responding to touch.
@@ -32,3 +30,11 @@ Error E12 on the Vireo ECG-12 means: the display stops responding to touch.
 - If the screen is still frozen after reflashing, a service visit is needed: raise a service ticket.
 
 Vireo Cardiac Systems and its products are fictional; this is synthetic data from okf-poc.
+
+## Facts (quote these values exactly)
+
+- fault code (fault_code): E12
+- meaning (meaning): touchscreen stops responding to touch
+- escalate to service (escalate_to_service): true
+- escalation condition (escalation_condition): screen still frozen after reflashing
+- valid from: 2026-10-05

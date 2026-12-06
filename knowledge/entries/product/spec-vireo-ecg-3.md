@@ -1,21 +1,21 @@
 ---
 id: spec-vireo-ecg-3
-title: 'Vireo ECG-3 portable recorder: specifications'
+title: Vireo ECG-3 specifications
 version: 1.0.0
 status: approved
 language: en
 category: product
 source_type: document
-source_ref: PS-ECG3-2026-09
+source_ref: inbox/dev/d01-vireo-ecg-3-product-sheet.md#Specifications
 tags:
-- vireo
-- ecg-3
-- specs
-- battery
-- connectivity
-owner: product-management-devices
-approved_by: imported-from-okf-poc
+- okf
+- product_spec
+- vireo-ecg-3
+owner: Product Management (Devices)
+approved_by: gold-fixture
 updated: '2026-09-15'
+effective_from: '2026-09-15'
+generated_from: okf-poc/kb/product_spec/spec-vireo-ecg-3.md
 ---
 
 The Vireo ECG-3 is a portable 3-lead ECG recorder made by Vireo Cardiac Systems, for clinics and field visits.
@@ -31,3 +31,14 @@ The Vireo ECG-3 is a portable 3-lead ECG recorder made by Vireo Cardiac Systems,
 - Pairs with the Vireo Link gateway for cloud sync.
 
 Vireo Cardiac Systems and its products are fictional; this is synthetic data from okf-poc.
+
+## Facts (quote these values exactly)
+
+- category (category): portable ECG recorder
+- leads (leads): 3
+- battery hours (battery_hours): 18 hours
+- connectivity (connectivity): bluetooth, usb-c
+- wifi supported (wifi_supported): false
+- weight g (weight_g): 140 g
+- ip rating (ip_rating): IP42
+- valid from: 2026-09-15

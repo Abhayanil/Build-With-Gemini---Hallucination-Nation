@@ -1,0 +1,159 @@
+"""The OKF knowledge base and the agent's knowledge must never drift apart."""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+from pathlib import Path
+
+from voice_agent.kb import load_entries
+
+ROOT = Path(__file__).resolve().parents[1]
+_spec = importlib.util.spec_from_file_location("sync_okf", ROOT / "scripts" / "sync_okf.py")
+sync_okf = importlib.util.module_from_spec(_spec)
+sys.modules["sync_okf"] = sync_okf
+_spec.loader.exec_module(sync_okf)
+
+OKF_ENTRY = """\
+---
+id: {id}
+type: pricing_scheme
+title: Quokka list price
+entity: quokka
+status: {status}
+version: 2
+effective_from: '2026-10-01'
+effective_to: '2026-12-31'
+owner: Commercial Operations
+source:
+  doc: inbox/price-list.md
+  section: Price table
+{approved_by}facts:
+- key: list_price_inr
+  value: 38000
+  unit: INR
+- key: in_stock
+  value: true
+  provenance: inferred
+---
+
+# Quokka list price
+
+The Quokka costs Rs 38,000.
+"""
+
+
+def write_okf(kb: Path, entry_id: str = "price-quokka", status: str = "approved") -> Path:
+    file = kb / "pricing_scheme" / f"{entry_id}.md"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    approved_by = "approved_by: a.reviewer\n" if status == "approved" else ""
+    file.write_text(
+        OKF_ENTRY.format(id=entry_id, status=status, approved_by=approved_by), encoding="utf-8"
+    )
+    return file
+
+
+def dirs(tmp_path: Path) -> tuple[Path, Path]:
+    return tmp_path / "okf-poc" / "kb", tmp_path / "knowledge"
+
+
+def test_the_repository_is_in_step() -> None:
+    """Fails when okf-poc/kb changed without re-running scripts/sync_okf.py, or when a
+    generated agent entry was edited by hand."""
+    writes, deletes, problems = sync_okf.plan(sync_okf.OKF_KB, sync_okf.KNOWLEDGE)
+
+    assert problems == []
+    assert [path.name for path in writes] == [], "run: uv run python scripts/sync_okf.py"
+    assert [path.name for path in deletes] == [], "run: uv run python scripts/sync_okf.py"
+
+
+def test_an_okf_entry_becomes_a_valid_agent_entry_with_exact_facts(tmp_path: Path) -> None:
+    okf_kb, knowledge = dirs(tmp_path)
+    write_okf(okf_kb)
+
+    assert sync_okf.main(["--okf-kb", str(okf_kb), "--knowledge", str(knowledge)]) == 0
+
+    entries, errors = load_entries(knowledge)
+    assert errors == []
+    (entry,) = entries
+    assert entry.path == "knowledge/entries/pricing/price-quokka.md"
+    assert (entry.id, entry.version, entry.status.value) == ("price-quokka", "2.0.0", "approved")
+    assert (entry.effective_from, entry.effective_to) == ("2026-10-01", "2026-12-31")
+    assert entry.approved_by == "a.reviewer" and entry.owner == "Commercial Operations"
+    assert entry.source_ref == "inbox/price-list.md#Price table"
+    # The prose is kept without its title line, and every fact is written out exactly.
+    assert entry.body.startswith("The Quokka costs Rs 38,000.")
+    assert "- list price inr (list_price_inr): 38000 INR" in entry.body
+    assert "- in stock (in_stock): true [inferred]" in entry.body
+    assert "- valid until: 2026-12-31" in entry.body
+    # A second run has nothing to do.
+    assert sync_okf.plan(okf_kb, knowledge) == ({}, [], [])
+
+
+def test_check_reports_drift_without_changing_anything(tmp_path: Path, capsys) -> None:
+    okf_kb, knowledge = dirs(tmp_path)
+    okf_file = write_okf(okf_kb)
+    args = ["--okf-kb", str(okf_kb), "--knowledge", str(knowledge)]
+    assert sync_okf.main([*args, "--check"]) == 1  # nothing exported yet
+    assert not knowledge.exists()
+
+    sync_okf.main(args)
+    assert sync_okf.main([*args, "--check"]) == 0
+
+    # The OKF price changes: the agent's copy is now stale until the next sync.
+    okf_file.write_text(okf_file.read_text().replace("38000", "41500"), encoding="utf-8")
+    capsys.readouterr()
+    assert sync_okf.main([*args, "--check"]) == 1
+    assert "differs: knowledge/entries/pricing/price-quokka.md" in capsys.readouterr().out
+
+    # A hand edit to the generated file is drift too.
+    sync_okf.main(args)
+    agent_file = knowledge / "entries" / "pricing" / "price-quokka.md"
+    agent_file.write_text(agent_file.read_text().replace("41500", "39999"), encoding="utf-8")
+    assert sync_okf.main([*args, "--check"]) == 1
+    sync_okf.main(args)
+    assert "39999" not in agent_file.read_text()
+
+
+def test_removed_okf_entries_are_removed_and_hand_written_entries_are_kept(tmp_path: Path) -> None:
+    okf_kb, knowledge = dirs(tmp_path)
+    okf_file = write_okf(okf_kb)
+    args = ["--okf-kb", str(okf_kb), "--knowledge", str(knowledge)]
+    sync_okf.main(args)
+    hand_written = knowledge / "entries" / "policy" / "team-note.md"
+    hand_written.parent.mkdir(parents=True)
+    hand_written.write_text("---\nid: team-note\n---\n\nWritten by the team.\n", encoding="utf-8")
+
+    okf_file.unlink()
+    assert sync_okf.main(args) == 0
+
+    assert not (knowledge / "entries" / "pricing" / "price-quokka.md").exists()
+    assert hand_written.exists()
+
+
+def test_statuses_that_must_not_be_served_stay_unserved(tmp_path: Path) -> None:
+    okf_kb, knowledge = dirs(tmp_path)
+    write_okf(okf_kb, "price-draft", status="draft")
+    write_okf(okf_kb, "price-superseded", status="superseded")
+
+    sync_okf.main(["--okf-kb", str(okf_kb), "--knowledge", str(knowledge)])
+
+    entries, errors = load_entries(knowledge)
+    assert errors == []
+    assert {entry.id: entry.status.value for entry in entries} == {
+        "price-draft": "draft",
+        "price-superseded": "retired",
+    }
+
+
+def test_an_id_shared_with_a_hand_written_entry_blocks_the_sync(tmp_path: Path, capsys) -> None:
+    okf_kb, knowledge = dirs(tmp_path)
+    write_okf(okf_kb)
+    clash = knowledge / "entries" / "pricing" / "price-quokka.md"
+    clash.parent.mkdir(parents=True)
+    clash.write_text("---\nid: price-quokka\n---\n\nHand-written.\n", encoding="utf-8")
+
+    assert sync_okf.main(["--okf-kb", str(okf_kb), "--knowledge", str(knowledge)]) == 1
+
+    assert "a hand-written entry already uses this id" in capsys.readouterr().out
+    assert clash.read_text().endswith("Hand-written.\n")

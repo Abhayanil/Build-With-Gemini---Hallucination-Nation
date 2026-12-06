@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import chromadb
 from chromadb.api.models.Collection import Collection
@@ -13,6 +15,16 @@ from voice_agent.kb.chunking import chunk_entry
 from voice_agent.kb.embedders import Embedder
 
 COLLECTION = "knowledge"
+
+# Effective windows are stored as yyyymmdd integers so the index can filter on them.
+_ALWAYS = 0
+_NO_END = 99991231
+# "Today" for the people asking: field and support teams in India.
+_LOCAL_TIME = ZoneInfo("Asia/Kolkata")
+
+
+def _day(iso_date: str | None, default: int) -> int:
+    return int(date.fromisoformat(iso_date).strftime("%Y%m%d")) if iso_date else default
 
 
 class IndexMismatchError(RuntimeError):
@@ -44,7 +56,8 @@ class VectorIndex:
         if self.exists():
             self._client.delete_collection(COLLECTION)
         collection = self._client.create_collection(
-            COLLECTION, metadata={"hnsw:space": "cosine", "embedder": self._embedder.name}
+            COLLECTION,
+            metadata={"hnsw:space": "cosine", "embedder": self._embedder.name, "windows": 1},
         )
         if chunks:
             collection.add(
@@ -60,21 +73,37 @@ class VectorIndex:
                         "path": chunk.path,
                         "source_type": chunk.source_type,
                         "source_ref": chunk.source_ref,
+                        "eff_from": _day(chunk.effective_from, _ALWAYS),
+                        "eff_to": _day(chunk.effective_to, _NO_END),
                     }
                     for chunk in chunks
                 ],
             )
         return len(chunks)
 
-    def query(self, text: str, *, top_k: int, category: str | None = None) -> list[RetrievedChunk]:
+    def query(
+        self,
+        text: str,
+        *,
+        top_k: int,
+        category: str | None = None,
+        as_of: date | None = None,
+    ) -> list[RetrievedChunk]:
+        """Best passages from the entries in force on `as_of` (default: today in India)."""
         collection = self._open()
         size = collection.count()
         if size == 0 or top_k < 1 or not text.strip():
             return []
+        filters: list[dict[str, object]] = [{"category": category}] if category else []
+        # An index built before entries had effective windows has nothing to filter on.
+        if (collection.metadata or {}).get("windows"):
+            day = int((as_of or datetime.now(_LOCAL_TIME).date()).strftime("%Y%m%d"))
+            filters += [{"eff_from": {"$lte": day}}, {"eff_to": {"$gte": day}}]
+        where = {"$and": filters} if len(filters) > 1 else (filters[0] if filters else None)
         result = collection.query(
             query_embeddings=[self._embedder.embed_query(text)],
             n_results=min(top_k, size),
-            where={"category": category} if category else None,
+            where=where,
             include=["documents", "metadatas", "distances"],
         )
         rows = zip(

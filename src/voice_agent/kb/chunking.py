@@ -18,6 +18,8 @@ class Chunk:
     text: str
     source_type: str = "document"
     source_ref: str = ""
+    effective_from: str | None = None
+    effective_to: str | None = None
 
 
 def chunk_entry(entry: KnowledgeEntry) -> list[Chunk]:
@@ -44,6 +46,8 @@ def chunk_entry(entry: KnowledgeEntry) -> list[Chunk]:
             text=f"# {entry.title}\n\n{text}",
             source_type=entry.source_type.value,
             source_ref=entry.source_ref or "",
+            effective_from=entry.effective_from,
+            effective_to=entry.effective_to,
         )
         for number, text in enumerate(texts)
     ]

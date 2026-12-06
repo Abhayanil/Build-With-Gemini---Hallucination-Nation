@@ -1,23 +1,21 @@
 ---
 id: ts-vireo-ecg-3-e47
-title: 'Vireo ECG-3 error E47: gateway sync failed'
+title: Vireo ECG-3 error E47
 version: 1.0.0
 status: approved
 language: en
 category: troubleshooting
 source_type: document
-source_ref: TS-ECG3-2026-09
+source_ref: inbox/dev/d08-troubleshooting-ecg-3.md#Error E47
 tags:
-- vireo
-- ecg-3
-- e47
-- error code
-- sync
-- vireo link
-- bluetooth
-owner: customer-support-operations
-approved_by: imported-from-okf-poc
+- okf
+- troubleshooting
+- vireo-ecg-3
+owner: Customer Support Operations
+approved_by: gold-fixture
 updated: '2026-09-25'
+effective_from: '2026-09-25'
+generated_from: okf-poc/kb/troubleshooting/ts-vireo-ecg-3-e47.md
 ---
 
 Error E47 on the Vireo ECG-3 means: the recorder could not sync to the Vireo Link gateway.
@@ -32,3 +30,11 @@ Error E47 on the Vireo ECG-3 means: the recorder could not sync to the Vireo Lin
 - If the error repeats three times, raise a service ticket: a service visit is needed.
 
 Vireo Cardiac Systems and its products are fictional; this is synthetic data from okf-poc.
+
+## Facts (quote these values exactly)
+
+- fault code (fault_code): E47
+- meaning (meaning): recorder could not sync to the gateway
+- escalate to service (escalate_to_service): true
+- escalation condition (escalation_condition): error repeats three times
+- valid from: 2026-09-25

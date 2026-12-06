@@ -1,22 +1,22 @@
 ---
 id: scheme-clinic-starter-2026
-title: Clinic Starter Scheme for Vireo devices (Q4 2026)
+title: Clinic Starter Scheme
 version: 1.0.0
 status: approved
 language: en
 category: scheme
 source_type: document
-source_ref: SCH-CLINIC-2026
+source_ref: inbox/dev/d09-clinic-starter-scheme.md
 tags:
-- vireo
-- scheme
-- discount
-- new clinic
-- ecg-3
-- vireo link
-owner: commercial-operations
-approved_by: imported-from-okf-poc
+- okf
+- pricing_scheme
+- clinic-starter-scheme
+owner: Commercial Operations
+approved_by: gold-fixture
 updated: '2026-10-01'
+effective_from: '2026-10-01'
+effective_to: '2026-12-31'
+generated_from: okf-poc/kb/pricing_scheme/scheme-clinic-starter-2026.md
 ---
 
 A discount scheme for new clinics buying Vireo devices, valid from 1 October 2026 to 31 December 2026.
@@ -28,3 +28,11 @@ A discount scheme for new clinics buying Vireo devices, valid from 1 October 202
 - The scheme ends on 31 December 2026.
 
 Vireo Cardiac Systems and its products are fictional; this is synthetic data from okf-poc.
+
+## Facts (quote these values exactly)
+
+- scheme name (scheme_name): Clinic Starter Scheme
+- discount percent (discount_percent): 10 percent
+- min units (min_units): 2
+- valid from: 2026-10-01
+- valid until: 2026-12-31

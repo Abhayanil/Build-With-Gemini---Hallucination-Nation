@@ -37,7 +37,7 @@ def parse_entry(file: Path, *, root: Path) -> KnowledgeEntry:
         raise EntryError("front matter must be a YAML mapping")
 
     # YAML turns `updated: 2026-11-20` into a date and `version: 2` into a number.
-    for key in ("updated", "version"):
+    for key in ("updated", "version", "effective_from", "effective_to"):
         if key in meta and meta[key] is not None:
             meta[key] = str(meta[key])
     try:

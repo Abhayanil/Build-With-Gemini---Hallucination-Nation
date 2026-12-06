@@ -22,6 +22,8 @@ cd "$(dirname "$0")/.."
 
 # The index ships inside the image, so a new instance starts without re-embedding.
 uv run python scripts/validate_kb.py
+# Never ship knowledge that has drifted from the OKF knowledge base.
+uv run python scripts/sync_okf.py --check
 uv run python scripts/build_index.py
 
 # --timeout 300: a voice session is one long request; it must outlast MAX_SESSION_SECONDS.

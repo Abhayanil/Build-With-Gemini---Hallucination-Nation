@@ -1,22 +1,21 @@
 ---
 id: ts-vireo-ecg-3-e21
-title: 'Vireo ECG-3 error E21: lead-off'
+title: Vireo ECG-3 error E21
 version: 1.0.0
 status: approved
 language: en
 category: troubleshooting
 source_type: document
-source_ref: TS-ECG3-2026-09
+source_ref: inbox/dev/d08-troubleshooting-ecg-3.md#Error E21
 tags:
-- vireo
-- ecg-3
-- e21
-- error code
-- lead off
-- electrode
-owner: customer-support-operations
-approved_by: imported-from-okf-poc
+- okf
+- troubleshooting
+- vireo-ecg-3
+owner: Customer Support Operations
+approved_by: gold-fixture
 updated: '2026-09-25'
+effective_from: '2026-09-25'
+generated_from: okf-poc/kb/troubleshooting/ts-vireo-ecg-3-e21.md
 ---
 
 Error E21 on the Vireo ECG-3 means: one or more electrodes have lost contact with the skin.
@@ -32,3 +31,10 @@ Error E21 on the Vireo ECG-3 means: one or more electrodes have lost contact wit
 - No service visit is needed.
 
 Vireo Cardiac Systems and its products are fictional; this is synthetic data from okf-poc.
+
+## Facts (quote these values exactly)
+
+- fault code (fault_code): E21
+- meaning (meaning): electrodes have lost contact with the skin
+- escalate to service (escalate_to_service): false
+- valid from: 2026-09-25

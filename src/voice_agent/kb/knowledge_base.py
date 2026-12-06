@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -36,8 +36,10 @@ class LocalKnowledgeBase:
         top_k: int = 4,
         category: str | None = None,
         whole_entries: bool = False,
+        as_of: date | None = None,
     ) -> list[RetrievedChunk]:
-        hits = self.index.query(query, top_k=top_k, category=category)
+        """Search the entries in force on `as_of` (default: today)."""
+        hits = self.index.query(query, top_k=top_k, category=category, as_of=as_of)
         return self.index.whole_entries(hits) if whole_entries else hits
 
     def log_gap(self, question: str, *, language: str, session_id: str | None = None) -> ContentGap:

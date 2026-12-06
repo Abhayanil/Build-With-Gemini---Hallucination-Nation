@@ -1,22 +1,23 @@
 ---
 id: warranty-vireo-ecg-3-v1
-title: Vireo ECG-3 warranty policy (version 1)
+title: Vireo ECG-3 warranty policy v1
 version: 1.0.0
-status: retired
+status: approved
 language: en
 category: policy
 source_type: document
-source_ref: WP-ECG3-V1
+source_ref: inbox/dev/d06-warranty-policy-v1.md
 tags:
-- vireo
-- ecg-3
+- okf
 - warranty
-owner: customer-support-operations
-approved_by: imported-from-okf-poc
+- vireo-ecg-3
+owner: Customer Support Operations
+approved_by: gold-fixture
 updated: '2025-01-01'
+effective_from: '2025-01-01'
+effective_to: '2026-09-30'
+generated_from: okf-poc/kb/warranty/warranty-vireo-ecg-3-v1.md
 ---
-
-Retired on 1 October 2026. Replaced by warranty-vireo-ecg-3-v2.
 
 ## Vireo ECG-3 warranty (version 1)
 
@@ -24,3 +25,9 @@ Retired on 1 October 2026. Replaced by warranty-vireo-ecg-3-v2.
 - Covers manufacturing defects. Does not cover physical damage or liquid ingress.
 
 Vireo Cardiac Systems and its products are fictional; this is synthetic data from okf-poc.
+
+## Facts (quote these values exactly)
+
+- warranty months (warranty_months): 24 months
+- valid from: 2025-01-01
+- valid until: 2026-09-30
