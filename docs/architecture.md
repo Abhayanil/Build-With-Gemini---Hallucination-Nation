@@ -69,7 +69,7 @@ Three multi-step workflows run through this engine (`workflows/catalog.py`):
 
 Roles and supervisor approval are enforced by the engine (`workflows/roles.py`, `workflows/approvals.py`), but the app has no sign-in, so the requester and the approver are placeholder identities marked `verified: false`; approving is a server command, not a web route. A worker (`workflows/worker.py`) expires part holds and marks queued messages sent; with the default sender no message leaves the server.
 
-Not built yet: connections to real systems, and sign-in to put real identities behind the roles.
+Future scope (issue #25): connections to real systems; sign-in through Identity-Aware Proxy, to put real identities behind the roles and to take the knowledge-intake requester from the signed-in user; and knowledge intakes kept in Firestore and Cloud Storage. The intake service already has both behind `OKF_AUTH=iap` and `OKF_STORAGE=cloud` (`okf-poc/okf_tools/`), but the live app runs public and keeps intakes in memory. The GitHub token is already in Secret Manager.
 
 ## Guardrails
 
