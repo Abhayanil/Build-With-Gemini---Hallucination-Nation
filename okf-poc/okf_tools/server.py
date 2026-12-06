@@ -22,7 +22,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from okf_tools import api, bulk, github_pr, identity, llm
 from okf_tools.intake import Intake, pr_body, run_intake
-from okf_tools.structurer import MIME, EntriesInvalid, LLMError, NoModel, StructurerError
+from okf_tools.structurer import MIME, EntriesInvalid, LLMError, NoKnowledge, NoModel, StructurerError
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_BYTES = 5 * 1024 * 1024
@@ -117,6 +117,9 @@ def _http_error(e: Exception, doc: str = "") -> HTTPException:
     if isinstance(e, NoModel):
         return HTTPException(503, f"{where}This document needs Gemini, which is not set up on the server. Upload a "
                                   "file of ready-made OKF entries instead, or ask the maintainer to add a Gemini key.")
+    if isinstance(e, NoKnowledge):
+        return HTTPException(422, f"{where}This document has no product information to add: no product specs, "
+                                  "prices, schemes, warranties or fault codes were found. Nothing was saved.")
     if isinstance(e, LLMError):
         return HTTPException(502, f"{where}Gemini is busy or unreachable. Try again in a minute.")
     if isinstance(e, StructurerError):

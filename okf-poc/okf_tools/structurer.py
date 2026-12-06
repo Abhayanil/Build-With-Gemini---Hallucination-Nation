@@ -52,6 +52,10 @@ class LLMError(StructurerError):
     """The model could not be reached (rate limit, network, auth)."""
 
 
+class NoKnowledge(StructurerError):
+    """The model read the document and found nothing to turn into entries. Not retried."""
+
+
 _sleep = time.sleep  # tests replace this
 _BACKOFF = (1, 2)
 _PERMANENT = {400, 401, 403, 404}
@@ -252,6 +256,8 @@ def _parse(raw: str, doc: str, warnings: list[str]) -> list[Entry]:
     items = data.get("entries") if isinstance(data, dict) else data
     if not isinstance(items, list):
         raise ValueError('expected {"entries": [...]}')
+    if not items:  # an honest "nothing here": asking again only spends another model call
+        raise NoKnowledge("the document has no product information to turn into entries")
     return _build(items, doc, warnings)
 
 

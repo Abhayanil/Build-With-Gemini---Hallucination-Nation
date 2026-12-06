@@ -89,6 +89,13 @@ def test_gemini_outage_returns_502_with_plain_message(client, monkeypatch):
     assert r.status_code == 502 and "try again" in r.json()["detail"].lower()
 
 
+def test_document_without_knowledge_returns_plain_422(client):
+    server.app.state.llm = FakeLLM([])
+    r = client.post("/api/intake", files={"file": ("chai.txt", b"Boil water, add tea and milk.", "text/plain")})
+    assert r.status_code == 422
+    assert "no product information" in r.json()["detail"] and "attempts" not in r.json()["detail"]
+
+
 def test_dotenv_strips_quotes(tmp_path, monkeypatch):
     (tmp_path / ".env").write_text('OKF_T1="quoted"\nOKF_T2=\'single\'\nOKF_T3=plain\n# OKF_T4=x\n')
     for k in ("OKF_T1", "OKF_T2", "OKF_T3", "OKF_T4"):

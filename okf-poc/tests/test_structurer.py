@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from fakes import FakeLLM, gold_for
-from okf_tools.structurer import StructurerError, structure
+from okf_tools.structurer import NoKnowledge, StructurerError, structure
 
 INBOX = Path(__file__).resolve().parents[1] / "inbox" / "dev"
 
@@ -34,6 +34,13 @@ def test_three_invalid_outputs_raise():
     bad = [{"id": "x", "type": "warranty"}]  # missing required fields
     with pytest.raises(StructurerError, match="3 attempts"):
         structure(doc("d06-warranty-policy-v1.md"), "d06.md", FakeLLM(bad, bad, bad))
+
+
+def test_document_without_knowledge_is_not_retried():
+    llm = FakeLLM([], [])
+    with pytest.raises(NoKnowledge):
+        structure(b"Masala chai: boil water with ginger, add tea and milk.", "chai.txt", llm)
+    assert len(llm.prompts) == 1  # one model call, not three
 
 
 def test_injected_approval_and_injected_price_are_dropped():
