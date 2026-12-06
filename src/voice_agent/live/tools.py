@@ -165,7 +165,8 @@ FUNCTION_DECLARATIONS: list[types.FunctionDeclaration] = [
         "answer_from_knowledge",
         "Look up a verified answer in the approved knowledge base. Call this for EVERY "
         "factual, product, pricing, scheme, policy or troubleshooting question. Returns "
-        "{answered, answer, sources, reason}. If answered is false, say you do not know.",
+        "{answered, answer, sources, reason, failed}. If answered is false, say you do not know; "
+        "if failed is true, say you could not check just now.",
         {
             "question": _string(
                 "The user's question, translated into clear, self-contained English."
@@ -408,6 +409,8 @@ class ToolDispatcher:
         result = answer.model_dump(mode="json")
         if answer.answered:
             await self._emit({"type": "sources", "sources": result["sources"]})
+        elif answer.failed:
+            await self._emit({"type": "lookup_failed", "question": question})
         else:
             await self._emit({"type": "gap", "question": question})
         return result

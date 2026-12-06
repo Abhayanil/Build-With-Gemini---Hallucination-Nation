@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import re
+import time
 from collections.abc import Callable
 from datetime import date, timedelta
 from decimal import Decimal
@@ -35,6 +36,9 @@ DEFAULT_TEXT_MODEL = "gemini-3.8-flash"
 # On Vertex AI, gemini-3.8-flash is served only from the "global" endpoint, which returned
 # 504s after ~10 s in testing (Dec 2026). This model answers in about 1 s from asia-south1.
 DEFAULT_VERTEX_TEXT_MODEL = "gemini-3.5-flash"
+# Asked instead when the text model does not answer in time. On 6 Dec 2026 gemini-3.5-flash
+# took 10 to 25 s or hung in every region tried, while this one kept answering in about 1 s.
+DEFAULT_VERTEX_FALLBACK_TEXT_MODEL = "gemini-3.5-flash-lite"
 
 # Retrieval scores are similarities in [0, 1]; passages below this are treated as irrelevant.
 DEFAULT_MIN_SCORE = (
@@ -326,8 +330,12 @@ class GroundedAnswerer:
             result = await self._pipeline(question, as_of or self._today())
         except Exception:
             logger.exception("answer pipeline failed")
-            result = GroundedAnswer(answered=False, reason="The answer pipeline failed.")
-        if not result.answered:
+            # Nothing was checked, so this is not a gap in the knowledge: the agent says it
+            # could not check, and the question is not logged for the content team.
+            result = GroundedAnswer(
+                answered=False, failed=True, reason="The lookup could not be completed."
+            )
+        if not result.answered and not result.failed:
             await self._log_gap(question, language=language, session_id=session_id)
         return result
 
@@ -414,6 +422,9 @@ class GroundedAnswerer:
 # How long one text model call may take, and how many times it is tried.
 TEXT_CALL_SECONDS = 10.0
 TEXT_CALL_ATTEMPTS = 2
+# After the text model times out, the fallback model is asked first for this long, so one
+# slow spell costs one wait and not one per call.
+SLOW_MODEL_SECONDS = 300.0
 
 
 class GeminiTextModel:
@@ -425,7 +436,20 @@ class GeminiTextModel:
         self._settings = settings
         default = DEFAULT_VERTEX_TEXT_MODEL if settings.use_vertexai else DEFAULT_TEXT_MODEL
         self._model = model or settings.text_model or default
+        fallback = settings.text_fallback_model or (
+            DEFAULT_VERTEX_FALLBACK_TEXT_MODEL if settings.use_vertexai else ""
+        )
+        # No fallback (or the same model) means the second try asks the same model again.
+        self._fallback = fallback if fallback != self._model else ""
+        self._slow_until = 0.0
         self._client = client
+
+    def _models_to_try(self) -> list[str]:
+        if not self._fallback:
+            return [self._model] * TEXT_CALL_ATTEMPTS
+        if time.monotonic() < self._slow_until:
+            return [self._fallback, self._model]
+        return [self._model, self._fallback]
 
     async def generate_json(self, prompt: str, *, schema: dict[str, Any]) -> dict[str, Any]:
         if self._client is None:  # created lazily so the app can start unconfigured
@@ -442,18 +466,22 @@ class GeminiTextModel:
         # A call normally answers in a second or two, but now and then one hangs. The user
         # is waiting on a voice line, so give up on a stuck call and ask once more; if that
         # hangs too the TimeoutError ends the lookup and the agent says it could not check.
-        for attempt in range(TEXT_CALL_ATTEMPTS):
+        # The second try goes to the fallback model when there is one.
+        models = self._models_to_try()
+        for attempt, model in enumerate(models):
             try:
                 async with asyncio.timeout(TEXT_CALL_SECONDS):
                     response = await self._client.aio.models.generate_content(
-                        model=self._model, contents=prompt, config=config
+                        model=model, contents=prompt, config=config
                     )
                 break
             except TimeoutError:
-                logger.warning("text model call timed out (attempt %d)", attempt + 1)
-                if attempt + 1 == TEXT_CALL_ATTEMPTS:
+                logger.warning("text model %s timed out (attempt %d)", model, attempt + 1)
+                if model == self._model and self._fallback:
+                    self._slow_until = time.monotonic() + SLOW_MODEL_SECONDS
+                if attempt + 1 == len(models):
                     raise
-        usage.record_text_call(self._model, getattr(response, "usage_metadata", None))
+        usage.record_text_call(model, getattr(response, "usage_metadata", None))
         data = json.loads(response.text or "")
         if not isinstance(data, dict):
             raise TypeError("text model did not return a JSON object")

@@ -132,7 +132,7 @@ flowchart LR
 | Web page, REST API, voice WebSocket | One Cloud Run service, `voice-agent`, in `REGION` (default `asia-south1`). 0 to 2 instances, 1 GiB memory, request timeout 300 s | `scripts/deploy.sh` |
 | Container image | Built by Cloud Build from the `Dockerfile` when `gcloud run deploy --source .` runs. Python 3.12, dependencies from `uv.lock` | `Dockerfile` |
 | Live voice model | Vertex AI, model `gemini-3.8-live` unless `LIVE_MODEL` is set, in `LIVE_REGION` (default `us-central1`). Reached through the google-genai SDK's Live connection | `live/session.py`, `GOOGLE_CLOUD_LOCATION` |
-| Text model (draft and verify) | Vertex AI, model `gemini-3.5-flash` unless `TEXT_MODEL` is set, in `TEXT_REGION` (default `asia-south1`) | `live/answering.py`, `TEXT_LOCATION` |
+| Text model (draft and verify) | Vertex AI, model `gemini-3.5-flash` unless `TEXT_MODEL` is set (a call that takes over 10 s is asked again of `gemini-3.5-flash-lite`, or `TEXT_FALLBACK_MODEL`), in `TEXT_REGION` (default `asia-south1`) | `live/answering.py`, `TEXT_LOCATION` |
 | Embedding model | Vertex AI, `gemini-embedding-001` unless `EMBEDDING_MODEL` is set, 768 dimensions. In `EMBEDDING_REGION` (default `asia-south1`); an empty `EMBEDDING_LOCATION` falls back to `GOOGLE_CLOUD_LOCATION`. That the model is served from `asia-south1` has not been checked against the live service | `kb/embedders.py`, `EMBEDDING_LOCATION` |
 | Knowledge entries and search index | Files inside the image: `knowledge/` and the Chroma index under `data/index`. Read-only while serving. If the index is missing the app builds it at start | `Dockerfile`, `kb/knowledge_base.py` |
 | Tickets and device faults | Firestore (Native mode) collections `tickets` and `faults` | `ticketing/firestore_store.py` |

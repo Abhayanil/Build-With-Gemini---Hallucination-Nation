@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     live_model: str = ""
     text_model: str = ""
     embedding_model: str = ""
+    # Asked when the text model does not answer in time. Empty means "use the default
+    # chosen in live/answering.py" (on Vertex AI a lighter Flash model; otherwise none).
+    text_fallback_model: str = ""
 
     # Cheaper model for the verifier pass of the answer pipeline (the draft keeps text_model).
     # Empty means "verify with the text model". The verifier still has to pass every answer.

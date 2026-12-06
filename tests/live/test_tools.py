@@ -91,6 +91,17 @@ async def test_unanswered_question_emits_gap(kb, tickets, events):
     assert statuses(events) == ["started", "done"]
 
 
+async def test_a_lookup_that_broke_is_not_reported_as_a_gap(kb, tickets, events):
+    broke = GroundedAnswer(answered=False, failed=True, reason="The lookup could not be completed.")
+    result = await make(kb, tickets, events, broke).dispatch(
+        "answer_from_knowledge", {"question": "Warranty?"}
+    )
+
+    assert result["answered"] is False and result["failed"] is True
+    assert {"type": "lookup_failed", "question": "Warranty?"} in events
+    assert not any(e["type"] == "gap" for e in events)
+
+
 def test_answer_from_knowledge_takes_an_optional_as_of_date():
     declaration = next(d for d in FUNCTION_DECLARATIONS if d.name == "answer_from_knowledge")
     schema = declaration.parameters_json_schema

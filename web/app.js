@@ -428,7 +428,7 @@ dom.profile.addEventListener("change", () => {
 const openBubble = { user: null, agent: null };
 
 // What the current agent turn rests on, shown under its answer when it ends.
-const turn = { agentItem: null, sources: [], gap: false, firstAudioMs: 0, lookupMs: 0 };
+const turn = { agentItem: null, sources: [], gap: false, failed: false, firstAudioMs: 0, lookupMs: 0 };
 
 // The sources each finished answer was verified against, so its chips keep working
 // after a later answer has replaced the Evidence panel.
@@ -508,6 +508,10 @@ function finishTurn() {
     if (scripted) {
       // Never "verified", never a source chip, never a timing: nothing was looked up.
       foot.append(icon(ICON_ALERT), el("span", "", t("demoFoot")));
+    } else if (turn.failed) {
+      // The lookup broke: nothing was checked, so this is not "not in approved knowledge".
+      item.classList.add("msg--refused");
+      foot.append(icon(ICON_ALERT), el("span", "", t("lookupFailed")));
     } else if (turn.gap) {
       item.classList.add("msg--refused");
       foot.append(icon(ICON_ALERT), el("span", "", t("refused")));
@@ -552,6 +556,7 @@ function finishTurn() {
   turn.agentItem = null;
   turn.sources = [];
   turn.gap = false;
+  turn.failed = false;
   turn.firstAudioMs = 0;
   turn.lookupMs = 0;
   if (stick) dom.scroller.scrollTop = dom.scroller.scrollHeight;
@@ -692,6 +697,12 @@ function renderSources(sources) {
   panel.latest = list;
   turn.sources = list;
   fillSources(list, true);
+}
+
+function onLookupFailed() {
+  // Nothing was checked, so the earlier sources no longer apply either.
+  renderSources([]);
+  turn.failed = true;
 }
 
 function onGap() {
@@ -1615,7 +1626,7 @@ function onServerText(s, raw) {
   if (!msg || typeof msg !== "object") return;
   // A demo session never shows evidence, a logged action or a content gap, whatever
   // the script sends: those would read as real.
-  if (s.demo && (msg.type === "sources" || msg.type === "action" || msg.type === "gap")) return;
+  if (s.demo && (msg.type === "sources" || msg.type === "action" || msg.type === "gap" || msg.type === "lookup_failed")) return;
 
   switch (msg.type) {
     case "pong":
@@ -1737,6 +1748,9 @@ function onServerText(s, raw) {
       break;
     case "gap":
       onGap();
+      break;
+    case "lookup_failed":
+      onLookupFailed();
       break;
     case "notice":
       if (msg.code === "session_ending") {

@@ -236,6 +236,10 @@ class GroundedAnswer(BaseModel):
     answer: str = Field(default="", description="Verified answer text, in English")
     sources: list[Source] = Field(default_factory=list)
     reason: str = Field(default="", description="Why it was not answered, when answered=False")
+    failed: bool = Field(
+        default=False,
+        description="True when the lookup itself broke, so nothing was checked: not a gap",
+    )
 
 
 @runtime_checkable

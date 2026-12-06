@@ -85,8 +85,9 @@ async def test_verifier_rejection_logs_gap(kb: FakeKB):
 
 async def test_text_model_failure_is_an_honest_unknown(kb: FakeKB):
     result = await ask(kb, FakeTextModel(RuntimeError("boom")))
-    assert result.answered is False
-    assert len(kb.gaps) == 1
+    assert result.answered is False and result.failed is True
+    # Nothing was checked, so nothing is reported to the content team as missing.
+    assert kb.gaps == []
 
 
 async def test_searches_for_today_unless_another_day_is_asked_for(kb: FakeKB):
@@ -236,8 +237,8 @@ async def test_separate_verifier_model_can_still_refuse(kb: FakeKB):
 async def test_failing_verifier_model_means_no_answer(kb: FakeKB):
     verifier = FakeTextModel(RuntimeError("model not found"))
     result = await ask_with(kb, FakeTextModel(DRAFT_OK), verifier_model=verifier)
-    assert result.answered is False
-    assert len(kb.gaps) == 1
+    assert result.answered is False and result.failed is True
+    assert kb.gaps == []
 
 
 def test_unsupported_numbers_compares_figures_not_formatting():
@@ -476,25 +477,27 @@ class _HangingModels:
 
     def __init__(self, hang: int) -> None:
         self.calls, self._hang = 0, hang
+        self.asked: list[str] = []
 
-    async def generate_content(self, **_: object):
+    async def generate_content(self, **kwargs: object):
         import asyncio
         from types import SimpleNamespace
 
         self.calls += 1
+        self.asked.append(str(kwargs.get("model")))
         if self.calls <= self._hang:
             await asyncio.sleep(60)
         return SimpleNamespace(text='{"ok": true}', usage_metadata=None)
 
 
-def _hanging_model(monkeypatch, hang: int) -> tuple[GeminiTextModel, _HangingModels]:
+def _hanging_model(monkeypatch, hang: int, **env: object) -> tuple[GeminiTextModel, _HangingModels]:
     from types import SimpleNamespace
 
     from voice_agent.live import answering
 
     monkeypatch.setattr(answering, "TEXT_CALL_SECONDS", 0.05)
     models = _HangingModels(hang)
-    settings = Settings(_env_file=None, gemini_api_key="k", google_genai_use_vertexai=False)
+    settings = Settings(_env_file=None, gemini_api_key="k", google_genai_use_vertexai=False, **env)
     client = SimpleNamespace(aio=SimpleNamespace(models=models))
     return GeminiTextModel(settings, client=client), models
 
@@ -508,4 +511,29 @@ async def test_a_stuck_text_call_is_given_up_and_asked_again(monkeypatch):
 async def test_two_stuck_text_calls_end_the_lookup_as_not_answered(monkeypatch, kb: FakeKB):
     model, models = _hanging_model(monkeypatch, hang=5)
     result = await GroundedAnswerer(kb, model).answer("q?", language="en", session_id="s1")
-    assert result.answered is False and models.calls == 2
+    assert result.answered is False and result.failed is True and models.calls == 2
+    assert kb.gaps == []
+
+
+async def test_a_stuck_text_call_is_asked_again_of_the_fallback_model(monkeypatch):
+    model, models = _hanging_model(
+        monkeypatch, hang=1, text_model="main", text_fallback_model="light"
+    )
+    assert await model.generate_json("p", schema={}) == {"ok": True}
+    assert models.asked == ["main", "light"]
+    # While the main model is slow the fallback is asked first, so nobody waits again.
+    assert await model.generate_json("p", schema={}) == {"ok": True}
+    assert models.asked == ["main", "light", "light"]
+
+
+async def test_the_main_text_model_is_asked_first_again_after_a_while(monkeypatch):
+    from voice_agent.live import answering
+
+    model, models = _hanging_model(
+        monkeypatch, hang=1, text_model="main", text_fallback_model="light"
+    )
+    await model.generate_json("p", schema={})
+    monkeypatch.setattr(answering, "SLOW_MODEL_SECONDS", 0.0)
+    model._slow_until = 0.0
+    await model.generate_json("p", schema={})
+    assert models.asked[-1] == "main"
