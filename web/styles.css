@@ -1102,6 +1102,7 @@ body[data-state="error"] .status {
 
   .side {
     position: static;
+    z-index: auto; /* a grid item keeps its z-index, which put the rail over the language menu */
     grid-column: 2;
     grid-row: 3 / 5;
     max-height: none;
