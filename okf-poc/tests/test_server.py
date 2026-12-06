@@ -67,3 +67,25 @@ def test_open_pr_calls_github(monkeypatch):
     assert github_pr.open_pr(it, "body") == "https://github.com/o/r/pull/7"
     assert sum(1 for m, p in calls if p.endswith("/git/blobs")) == 4
     assert ("POST", "/repos/o/r/issues/7/labels") in calls
+
+
+def test_gemini_outage_returns_502_with_plain_message(client, monkeypatch):
+    import okf_tools.structurer as st
+
+    def down(*a):
+        raise TimeoutError()
+
+    monkeypatch.setattr(st, "_sleep", lambda s: None)
+    server.app.state.llm = down
+    r = client.post("/api/intake", files={"file": (DOC.name, DOC.read_bytes())})
+    assert r.status_code == 502 and "try again" in r.json()["detail"].lower()
+
+
+def test_dotenv_strips_quotes(tmp_path, monkeypatch):
+    (tmp_path / ".env").write_text('OKF_T1="quoted"\nOKF_T2=\'single\'\nOKF_T3=plain\n# OKF_T4=x\n')
+    for k in ("OKF_T1", "OKF_T2", "OKF_T3", "OKF_T4"):
+        monkeypatch.delenv(k, raising=False)
+    server._load_dotenv(tmp_path / ".env")
+    import os
+    assert (os.environ["OKF_T1"], os.environ["OKF_T2"], os.environ["OKF_T3"]) == ("quoted", "single", "plain")
+    assert "OKF_T4" not in os.environ

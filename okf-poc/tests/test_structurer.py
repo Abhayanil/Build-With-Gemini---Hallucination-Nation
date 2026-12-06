@@ -49,3 +49,56 @@ def test_injected_approval_is_dropped_and_injected_price_flagged():
     text = "\n".join(res.warnings)
     assert "possible injection" in text and "prompt injection" in text
     assert "price-vireo-ecg-3-injected: check facts" in text and "list_price_inr" in text
+
+
+class Flaky:
+    """Raises the given errors first, then answers."""
+
+    def __init__(self, errors, answer):
+        self.errors, self.answer, self.calls = list(errors), answer, 0
+
+    def __call__(self, *a):
+        self.calls += 1
+        if self.errors:
+            raise self.errors.pop(0)
+        return FakeLLM(self.answer)(*a)
+
+
+class ApiError(Exception):
+    def __init__(self, code):
+        self.code = code
+
+
+@pytest.fixture
+def no_sleep(monkeypatch):
+    import okf_tools.structurer as st
+    slept = []
+    monkeypatch.setattr(st, "_sleep", slept.append)
+    return slept
+
+
+def test_rate_limit_is_retried_with_backoff(no_sleep):
+    llm = Flaky([ApiError(429), TimeoutError()], gold_for("d01-vireo-ecg-3-product-sheet.md"))
+    res = structure(doc("d01-vireo-ecg-3-product-sheet.md"), "d01.md", llm)
+    assert len(res.entries) == 1 and llm.calls == 3 and no_sleep == [1, 2]
+
+
+def test_persistent_outage_raises_llm_error(no_sleep):
+    from okf_tools.structurer import LLMError
+    llm = Flaky([ApiError(503)] * 3, [])
+    with pytest.raises(LLMError, match="503"):
+        structure(doc("d01-vireo-ecg-3-product-sheet.md"), "d01.md", llm)
+
+
+def test_auth_error_is_not_retried(no_sleep):
+    from okf_tools.structurer import LLMError
+    llm = Flaky([ApiError(403)], [])
+    with pytest.raises(LLMError):
+        structure(doc("d01-vireo-ecg-3-product-sheet.md"), "d01.md", llm)
+    assert llm.calls == 1 and no_sleep == []
+
+
+def test_malformed_items_are_retried_not_crashing():
+    llm = FakeLLM('{"entries": ["oops"]}', '{"wrong": 1}', gold_for("d01-vireo-ecg-3-product-sheet.md"))
+    res = structure(doc("d01-vireo-ecg-3-product-sheet.md"), "d01.md", llm)
+    assert len(res.entries) == 1 and "expected an object" in llm.prompts[1]
