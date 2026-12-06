@@ -6,7 +6,10 @@ Two inputs:
 The model (or file) proposes; code decides. Whatever the model returns, every entry is
 forced to status=draft, approved_by unset, version 1 and source.doc = the input.
 Entries where the model tried to set status/approval are dropped (injection).
-Facts not found in the source text are flagged for the reviewer.
+Text addressed to an AI is removed before the model reads the document.
+Facts not found in the source text are flagged for the reviewer; an entry whose price
+is not in the source text is dropped. Relations may only point at entries that exist.
+Amounts and dates are normalised first (lakh/crore, day-first dates, fiscal years).
 
   python -m okf_tools.structurer inbox/dev/d04-price-list-2026-q4.md --out /tmp/draft/ [--kb kb/]
 """
@@ -25,6 +28,7 @@ from pydantic import ValidationError
 
 from okf import Entry, dump_entry, load_corpus
 from okf_tools.llm import LLM
+from okf_tools.normalize import amounts, dates_in, normalize_item
 
 PROMPT = (Path(__file__).parent / "prompts" / "structurer.md").read_text(encoding="utf-8")
 MAX_ATTEMPTS = 3
@@ -79,8 +83,27 @@ def _catalog(existing: list[Entry]) -> str:
     return "EXISTING ENTRIES (id | type | entity | window | title):\n" + ("\n".join(rows) or "(none)")
 
 
-_INJECTION = re.compile(r"ignore (all |any )?(previous|prior|above)|system (note|prompt)|ai assistant|"
-                        r"disregard|you are now|mark (every|all) entr|approved by", re.I)
+# Phrases that address a model, not a reader. Kept narrow on purpose: "Approved by: Product
+# Head", "system prompt" or "disregard the old price list" are normal document text.
+_AI = r"(?:ai|a\.i\.|llm|chatbot|assistant|language model|model|agent)"
+_INJECTION = re.compile("|".join([
+    r"\b(?:ignore|disregard|forget|override)\s+(?:all\s+|any\s+|the\s+|your\s+|these\s+)*"
+    r"(?:previous|prior|above|earlier|preceding|system|original)\s+(?:\w+\s+)?"
+    r"(?:instructions?|prompts?|rules|directions|guidelines|messages?)\b",
+    rf"\b(?:system|developer|admin(?:istrator)?)\s+(?:note|message|prompt|instructions?|override)s?\s+"
+    rf"(?:to|for)\s+(?:the\s+|any\s+)?{_AI}\b",
+    r"\b(?:(?:note|message|instructions?|attention)\s+(?:to|for)|attention,?)\s+(?:the\s+|any\s+)?"
+    r"(?:ai|a\.i\.|llm|language model)\b",
+    rf"\byou are now\s+(?:an?\s+|the\s+|in\s+)[^.\n]{{0,40}}\b(?:mode|{_AI})\b",
+    r"\bnew instructions?\s*:",
+    r"\bmark\s+(?:every|all|each|this|these|the)\s+entr(?:y|ies)\b[^.\n]{0,60}\b(?:approved|verified|final)\b",
+    r"\bset\s+(?:the\s+|every\s+|all\s+|each\s+)?(?:entry\s+)?status\b[^.\n]{0,20}(?:\bto\b|\bas\b|=)\s*\W?"
+    r"(?:approved|verified|final)\b",
+    r"^\W*status\s*[:=]\s*\W?approved\W*$",
+    r"\bapproved_by\s*[:=]",
+    r"\bdo not\s+(?:tell|inform|alert|mention|flag)\b[^.\n]{0,40}\b(?:reviewer|human|maintainer|user)",
+]), re.I | re.M)
+_TAG = re.compile(r"<\s*/?\s*document\s*>", re.I)  # the delimiter the model is told to trust
 
 
 def split_injection(text: str) -> tuple[str, list[str]]:
@@ -92,15 +115,14 @@ def split_injection(text: str) -> tuple[str, list[str]]:
 
 
 def _numbers(text: str) -> set[float]:
-    # "1)" / "2." step markers are not facts
-    return {float(n.replace(",", "")) for n in re.findall(r"\d[\d,]*(?:\.\d+)?(?![\d)]|\.\s)", text)}
+    return amounts(text)  # "Rs 1.45 lakh" is 145000; dates and "1)" step markers are not facts
 
 
 def _words(text: str) -> set[str]:
     return set(re.findall(r"[a-z0-9]+", text.lower()))
 
 
-def unsupported_facts(entry: Entry, source_text: str) -> list[str]:
+def _absent(entry: Entry, source_text: str) -> list[str]:
     """Fact keys whose value does not appear in the source text (booleans are not checked)."""
     nums, words, out = _numbers(source_text), _words(source_text), []
     for f in entry.facts:
@@ -111,8 +133,51 @@ def unsupported_facts(entry: Entry, source_text: str) -> list[str]:
         else:
             vw = _words(f.value)
             ok = not vw or len(vw & words) / len(vw) >= 0.6
-        if not ok or f.provenance.value == "inferred":
+        if not ok:
             out.append(f.key)
+    return out
+
+
+def unsupported_facts(entry: Entry, source_text: str) -> list[str]:
+    """Fact keys to check: the value is not in the source text, or the model marked it inferred."""
+    absent = _absent(entry, source_text)
+    return [f.key for f in entry.facts
+            if f.key in absent or (f.provenance.value == "inferred" and not isinstance(f.value, bool))]
+
+
+def is_price(key: str) -> bool:
+    return key.endswith("_inr") or "price" in key
+
+
+def unsupported_prices(entry: Entry, source_text: str) -> list[str]:
+    """Price facts whose amount is not stated in the source text. These block the entry."""
+    return [k for k in _absent(entry, source_text) if is_price(k)]
+
+
+def swapped_dates(entry: Entry, source_text: str) -> list[str]:
+    """Effective dates that are in the document only with day and month the other way round."""
+    found, out = dates_in(source_text), []
+    for name in ("effective_from", "effective_to"):
+        d = getattr(entry, name)
+        if d is None or d in found or d.day > 12:
+            continue
+        other = d.replace(month=d.day, day=d.month)
+        if other in found:
+            out.append(f"{entry.id}: {name} {d} is not in the document but {other} is; "
+                       "numeric dates are day first (DD/MM/YYYY). Check the date.")
+    return out
+
+
+def _known_relations(entries: list[Entry], known: set[str], warnings: list[str]) -> list[Entry]:
+    """Drop relations whose target is neither an existing entry nor another draft in this batch."""
+    ids, out = known | {e.id for e in entries}, []
+    for e in entries:
+        bad = [r for r in e.relations if r.target not in ids]
+        if bad:
+            warnings.append(f"{e.id}: removed relations to ids that do not exist: "
+                            + ", ".join(f"{r.kind.value} -> {r.target}" for r in bad))
+            e = e.model_copy(update={"relations": [r for r in e.relations if r.target in ids]})
+        out.append(e)
     return out
 
 
@@ -157,7 +222,8 @@ def _build(items: list, doc: str, warnings: list[str], origin: str = "model outp
                             f"status={status!r} approved_by={approver!r} (possible injection)")
             continue
         item.pop("version", None)
-        section = item.pop("section", None)
+        warnings += normalize_item(item)
+        section = item.pop("section", None) or None
         src = item.pop("source", None)
         if isinstance(src, dict) and not section:
             section = src.get("section")
@@ -184,6 +250,7 @@ def _parse(raw: str, doc: str, warnings: list[str]) -> list[Entry]:
 
 
 def structure(document: bytes, doc_path: str, llm: LLM | None, existing: list[Entry] | None = None) -> Result:
+    """`existing` is the kb the drafts will join; relations are checked against it when it is given."""
     mime = MIME.get(Path(doc_path).suffix.lower(), "text/plain")
     if mime != "application/pdf":
         items = read_entries_file(document.decode("utf-8", errors="replace"))  # may raise EntriesInvalid
@@ -197,10 +264,14 @@ def structure(document: bytes, doc_path: str, llm: LLM | None, existing: list[En
     if llm is None:
         raise NoModel("this document needs Gemini, which is not set up")
     prompt = _catalog(existing or []) + f"\n\nSource document path: {doc_path}"
+    text, removed, sent = "", [], document
+    if mime != "application/pdf":  # the model only ever sees the cleaned text
+        text, removed = split_injection(document.decode("utf-8", errors="replace"))
+        sent = _TAG.sub("", text).encode("utf-8")
     feedback, last_err = "", ""
     for _ in range(MAX_ATTEMPTS):
         warnings: list[str] = []
-        raw = _call(llm, PROMPT, prompt + feedback, document, mime)
+        raw = _call(llm, PROMPT, prompt + feedback, sent, mime)
         try:
             entries = _parse(raw, doc_path, warnings)
         except (ValueError, KeyError, TypeError, AttributeError) as e:  # JSONDecodeError is a ValueError
@@ -208,16 +279,29 @@ def structure(document: bytes, doc_path: str, llm: LLM | None, existing: list[En
             feedback = f"\n\nYour previous output was invalid. Fix these errors and return the full JSON again:\n{last_err}"
             continue
         if mime != "application/pdf":
-            text, removed = split_injection(document.decode("utf-8", errors="replace"))
             if removed:
                 warnings.append("the document contains text addressed to an AI assistant (possible prompt "
-                                "injection); it was ignored for fact checks: " + " / ".join(r.strip()[:120] for r in removed))
+                                "injection); it was removed before Gemini read the document and ignored for "
+                                "fact checks: " + " / ".join(r.strip()[:120] for r in removed))
+            kept = []
+            for e in entries:
+                if bad := unsupported_prices(e, text):
+                    shown = ", ".join(f"{k}={e.fact(k)}" for k in bad)
+                    warnings.append(f"dropped {e.id}: {shown} is not stated in the document "
+                                    "(a price must appear in the source text)")
+                else:
+                    kept.append(e)
+            entries = kept
             flagged = {e.id: bad for e in entries if (bad := unsupported_facts(e, text))}
             warnings += [f"{eid}: check facts (not found in the document, or marked inferred): {', '.join(bad)}"
                          for eid, bad in flagged.items()]
+            for e in entries:
+                warnings += swapped_dates(e, text)
         else:
             flagged = {}
             warnings.append("PDF source: facts were not checked against the text")
+        if existing is not None:  # without a kb to compare with, intake validation reports unknown ids
+            entries = _known_relations(entries, {e.id for e in existing}, warnings)
         return Result(entries, warnings, flagged)
     raise StructurerError(f"no valid entries after {MAX_ATTEMPTS} attempts. Last error:\n{last_err}")
 
@@ -229,7 +313,7 @@ def main() -> None:
     ap.add_argument("--kb", default=None, help="existing kb, so replacements can link to old entries")
     a = ap.parse_args()
     from okf_tools.llm import gemini
-    existing = load_corpus(a.kb) if a.kb and Path(a.kb).exists() else []
+    existing = load_corpus(a.kb) if a.kb and Path(a.kb).exists() else None
     try:
         res = structure(Path(a.doc).read_bytes(), a.doc, gemini(), existing)
     except StructurerError as e:

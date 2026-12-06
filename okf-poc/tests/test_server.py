@@ -43,7 +43,7 @@ def test_upload_then_open_pr(client, monkeypatch):
 
 def test_flagged_facts_are_returned_per_draft(client):
     entries = gold_for(DOC.name)
-    entries[0]["facts"][0]["value"] = 99999  # not in the document
+    entries[0]["facts"][0]["provenance"] = "inferred"  # a price that is not in the document is dropped instead
     server.app.state.llm = FakeLLM(entries)
     d = client.post("/api/intake", files={"file": (DOC.name, DOC.read_bytes())}).json()
     assert [x["flagged"] for x in d["drafts"]] == [["list_price_inr"], [], []]
