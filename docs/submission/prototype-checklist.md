@@ -14,7 +14,7 @@ All seven fields are required. Text fields take at most 1024 characters.
   Opens without sign-in (checked 6 December, HTTP 200). Keep `ACCESS=public` until judging ends.
 - [ ] **GitHub public repository link** (text): https://github.com/sunilmorriesj/Build-With-Gemini---Hallucination-Nation
   The repository is public (checked 6 December).
-- [ ] **Demo video link** (text): NOT READY. No video exists in the repo. Record it, upload it (YouTube unlisted or Drive with "anyone with the link"), and test the link in a private window.
+- [ ] **Demo video link** (text): NOT READY. No video exists in the repo. Record it, upload it (YouTube unlisted or Drive with "anyone with the link"), and test the link in a private window. Narration is drafted: text in [video/narration.json](video/narration.json), one MP3 per scene in `video/voiceover/` (83 s in total, Google Cloud Text-to-Speech). To change a line, edit the JSON and run `scripts/make_voiceover.py`.
 - [ ] **Share your build journey** (text, 1024 max): draft below. Review and paste.
 - [ ] **Upload your prototype deck** (PDF only, 5 MB max): drafted, [Bolo-prototype-deck.pdf](Bolo-prototype-deck.pdf), 11 slides, 0.5 MB. Review it, then upload. To change it, edit `deck-source/deck.html` and print to PDF from Chrome (page size is set in the file).
   The measurement slide uses `scripts/run_eval.py` on `evals/questions.yaml`, run 6 December: 36/39 correct (92%), 7/7 out-of-scope questions refused, no wrong answers, median lookup 2.0 s. The three misses: two refusals after failed verification (Pulse-3 weight, Hub battery in March 2027) and one E62 answer that did not say "Wi-Fi". `evals/questions-cardiora.yaml` is for the test-flow entries, not the knowledge on main, so do not use it for the live app.

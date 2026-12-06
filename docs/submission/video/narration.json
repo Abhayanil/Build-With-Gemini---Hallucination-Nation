@@ -1,0 +1,42 @@
+{
+  "voice": "en-IN-Chirp3-HD-Charon",
+  "language": "en-IN",
+  "scenes": [
+    {
+      "id": "01-problem",
+      "text": "Field and support teams work away from a desk. The answers they need sit in PDFs, tickets and chat threads, mostly in English, while they think in Hindi, Kannada or Tamil. So they call a senior, or they guess."
+    },
+    {
+      "id": "02-meet-bolo",
+      "text": "This is Bolo, a voice agent built on the Gemini Live API. You ask out loud, in your own language, and it answers out loud, in your own language."
+    },
+    {
+      "id": "03-ask",
+      "text": "Here is a question asked in Hindi. The source document is in English. Bolo finds the approved entry, checks its draft against it, and then speaks the answer, with the source shown on screen."
+    },
+    {
+      "id": "04-interrupt",
+      "text": "You can cut in at any time. Bolo stops talking and listens, the way a person would."
+    },
+    {
+      "id": "05-refuse",
+      "text": "Now a question the knowledge base does not cover. Bolo does not guess. It says it does not know, and logs the question as a content gap."
+    },
+    {
+      "id": "06-act",
+      "text": "Bolo can also act. Ask it to raise a ticket, and it reads the details back to you. Nothing is created until you say yes."
+    },
+    {
+      "id": "07-knowledge",
+      "text": "Keeping the knowledge current is simple. Upload a document on the Knowledge page, and Bolo turns it into draft entries. They go live only after a person approves the pull request."
+    },
+    {
+      "id": "08-numbers",
+      "text": "Bolo runs on Cloud Run, with Vertex AI and Firestore. On our evaluation set it answered thirty six of thirty nine questions correctly, refused all seven out of scope questions, and gave no wrong answers. The median lookup took two seconds."
+    },
+    {
+      "id": "09-close",
+      "text": "Bolo. Just ask."
+    }
+  ]
+}
