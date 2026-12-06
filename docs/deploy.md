@@ -70,7 +70,113 @@ PROJECT=your-project-id scripts/deploy.sh
 
 Optional settings: `REGION` (default `asia-south1`), `SERVICE` (default `voice-agent`),
 `LIVE_REGION` (default `us-central1`), `TEXT_REGION` (default `asia-south1`),
-`MAX_SESSION_SECONDS` (default `180`).
+`EMBEDDING_REGION` (default `asia-south1`), `MAX_SESSION_SECONDS` (default `180`).
+
+The script refuses to build the index without Vertex AI (`build_index.py --require-gemini`):
+the service embeds questions with Vertex AI and cannot search an index built offline.
+
+## Automatic reindex and deploy
+
+`.github/workflows/reindex-deploy.yml` runs the same script from GitHub Actions:
+
+- on every push to `main` that changes `okf-poc/kb/**` or `knowledge/**`, so an approved and
+  merged knowledge change goes live without a manual deploy;
+- every night at 00:10 India time, as a safety net (it retries a deploy that failed);
+- by hand, from the Actions tab ("Run workflow"), on `main` only.
+
+It runs the tests, then `scripts/deploy.sh`: validate the entries, `sync_okf.py --check`,
+rebuild the index, deploy. If a step fails nothing is deployed and the current revision keeps
+serving. To roll back a knowledge change, revert the commit on `main`; the workflow deploys
+the reverted state.
+
+Until it is set up, the workflow is skipped, not failed: its first job reports "Reindex and
+deploy skipped" with the names of the missing repository variables, and the deploy job does
+not run. **This workflow has not been run against a real project yet. Treat the first run as
+a test and watch it.**
+
+### One-time setup (Workload Identity Federation)
+
+GitHub signs in to Google Cloud with a short-lived token, so no service account key is stored
+anywhere. Do the first deploy by hand (above) before turning this on, so the service, the
+Artifact Registry repository and the Firestore database already exist.
+
+```bash
+export PROJECT=your-project-id
+export PROJECT_NUMBER=$(gcloud projects describe "$PROJECT" --format="value(projectNumber)")
+export REPO=your-github-owner/your-repository
+```
+
+Create the account the workflow deploys as:
+
+```bash
+gcloud iam service-accounts create voice-agent-deploy --display-name "Voice agent (GitHub deploy)" --project "$PROJECT"
+```
+
+Give it what `scripts/deploy.sh` needs: embed the entries (Vertex AI), upload the source and
+build it (Cloud Build, Cloud Storage, Artifact Registry), and deploy (Cloud Run). `run.admin`
+rather than `run.developer` because `ACCESS=public` sets who may call the service:
+
+```bash
+for role in roles/aiplatform.user roles/run.admin roles/cloudbuild.builds.editor roles/storage.admin roles/artifactregistry.writer roles/serviceusage.serviceUsageConsumer; do gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:voice-agent-deploy@${PROJECT}.iam.gserviceaccount.com" --role "$role"; done
+```
+
+Let it deploy a service that runs as `voice-agent-run`, and start a build that runs as the
+default compute account:
+
+```bash
+gcloud iam service-accounts add-iam-policy-binding "voice-agent-run@${PROJECT}.iam.gserviceaccount.com" --member "serviceAccount:voice-agent-deploy@${PROJECT}.iam.gserviceaccount.com" --role roles/iam.serviceAccountUser --project "$PROJECT"
+```
+
+```bash
+gcloud iam service-accounts add-iam-policy-binding "${PROJECT_NUMBER}-compute@developer.gserviceaccount.com" --member "serviceAccount:voice-agent-deploy@${PROJECT}.iam.gserviceaccount.com" --role roles/iam.serviceAccountUser --project "$PROJECT"
+```
+
+Create the identity pool and a provider that accepts tokens only from this repository's
+`main` branch:
+
+```bash
+gcloud iam workload-identity-pools create github --location global --display-name "GitHub Actions" --project "$PROJECT"
+```
+
+```bash
+gcloud iam workload-identity-pools providers create-oidc github --location global --workload-identity-pool github --issuer-uri "https://token.actions.githubusercontent.com" --attribute-mapping "google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" --attribute-condition "assertion.repository == '${REPO}' && assertion.ref == 'refs/heads/main'" --project "$PROJECT"
+```
+
+Let workflows from the repository act as the deploy account:
+
+```bash
+gcloud iam service-accounts add-iam-policy-binding "voice-agent-deploy@${PROJECT}.iam.gserviceaccount.com" --member "principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github/attribute.repository/${REPO}" --role roles/iam.workloadIdentityUser --project "$PROJECT"
+```
+
+Tell the workflow where to deploy. These are repository variables, not secrets: none of them
+is a credential.
+
+```bash
+gh variable set GCP_PROJECT --body "$PROJECT"
+```
+
+```bash
+gh variable set GCP_WORKLOAD_IDENTITY_PROVIDER --body "projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github/providers/github"
+```
+
+```bash
+gh variable set GCP_DEPLOY_SERVICE_ACCOUNT --body "voice-agent-deploy@${PROJECT}.iam.gserviceaccount.com"
+```
+
+Optional variables: `GCP_REGION` (default `asia-south1`), `CLOUD_RUN_SERVICE` (default
+`voice-agent`), `DEPLOY_ACCESS` (`public` or `iap`, default `public`; set it to match how you
+deploy by hand, or the workflow will change who can open the app).
+
+Then start it once from the Actions tab and check the run. If a step is refused for a missing
+permission, the error names the permission; grant the matching role to `voice-agent-deploy`.
+To turn the automation off again, delete the `GCP_PROJECT` variable.
+
+Things to know:
+
+- Each run builds and deploys a new revision, also when nothing changed, and embeds every
+  approved entry again. That is a few minutes of Cloud Build and a few hundred embedding
+  requests a day.
+- GitHub pauses scheduled workflows in a repository with no activity for 60 days.
 
 ## Who can open it
 
@@ -153,7 +259,15 @@ Set a budget alert on the project in Billing so a surprise shows up early.
 
 ## Notes
 
-- The index is built from the entries at deploy time. Editing an entry needs a redeploy.
+- The index is built from the entries at deploy time, so an edited entry is spoken only
+  after a deploy: by hand, or by the workflow above once it is set up. Entries with
+  `effective_from` / `effective_to` need no deploy on the day they start or stop applying;
+  the search filters on the date.
+- An index built before entries had effective dates is searched without the date filter.
+  Any deploy rebuilds it.
+- The embedding model is called in `asia-south1` (`EMBEDDING_LOCATION`), next to the text
+  model. A question's embedding is retried for at most about 2.5 seconds; after that the
+  agent says it does not know. Building the index keeps its longer retries.
 - Index and app must use the same embedding model, so build the index with Vertex AI
   credentials (the default in `.env.example`), not a Gemini API key.
 - Records made in local development (`data/ticketing.db`, `data/gaps.jsonl`,
