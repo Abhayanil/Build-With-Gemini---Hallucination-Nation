@@ -1063,12 +1063,12 @@ h3 {
   position: relative;
   display: grid;
   place-items: center;
-  width: 76px;
-  height: 76px;
+  width: 92px;
+  height: 92px;
   border: 0;
   border-radius: 50%;
-  background: var(--talk);
-  color: var(--on-talk);
+  background: var(--accent);
+  color: var(--on-accent);
   box-shadow: 0 0 0 calc(6px + var(--level) * 16px) transparent;
   transition: background 0.2s, box-shadow 0.12s linear, transform 0.12s;
 }
@@ -1079,8 +1079,24 @@ h3 {
 
 .talk svg {
   grid-area: 1 / 1;
-  width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 36px;
+}
+
+/* Waiting to be pressed: a slow halo draws the eye to the button. */
+body[data-state="idle"] .talk,
+body[data-hold="on"][data-state="listening"] .talk:not(.is-held) {
+  animation: invite 2.2s ease-out infinite;
+}
+
+@keyframes invite {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 18px transparent;
+  }
 }
 
 .talk .icon-stop {
@@ -1118,10 +1134,8 @@ body[data-hold="on"] .talk {
   -webkit-touch-callout: none;
 }
 
-body[data-hold="on"][data-state="listening"] .talk:not(.is-held) {
-  background: var(--talk);
-  color: var(--on-talk);
-  box-shadow: none;
+body[data-hold="on"][data-state="listening"] .talk.is-held {
+  box-shadow: 0 0 0 calc(10px + var(--level) * 16px) var(--accent-soft);
 }
 
 .talk.is-held {
@@ -1156,6 +1170,13 @@ body[data-state="listening"] .status,
 body[data-state="speaking"] .status {
   color: var(--accent);
   font-weight: 500;
+}
+
+/* The invitation to talk is the main thing on an idle page. */
+body[data-state="idle"] .status {
+  color: var(--text);
+  font-size: 1.0625rem;
+  font-weight: 600;
 }
 
 body[data-state="error"] .status {
@@ -2060,13 +2081,17 @@ body[data-demo="on"] .convo {
   .talk {
     order: 5;
     grid-column: 1;
-    width: 52px;
-    height: 52px;
+    width: 60px;
+    height: 60px;
   }
 
   .talk svg {
-    width: 24px;
-    height: 24px;
+    width: 28px;
+    height: 28px;
+  }
+
+  body[data-state="idle"] .status {
+    font-size: 0.9375rem;
   }
 
   .ask {
