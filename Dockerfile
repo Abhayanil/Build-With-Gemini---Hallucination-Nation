@@ -24,6 +24,8 @@ COPY data ./data
 COPY okf-poc/okf ./okf-poc/okf
 COPY okf-poc/okf_tools ./okf-poc/okf_tools
 COPY okf-poc/kb ./okf-poc/kb
+# Intake pull requests run the knowledge sync (voice_agent/intake.py).
+COPY scripts/sync_okf.py ./scripts/sync_okf.py
 RUN uv sync --frozen --no-dev
 
 ENV PATH="/app/.venv/bin:$PATH" \

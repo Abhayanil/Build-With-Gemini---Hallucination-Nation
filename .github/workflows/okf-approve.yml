@@ -67,12 +67,27 @@ jobs:
           python -m okf_tools.validate "$GITHUB_WORKSPACE/pr/okf-poc/kb"
           echo "$out" > "$RUNNER_TEMP/approved.txt"
 
+      # Approving changes each entry's status, approver and date, so the voice agent's copy in
+      # knowledge/ must be regenerated too, or the PR's checks and the deploy after merging fail.
+      # Trusted code from the default branch (base/) reads the PR's entries as data.
+      - uses: astral-sh/setup-uv@v5
+      - name: Sync the agent's knowledge
+        run: |
+          uv sync --frozen --no-dev --project base
+          if ! out=$(uv run --frozen --no-sync --project base python base/scripts/sync_okf.py \
+                       --okf-kb "$GITHUB_WORKSPACE/pr/okf-poc/kb" --knowledge "$GITHUB_WORKSPACE/pr/knowledge" 2>&1); then
+            printf '/approve not applied: the agent knowledge sync failed:\n```\n%s\n```\n' "$out" \
+              | gh pr comment "$PR" -R "$REPO" --body-file -
+            exit 1
+          fi
+          echo "$out"
+
       - name: Commit to the PR branch
         working-directory: pr
         run: |
           git config user.name "okf-approve[bot]"
           git config user.email "okf-approve@users.noreply.github.com"
-          git add okf-poc/kb
+          git add okf-poc/kb knowledge
           label() { gh label create kb-approved -R "$REPO" --color 0E8A16 --description "Entries approved with /approve" --force >/dev/null 2>&1 || true
                     gh pr edit "$PR" -R "$REPO" --add-label kb-approved >/dev/null 2>&1 || true; }
           git diff --cached --quiet && { echo "nothing changed"; label; exit 0; }

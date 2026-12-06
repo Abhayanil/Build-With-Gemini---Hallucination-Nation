@@ -62,8 +62,10 @@ uv run uvicorn --app-dir src voice_agent.app:app --reload
 
 **Adding knowledge:** open the Knowledge page (`/intake/`, the Talk / Knowledge switch in the header). Upload a document,
 review the drafted entries and open a pull request. It needs `GITHUB_TOKEN` and `GITHUB_REPO`
-in `.env` to open the pull request; without them it still drafts and checks. After the pull
-request is approved and merged, `git pull`, then run the sync and index commands above.
+in `.env` to open the pull request; without them it still drafts and checks. The pull request
+also carries the synced `knowledge/` files, and `/approve` re-syncs them, so its checks pass.
+Merging deploys it (`reindex-and-deploy`). To use it locally, `git pull`, then run the index
+command above.
 
 Open http://127.0.0.1:8000 and allow microphone access.
 

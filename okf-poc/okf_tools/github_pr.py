@@ -9,6 +9,12 @@ every kb file whose entry changes when the PR is approved, is
 compared (git blob sha) with the base branch. If the branch has a different version of a file
 the intake changed, or already has a file the intake believes is new, the PR is refused:
 committing it would silently put the old content back.
+
+Derived files: the voice agent answers from `knowledge/`, generated from kb/ by its
+`scripts/sync_okf.py`. When the app sets `DERIVE`, the PR also carries those generated files,
+worked out from the base branch's kb/ and knowledge/ with this intake's files applied, so the
+PR's checks pass and a merge can deploy without a hand-run sync. Run on its own (no DERIVE),
+the PR changes kb/ only, as before.
 """
 from __future__ import annotations
 
@@ -16,11 +22,22 @@ import base64
 import json
 import os
 import re
+import tempfile
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 API = "https://api.github.com"
+
+
+# (repo root with <okf root>/kb and knowledge/) -> (writes, deletes, problems); paths are
+# relative to that root. Set by the app (voice_agent/intake.py); None leaves knowledge/ alone.
+Derive = Callable[[Path], tuple[dict[str, bytes], list[str], list[str]]]
+DERIVE: Derive | None = None
+KNOWLEDGE = "knowledge/"
 
 
 class StaleBase(Exception):
@@ -101,6 +118,50 @@ def _drift_note(drift: list[str], base: str) -> str:
             f"intake on an up-to-date copy.")
 
 
+def _read_blob(repo: str, sha: str) -> bytes:
+    return base64.b64decode(_call("GET", f"/repos/{repo}/git/blobs/{sha}")["content"])
+
+
+def derived_changes(repo: str, blobs: dict[str, str], files: dict[str, bytes], root: str,
+                    derive: Derive) -> tuple[dict[str, bytes], list[str], list[str]]:
+    """The knowledge/ files this PR must also write and delete, and any problems.
+
+    Rebuilds the base branch's kb/ and knowledge/ in a temporary folder, lays this intake's
+    files over it, and asks `derive` what the sync would change.
+    """
+    kb = f"{root}/kb/" if root else "kb/"
+    wanted = sorted(p for p in blobs if p.startswith((kb, KNOWLEDGE)))
+    with ThreadPoolExecutor(max_workers=8) as pool:  # a few dozen small files
+        contents = dict(zip(wanted, pool.map(lambda p: _read_blob(repo, blobs[p]), wanted)))
+    with tempfile.TemporaryDirectory(prefix="okf-derive-") as tmp:
+        base = Path(tmp)
+        for rel, content in {**contents, **files}.items():
+            target = base / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content)
+        (base / kb).mkdir(parents=True, exist_ok=True)
+        (base / KNOWLEDGE).mkdir(parents=True, exist_ok=True)
+        writes, deletes, problems = derive(base)
+    outside = [p for p in [*writes, *deletes] if not p.startswith(KNOWLEDGE)]
+    if outside:  # the sync may only touch knowledge/
+        return {}, [], [f"the sync wanted to change files outside knowledge/: {', '.join(outside[:5])}"]
+    return writes, deletes, problems
+
+
+def _derived_note(writes: dict[str, bytes], deletes: list[str], problems: list[str], why: str = "") -> str:
+    if why:
+        return f"\n\n## Agent knowledge\n`knowledge/` was not updated: {why}. Run `scripts/sync_okf.py` before merging."
+    if problems:
+        shown = "\n".join(f"- {p}" for p in problems[:10])
+        return ("\n\n## Agent knowledge\n`knowledge/` was not updated, because the sync found problems:\n"
+                f"{shown}")
+    if not writes and not deletes:
+        return ""
+    return (f"\n\n## Agent knowledge\nThis PR also updates {len(writes)} and removes {len(deletes)} generated "
+            "file(s) in `knowledge/`, the copy the voice agent answers from (`scripts/sync_okf.py`). Drafts are "
+            "never served; `/approve` re-syncs them, and merging deploys them.")
+
+
 def open_pr(intake, body: str) -> str:
     """Create branch + one commit + PR. Returns the PR URL. Raises StaleBase before writing anything."""
     repo, base = os.environ["GITHUB_REPO"], os.getenv("GITHUB_BASE", "main")
@@ -113,11 +174,27 @@ def open_pr(intake, body: str) -> str:
     drift = check_base(intake, blobs, root, complete)
     if drift:
         body += _drift_note(drift, base)
+    files = {path(rel): content for rel, content in intake.files.items()}
+    deletes: list[str] = []
+    if DERIVE is not None:
+        if not complete:
+            body += _derived_note({}, [], [], "the repository is too large to read in one call")
+        else:
+            try:
+                writes, deletes, problems = derived_changes(repo, blobs, files, root, DERIVE)
+            except Exception as e:  # the PR is still useful; CI will report knowledge/ out of step
+                writes, deletes, problems = {}, [], [f"{type(e).__name__}: {e}"]
+            body += _derived_note(writes, deletes, problems)
+            if not problems:
+                files.update(writes)
+            else:
+                deletes = []
     tree = []
-    for rel, content in intake.files.items():
+    for repo_path, content in files.items():
         blob = _call("POST", f"/repos/{repo}/git/blobs",
                      {"content": base64.b64encode(content).decode(), "encoding": "base64"})
-        tree.append({"path": path(rel), "mode": "100644", "type": "blob", "sha": blob["sha"]})
+        tree.append({"path": repo_path, "mode": "100644", "type": "blob", "sha": blob["sha"]})
+    tree += [{"path": repo_path, "mode": "100644", "type": "blob", "sha": None} for repo_path in deletes]
     tree_sha = _call("POST", f"/repos/{repo}/git/trees", {"base_tree": base_tree, "tree": tree})["sha"]
     doc = intake.doc.rsplit("/", 1)[-1]
     commit = _call("POST", f"/repos/{repo}/git/commits", {
