@@ -21,11 +21,11 @@ NOW = datetime(2026, 12, 5, tzinfo=UTC)
 
 
 def chunk(
-    entry_id: str = "returns-policy", score: float = 0.9, text: str = "", **window: str
+    entry_id: str = "returns-policy", score: float = 0.9, text: str = "", **fields: Any
 ) -> RetrievedChunk:
-    """A retrieved passage; `window` takes effective_from / effective_to."""
+    """A retrieved passage; `fields` takes effective_from, effective_to, facts, fact_units."""
     return RetrievedChunk(
-        **window,
+        **fields,
         entry_id=entry_id,
         title=entry_id.replace("-", " ").title(),
         version="1.2.0",

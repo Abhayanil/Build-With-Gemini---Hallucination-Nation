@@ -249,6 +249,102 @@ def test_unsupported_numbers_compares_figures_not_formatting():
     assert unsupported_numbers("No figures here.", passages) == set()
 
 
+def test_number_guard_treats_the_same_value_in_another_form_as_supported():
+    passages = {
+        "P1": chunk(
+            text="List price Rs 1,45,000. Carry two spare cables and twenty-four electrodes. "
+            "A full charge takes 2.5 hours. The plan costs Rs 3 lakh. Firmware 1.2.0.",
+            effective_from="2026-10-01",
+            effective_to="2026-12-31",
+            facts={"list_price_inr": 145000, "warranty_months": 12, "in_stock": True},
+            fact_units={"list_price_inr": "INR"},
+        )
+    }
+    day = date(2026, 12, 6)
+
+    def refused(answer: str, question: str = "") -> set[str]:
+        return unsupported_numbers(answer, passages, day, question)
+
+    # Thousands separators, Western or Indian, and a scale word, are the same number.
+    for price in ("145000", "145,000", "1,45,000", "Rs 145000.00", "1.45 lakh", "145 thousand"):
+        assert refused(f"The list price is {price}.") == set(), price
+    assert refused("The plan costs 300000, that is 3 lakh.") == set()
+    # A number the passage writes as a word may be said in digits.
+    assert refused("Carry 2 spare cables and 24 electrodes.") == set()
+    # Trailing zeros and a version string change nothing.
+    assert refused("A full charge takes 2.50 hours on firmware 1.2.0.") == set()
+    # A value held only in the typed facts counts: here the text never says 12.
+    assert refused("The warranty is 12 months.") == set()
+    # The validity dates in the passage header, in words or as an ISO date, and the day
+    # the answer is for.
+    assert refused("Valid from 1 October 2026 until 31 December 2026.") == set()
+    assert refused("Valid until 31/12/2026, that is 2026-12-31.") == set()
+    assert refused("As of 6 December 2026 the price is 1,45,000.") == set()
+    # A number the caller stated is not a claim of the answer.
+    assert refused("For 3 devices it is 1,45,000 each.", "What do 3 devices cost?") == set()
+    assert refused("For 3 devices it is 1,45,000 each.") == {"3"}
+
+
+def test_number_guard_still_refuses_rounding_and_other_values():
+    passages = {"P1": chunk(text="List price Rs 38,000. Tolerance 0.5 mm. Twenty units per box.")}
+
+    def refused(answer: str) -> set[str]:
+        return unsupported_numbers(answer, passages, date(2026, 12, 6))
+
+    assert refused("It costs about 40 thousand.") == {"40000"}
+    assert refused("It costs about 0.4 lakh.") == {"40000"}
+    assert refused("It costs 38 lakh.") == {"3800000"}  # the right digits, the wrong scale
+    assert refused("It costs 38.") == {"38"}  # part of a number is not the number
+    assert refused("It costs 3,800.") == {"3800"}
+    assert refused("Tolerance is 5 mm.") == {"5"}
+    assert refused("There are 21 units per box.") == {"21"}
+    assert refused("Valid until 31 March 2027.") == {"31", "2027"}
+
+
+async def test_passages_show_typed_facts_on_their_own_line_and_the_draft_is_told_to_quote_them():
+    priced = chunk(
+        "price-q4",
+        text="The list price is Rs 38,000.",
+        effective_to="2027-06-30",
+        facts={"list_price_inr": 38000, "in_stock": True, "fault_code": "E34"},
+        fact_units={"list_price_inr": "INR"},
+    )
+    kb = FakeKB([priced, chunk("care-notes")])
+    model = FakeTextModel({**DRAFT_OK, "used_passage_ids": ["P1"]}, VERIFIED)
+
+    result = await ask(kb, model)
+
+    draft, verify = model.prompts
+    passage = (
+        "[P1] Price Q4 (v1.2.0, source: document; in force until 30 June 2027)\n"
+        "Facts: list_price_inr=38000 INR; in_stock=true; fault_code=E34\n"
+        "The list price is Rs 38,000."
+    )
+    # The value is raw, with its unit; the drafter and the verifier see the same line.
+    assert passage in draft and passage in verify
+    assert "Take numbers from it as written" in draft and "say the unit" in draft
+    # A passage without typed facts gets no such line.
+    assert "[P2] Care Notes (v1.2.0, source: document)\nReturns are accepted" in draft
+    # The facts go with the source for code in this process, but are in nothing that is
+    # sent on: neither the Live model's tool result nor the browser's sources frame.
+    assert result.sources[0].facts == priced.facts
+    assert "facts" not in result.model_dump(mode="json")["sources"][0]
+    assert "38000" not in result.model_dump_json()
+
+
+async def test_number_check_lets_a_number_from_the_question_or_the_facts_through():
+    kb = FakeKB([chunk(text="Each unit is covered.", facts={"warranty_months": 12})])
+    answer = "Each of the 3 units is covered for 12 months."
+    model = FakeTextModel({**DRAFT_OK, "answer": answer}, VERIFIED)
+
+    result = await GroundedAnswerer(kb, model, number_check=True, today=lambda: TODAY).answer(
+        "Are my 3 units covered?", language="en", session_id="s1"
+    )
+
+    assert result.answered is True and result.answer == answer
+    assert len(model.prompts) == 2  # passed the guard, then the verifier
+
+
 async def test_number_check_refuses_a_made_up_figure_without_the_verifier(kb: FakeKB):
     # The passage says 30 days. The draft says 45, and would have fooled this verifier.
     drafter = FakeTextModel({**DRAFT_OK, "answer": "Returns are accepted within 45 days."})
@@ -283,3 +379,90 @@ def test_verifier_model_comes_from_the_settings():
     assert GeminiTextModel(base.model_copy(update={"verifier_model": "x"}))._model == (
         DEFAULT_TEXT_MODEL
     )
+
+
+# -- the number guard against the real entries ----------------------------------------
+
+
+def _real_passages() -> dict[str, object]:
+    """Each approved repository entry as the whole-entry passage the drafter is given."""
+    from pathlib import Path
+
+    from voice_agent.kb import load_entries
+    from voice_agent.kb.entries import approved
+
+    entries, errors = load_entries(Path(__file__).resolve().parents[2] / "knowledge")
+    assert errors == []
+    return {
+        entry.id: chunk(
+            entry.id,
+            text=f"# {entry.title}\n\n{entry.body}",
+            effective_from=entry.effective_from,
+            effective_to=entry.effective_to,
+            facts=entry.facts,
+            fact_units=entry.fact_units,
+        )
+        for entry in approved(entries)
+    }
+
+
+def _eval_cases() -> list[dict]:
+    from pathlib import Path
+
+    import yaml
+
+    file = Path(__file__).resolve().parents[2] / "evals" / "questions.yaml"
+    return [case for case in yaml.safe_load(file.read_text(encoding="utf-8")) if case["source"]]
+
+
+def test_number_guard_does_not_refuse_the_expected_answer_to_any_eval_question():
+    """Not a live evaluation: no model wrote these answers. For every answerable question
+    in evals/questions.yaml, an answer that states the expected figures, in each form a
+    correct answer could reasonably use, passes the guard against the real source entry."""
+    import re
+
+    passages = _real_passages()
+    cases = _eval_cases()
+    checked = 0
+    for case in cases:
+        for entry_id in case["source"]:
+            source = {"P1": passages[entry_id]}
+            for alternatives in case["expect"]:
+                for fact in alternatives:
+                    if not re.fullmatch(r"\d+(\.\d+)?", fact):
+                        continue
+                    forms = [fact]
+                    if fact.isdigit() and len(fact) > 3:
+                        whole = int(fact)
+                        head, last3 = divmod(whole, 1000)
+                        indian = f"{last3:03d}"
+                        while head:  # 145000 is written 1,45,000 in India
+                            head, pair = divmod(head, 100)
+                            indian = f"{pair:02d},{indian}" if head else f"{pair},{indian}"
+                        forms += [f"{whole:,}", indian, f"Rs {whole:,}.00"]
+                    for form in forms:
+                        answer = f"As of 6 December 2026 the answer is {form}."
+                        missing = unsupported_numbers(answer, source, TODAY, case["q"])
+                        # A question may accept a source that does not hold the figure in
+                        # any form; then the eval would mark that answer wrong anyway.
+                        if len(case["source"]) == 1:
+                            assert missing == set(), (case["q"], entry_id, form)
+                        checked += 1
+    assert len(cases) >= 40 and checked >= 50
+
+
+def test_number_guard_passes_every_line_of_every_real_entry_quoted_back():
+    """An answer that only repeats its source can never be refused, whatever the entry
+    writes: prices, dates, fault codes, version strings, ranges, phone numbers."""
+    passages = _real_passages()
+    assert len(passages) >= 30
+    for entry_id, passage in passages.items():
+        for line in passage.text.splitlines():
+            assert unsupported_numbers(line, {"P1": passage}, TODAY) == set(), (entry_id, line)
+
+
+def test_number_guard_refuses_a_figure_that_is_in_no_real_entry():
+    passages = _real_passages()
+    for case in _eval_cases():
+        source = {"P1": passages[case["source"][0]]}
+        assert unsupported_numbers("It is 987654.", source, TODAY, case["q"]) == {"987654"}

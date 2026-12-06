@@ -24,6 +24,8 @@ approved_by: a.sharma
 updated: 2026-11-20
 effective_from: 2026-10-01   # optional: first day the entry applies
 effective_to: 2026-12-31     # optional: last day the entry applies
+facts: {list_price_inr: 38000}       # optional: exact values by key (number, true/false or text)
+fact_units: {list_price_inr: INR}    # optional: the unit of a fact, by the same key
 generated_from: okf-poc/kb/pricing_scheme/price.md   # only on entries synced from OKF
 ---
 
@@ -54,6 +56,27 @@ each `Source` built from it, carries the entry's `effective_from` and `effective
 dates, or `null` where the entry has no start or no end. Both fields are optional and default
 to `null`, so code written before them keeps working.
 
+Each chunk also carries the entry's typed `facts` (`{"list_price_inr": 38000}`: whole numbers
+as `int`, `true`/`false` as `bool`) and `fact_units` (`{"list_price_inr": "INR"}`), both `{}`
+for an entry without them or an index built before they existed. Code that decides something
+reads a number from `facts`, never from the text. `Source.facts` holds the same values for
+code in this process, but is left out of `model_dump`: it is in neither the
+`answer_from_knowledge` tool result nor the `sources` frame, because only the verified answer
+text may be spoken.
+
+In the drafter and verifier prompts a passage with facts has them on its own line under the
+header, `Facts: list_price_inr=38000 INR; in_stock=true`, and the drafter is told to take
+numbers from that line as written and to say the unit.
+
+`unsupported_numbers(answer, passages, day, question)` in `live/answering.py` is the
+deterministic number guard, on when `VERIFIER_NUMBER_CHECK=true` (off by default). It refuses
+a draft that states, in digits, a number that is in none of its cited passages (text, Facts
+line, validity header), the day asked about, or the question. It can only refuse; a draft that
+passes still needs the verifier. Because both can only refuse, it runs before the verifier:
+the answers are the same as running it after, with one model call saved. The same value in
+another form is not refused: `38,000`, `1,45,000`, `38000.00`, `1.45 lakh`, `38 thousand`,
+or `2` where the passage says "two". A converted value is refused ("2 years" for 24 months).
+
 ### Entries that come from the OKF knowledge base
 
 `okf-poc/kb` is the source of truth for the entries it holds. `scripts/sync_okf.py` writes
@@ -71,9 +94,11 @@ uv run python scripts/sync_okf.py --check   # exit 1 if the two have drifted (ru
 | `type` | `category`: product_spec to product, warranty to policy, troubleshooting to troubleshooting, pricing_scheme to scheme (if it has a `scheme_name` fact) or pricing |
 | `status` | approved to approved, draft to draft, superseded or deprecated to retired |
 | `version` N | `version` N.0.0 |
-| `source.doc`, `source.section` | `source_ref` as `doc#section` |
-| `effective_from`, `effective_to` | same keys; `updated` is `effective_from` |
-| `facts` | "Facts" section in the body, raw value and unit |
+| `entity` | a tag, and the first body line: `About: vireo-ecg-3` |
+| `source.doc`, `source.section`, `source.page` | `source_ref` as `doc#section`, then ` (page N)` when the page is known |
+| `effective_from`, `effective_to` | same keys |
+| `approved_on` | `updated`; an entry without it uses `effective_from` |
+| `facts` | "Facts" section in the body, raw value and unit; the same values typed in `facts` and `fact_units` |
 
 Entries without `generated_from` are written by the team and the sync never touches them.
 

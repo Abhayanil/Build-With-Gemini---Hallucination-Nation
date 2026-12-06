@@ -8,6 +8,7 @@ import logging
 import re
 from collections.abc import Callable
 from datetime import date, timedelta
+from decimal import Decimal
 from typing import Any
 
 from google import genai
@@ -78,6 +79,8 @@ Rules:
   on the later date it states: never give what it says as the answer for {day}. If it
   changes the answer you are giving, give the answer in force first, then say what it
   changes to and from which date.
+- Some passages have a "Facts:" line of exact values. Take numbers from it as written: do
+  not round, convert or estimate them, and say the unit.
 - Otherwise write a short answer in plain English (1 to 3 sentences, suitable for being
   spoken aloud) and list in "used_passage_ids" the ids of every passage you relied on.
 
@@ -123,10 +126,22 @@ def _validity(chunk: RetrievedChunk, day: date) -> str:
     return ""
 
 
+def _facts_line(chunk: RetrievedChunk) -> str:
+    """The entry's exact values on one line: "Facts: list_price_inr=38000 INR; ..."."""
+    if not chunk.facts:
+        return ""
+    shown = []
+    for key, value in chunk.facts.items():
+        text = str(value).lower() if isinstance(value, bool) else str(value)
+        unit = chunk.fact_units.get(key)
+        shown.append(f"{key}={text} {unit}" if unit else f"{key}={text}")
+    return "Facts: " + "; ".join(shown) + "\n"
+
+
 def _format_passages(passages: dict[str, RetrievedChunk], day: date) -> str:
     return "\n\n".join(
         f"[{pid}] {chunk.title} (v{chunk.version}, source: {chunk.source_type}"
-        f"{_validity(chunk, day)})\n{chunk.text}"
+        f"{_validity(chunk, day)})\n{_facts_line(chunk)}{chunk.text}"
         for pid, chunk in passages.items()
     )
 
@@ -138,28 +153,124 @@ def _change_day(chunks: list[RetrievedChunk], day: date) -> date | None:
     return min(soon) + timedelta(days=1) if soon else None
 
 
-# A number as written in an answer or a passage: digits, with "," or "." between digits.
-_NUMBER = re.compile(r"[0-9]+(?:[.,][0-9]+)*")
+# A number as written in an answer or a passage: digits, with "," or "." between digits,
+# and the scale word after it if there is one ("1.45 lakh").
+_SCALES = {
+    "hundred": 100,
+    "thousand": 1000,
+    "lakh": 100_000,
+    "lakhs": 100_000,
+    "lac": 100_000,
+    "lacs": 100_000,
+    "million": 1_000_000,
+    "crore": 10_000_000,
+    "crores": 10_000_000,
+}
+_NUMBER = re.compile(rf"([0-9]+(?:[.,][0-9]+)*)(?:[ -]?({'|'.join(_SCALES)})\b)?", re.IGNORECASE)
+# One number, with or without thousands separators (1,45,000 is the Indian grouping).
+_ONE_NUMBER = re.compile(r"(?:[0-9]{1,3}(?:,[0-9]{2,3})+|[0-9]+)(?:\.[0-9]+)?")
+_UNITS = [
+    "zero",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+    "thirteen",
+    "fourteen",
+    "fifteen",
+    "sixteen",
+    "seventeen",
+    "eighteen",
+    "nineteen",
+]
+_WORDS = {word: number for number, word in enumerate(_UNITS)} | {
+    word: 10 * tens
+    for tens, word in enumerate(
+        ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"], start=2
+    )
+}
+_WORD = re.compile(r"[a-z]+")
 
 
-def _numbers(text: str) -> set[str]:
-    """Every number in the text, with thousands separators removed ("1,500" is "1500")."""
-    return {match.replace(",", "") for match in _NUMBER.findall(text)}
+def _plain(number: Decimal) -> str:
+    """One spelling per value: 38000, not 38,000 or 38000.00; 2.5, not 2.50; 1, not 01."""
+    if number == number.to_integral_value():
+        return str(int(number))
+    return format(number.normalize(), "f")
+
+
+def _values(written: str) -> list[Decimal]:
+    """The value of one run of digits; its parts, when it is not one number ("1.2.0")."""
+    if _ONE_NUMBER.fullmatch(written):
+        return [Decimal(written.replace(",", ""))]
+    return [Decimal(part) for part in re.split("[.,]", written)]
+
+
+def _stated(text: str) -> set[str]:
+    """The numbers a text states in digits. "1.45 lakh" states 145000, not 1.45."""
+    found: set[str] = set()
+    for written, scale in _NUMBER.findall(text):
+        factor = _SCALES[scale.lower()] if scale else 1
+        found.update(_plain(value * factor) for value in _values(written))
+    return found
+
+
+def _readable_as(text: str) -> set[str]:
+    """Every number the text can fairly be read as stating: more forms than `_stated`.
+
+    Adds numbers written as words up to ninety-nine ("two", "twenty-four", "three
+    hundred"), so an answer that says "2" for a passage's "two" is not refused.
+    """
+    found = _stated(text)
+    words = _WORD.findall(text.lower())
+    for position, word in enumerate(words):
+        if word not in _WORDS:
+            continue
+        value = _WORDS[word]
+        following = words[position + 1] if position + 1 < len(words) else ""
+        if value >= 20 and 0 < _WORDS.get(following, 0) < 10:  # "twenty four", "twenty-four"
+            found.add(str(value + _WORDS[following]))
+        if following in _SCALES:
+            found.add(str(value * _SCALES[following]))
+        found.add(str(value))
+    return found
 
 
 def unsupported_numbers(
-    answer: str, passages: dict[str, RetrievedChunk], day: date | None = None
+    answer: str,
+    passages: dict[str, RetrievedChunk],
+    day: date | None = None,
+    question: str = "",
 ) -> set[str]:
-    """Numbers the answer states that appear nowhere in the passages it cites.
+    """Numbers the answer states in digits that appear nowhere in the passages it cites.
 
-    A deterministic part of verification: a figure that is in no cited passage cannot be
-    supported by them, so the draft can be refused without asking the verifier model. It
-    never accepts anything: a draft that passes still goes to the verifier.
+    The deterministic number guard. A figure that is in no cited passage (text, Facts line
+    or validity header) cannot be supported by them, so the draft is refused; this catches
+    rounding such as "about 40 thousand" for 38000. It never accepts anything: a draft
+    that passes is spoken only if the verifier model also supports it. Because both checks
+    can only refuse, running this one first gives the same answers as running it after the
+    verifier, and saves the verifier call.
+
+    Form is not content: thousands separators (Western or Indian), trailing zeros, scale
+    words and numbers the passage writes as words all compare equal. The day the answer is
+    for and numbers the question itself states are not claims, so they pass too.
     """
     day = day or local_today()
-    # The passage headers carry validity dates, and the draft is told the day it answers for.
-    known = _numbers(_format_passages(passages, day)) | _numbers(_spoken(day))
-    return _numbers(answer) - known
+    known = (
+        _readable_as(_format_passages(passages, day))
+        | _readable_as(_spoken(day))
+        | _readable_as(day.isoformat())
+        | _readable_as(question)
+    )
+    return _stated(answer) - known
 
 
 def _sources(chunks: list[RetrievedChunk]) -> list[Source]:
@@ -177,6 +288,7 @@ def _sources(chunks: list[RetrievedChunk]) -> list[Source]:
                 source_ref=chunk.source_ref,
                 effective_from=chunk.effective_from,
                 effective_to=chunk.effective_to,
+                facts=chunk.facts,
             ),
         )
     return list(seen.values())
@@ -272,7 +384,7 @@ class GroundedAnswerer:
                 answered=False, reason="The draft answer relied only on entries not yet in force."
             )
 
-        if self._number_check and (missing := unsupported_numbers(answer, used, day)):
+        if self._number_check and (missing := unsupported_numbers(answer, used, day, question)):
             # Refusing is always safe, and it saves the verifier call.
             logger.info("draft refused before the verifier: numbers not in passages %s", missing)
             return GroundedAnswer(
