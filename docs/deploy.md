@@ -81,7 +81,6 @@ the service embeds questions with Vertex AI and cannot search an index built off
 
 - on every push to `main` that changes `okf-poc/kb/**` or `knowledge/**`, so an approved and
   merged knowledge change goes live without a manual deploy;
-- every night at 00:10 India time, as a safety net (it retries a deploy that failed);
 - by hand, from the Actions tab ("Run workflow"), on `main` only.
 
 It runs the tests, then `scripts/deploy.sh`: validate the entries, `sync_okf.py --check`,
@@ -91,8 +90,7 @@ the reverted state.
 
 Until it is set up, the workflow is skipped, not failed: its first job reports "Reindex and
 deploy skipped" with the names of the missing repository variables, and the deploy job does
-not run. **This workflow has not been run against a real project yet. Treat the first run as
-a test and watch it.**
+not run. It is set up for this project and has deployed successfully.
 
 ### One-time setup (Workload Identity Federation)
 
@@ -175,8 +173,9 @@ Things to know:
 
 - Each run builds and deploys a new revision, also when nothing changed, and embeds every
   approved entry again. That is a few minutes of Cloud Build and a few hundred embedding
-  requests a day.
-- GitHub pauses scheduled workflows in a repository with no activity for 60 days.
+  requests per run.
+- There is no nightly run (it was removed to save cost). The search filters entries by
+  their dates on its own, so a price that starts on a later day needs no redeploy.
 
 ## Who can open it
 

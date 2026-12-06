@@ -79,7 +79,7 @@ GitHub issue named next to it. Setup commands are in [deploy.md](deploy.md); cos
 
 ### Diagram
 
-Solid lines exist today. The dashed line is written but has never run: it needs the repository variables described in [deploy.md](deploy.md).
+Solid lines exist today. The dashed line runs in GitHub Actions, set up as described in [deploy.md](deploy.md).
 
 ```mermaid
 flowchart LR
@@ -122,7 +122,7 @@ flowchart LR
   entries --> laptop
   laptop -- embeds chunks, builds index --> emb
   laptop -->|gcloud run deploy from source| build --> run
-  entries -. reindex and deploy on merge and nightly, not yet run .-> build
+  entries -. reindex and deploy on merge .-> build
 ```
 
 ### What runs where today
@@ -198,9 +198,8 @@ What exists:
    to query an index built by a different one.
 
 `.github/workflows/reindex-deploy.yml` runs the same script on a push to `main` that touches
-`okf-poc/kb` or `knowledge/`, and nightly so that effective-date windows roll over. It skips
-itself until the Google Cloud repository variables are set, and it has never run. Until it
-has, a merged knowledge change reaches the running service only when someone runs
+`okf-poc/kb` or `knowledge/`, or when started by hand. It is set up for this project, so a
+merged knowledge change reaches the running service without anyone running
 `scripts/deploy.sh`.
 
 What is planned (not in this repository):

@@ -437,16 +437,23 @@ def test_search_serves_only_entries_in_force_on_the_day(
     assert kb.search("quokka", category="pricing", as_of=date(2027, 1, 1)) == []
 
 
-def test_repository_knowledge_never_serves_an_expired_or_future_entry(sample_kb) -> None:
+def test_repository_knowledge_never_serves_an_expired_or_future_entry(repo_kb) -> None:
     def price_entries(day: str) -> set[str]:
-        hits = sample_kb.search("Vireo ECG-3 list price", top_k=50, as_of=date.fromisoformat(day))
-        return {hit.entry_id for hit in hits if hit.entry_id.startswith("price-vireo-ecg-3")}
+        hits = repo_kb.search(
+            "Cardiora Pulse-3 list price", top_k=50, as_of=date.fromisoformat(day)
+        )
+        return {hit.entry_id for hit in hits if hit.entry_id.startswith("price-cardiora-pulse-3")}
 
-    assert price_entries("2026-12-06") == {"price-vireo-ecg-3-2026-q4"}
-    assert price_entries("2027-01-15") == {"price-vireo-ecg-3-2027-q1"}
-    # The warranty that was replaced on 1 October 2026 is no longer served.
-    warranties = sample_kb.search("Vireo ECG-3 warranty", top_k=50, as_of=date(2026, 12, 6))
-    assert "warranty-vireo-ecg-3-v1" not in {hit.entry_id for hit in warranties}
+    assert price_entries("2026-12-06") == {"price-cardiora-pulse-3-2026-q4"}
+    assert price_entries("2027-01-15") == {"price-cardiora-pulse-3-2027-q1"}
+    # The warranty that was replaced on 1 November 2026 is no longer served.
+    warranties = repo_kb.search("Cardiora Pulse-3 warranty", top_k=50, as_of=date(2026, 12, 6))
+    assert "warranty-cardiora-pulse-3-v1" not in {hit.entry_id for hit in warranties}
+    # The Pulse-12 price with the typo was corrected, so it is never served.
+    for day in ("2026-10-15", "2026-12-06"):
+        hits = repo_kb.search("Cardiora Pulse-12 price", top_k=50, as_of=date.fromisoformat(day))
+        assert "price-cardiora-pulse-12-2026-q4" not in {hit.entry_id for hit in hits}
+        assert all("185000" not in hit.text for hit in hits)
 
 
 def test_results_carry_the_effective_window(
@@ -526,12 +533,16 @@ def test_results_carry_the_entrys_typed_facts(
         assert all(hit.fact_units == {"list_price_inr": "INR"} for hit in hits if hit.facts)
 
 
-def test_repository_price_entry_is_found_with_its_exact_price(sample_kb) -> None:
-    (top, *_rest) = sample_kb.search("Vireo ECG-3 list price", top_k=1, as_of=date(2026, 12, 6))
+def test_repository_price_entry_is_found_with_its_exact_price(repo_kb) -> None:
+    (top, *_rest) = repo_kb.search(
+        "Cardiora Pulse-3 list price", top_k=1, as_of=date(2026, 12, 6)
+    )
 
-    assert top.entry_id == "price-vireo-ecg-3-2026-q4"
-    assert top.facts == {"list_price_inr": 38000} and top.fact_units == {"list_price_inr": "INR"}
-    # An entry written by the team has no typed facts, and that is not an error.
+    assert top.entry_id == "price-cardiora-pulse-3-2026-q4"
+    assert top.facts == {"list_price_inr": 28000} and top.fact_units == {"list_price_inr": "INR"}
+
+
+def test_an_entry_written_by_hand_has_no_typed_facts_and_that_is_fine(sample_kb) -> None:
     (team, *_rest) = sample_kb.search("PulseKit P12 with printer list price", top_k=1)
     assert team.entry_id == "device-pricing" and team.facts == {}
 

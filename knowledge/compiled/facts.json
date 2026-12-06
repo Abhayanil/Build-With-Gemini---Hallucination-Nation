@@ -1,62 +1,10 @@
 [
   {
-    "entry_id": "price-vireo-ecg-12-2026-q4",
+    "entry_id": "price-cardiora-hub-2026-q4",
     "version": "1.0.0",
-    "title": "Vireo ECG-12 list price 2026 Q4",
+    "title": "Cardiora Hub list price 2026 Q4",
     "type": "pricing_scheme",
-    "entity": "vireo-ecg-12",
-    "status": "approved",
-    "effective_from": "2026-10-01",
-    "effective_to": "2026-12-31",
-    "facts": {
-      "list_price_inr": 145000
-    }
-  },
-  {
-    "entry_id": "price-vireo-ecg-12-2027-q1",
-    "version": "1.0.0",
-    "title": "Vireo ECG-12 list price 2027 Q1",
-    "type": "pricing_scheme",
-    "entity": "vireo-ecg-12",
-    "status": "approved",
-    "effective_from": "2027-01-01",
-    "effective_to": null,
-    "facts": {
-      "list_price_inr": 145000
-    }
-  },
-  {
-    "entry_id": "price-vireo-ecg-3-2026-q4",
-    "version": "1.0.0",
-    "title": "Vireo ECG-3 list price 2026 Q4",
-    "type": "pricing_scheme",
-    "entity": "vireo-ecg-3",
-    "status": "approved",
-    "effective_from": "2026-10-01",
-    "effective_to": "2026-12-31",
-    "facts": {
-      "list_price_inr": 38000
-    }
-  },
-  {
-    "entry_id": "price-vireo-ecg-3-2027-q1",
-    "version": "1.0.0",
-    "title": "Vireo ECG-3 list price 2027 Q1",
-    "type": "pricing_scheme",
-    "entity": "vireo-ecg-3",
-    "status": "approved",
-    "effective_from": "2027-01-01",
-    "effective_to": null,
-    "facts": {
-      "list_price_inr": 41500
-    }
-  },
-  {
-    "entry_id": "price-vireo-link-2026-q4",
-    "version": "1.0.0",
-    "title": "Vireo Link list price 2026 Q4",
-    "type": "pricing_scheme",
-    "entity": "vireo-link",
+    "entity": "cardiora-hub",
     "status": "approved",
     "effective_from": "2026-10-01",
     "effective_to": "2026-12-31",
@@ -65,174 +13,364 @@
     }
   },
   {
-    "entry_id": "price-vireo-link-2027-q1",
+    "entry_id": "price-cardiora-hub-2027-q1",
     "version": "1.0.0",
-    "title": "Vireo Link list price 2027 Q1",
+    "title": "Cardiora Hub list price 2027 Q1",
     "type": "pricing_scheme",
-    "entity": "vireo-link",
+    "entity": "cardiora-hub",
     "status": "approved",
     "effective_from": "2027-01-01",
-    "effective_to": null,
+    "effective_to": "2027-03-31",
     "facts": {
-      "list_price_inr": 23500
+      "list_price_inr": 24000
     }
   },
   {
-    "entry_id": "scheme-clinic-starter-2026",
+    "entry_id": "price-cardiora-pulse-12-2026-q4",
     "version": "1.0.0",
-    "title": "Clinic Starter Scheme",
+    "title": "Cardiora Pulse-12 list price 2026 Q4 (typo, corrected)",
     "type": "pricing_scheme",
-    "entity": "clinic-starter-scheme",
+    "entity": "cardiora-pulse-12",
+    "status": "retired",
+    "effective_from": "2026-10-01",
+    "effective_to": "2026-12-31",
+    "facts": {
+      "list_price_inr": 185000
+    }
+  },
+  {
+    "entry_id": "price-cardiora-pulse-12-2026-q4-r1",
+    "version": "1.0.0",
+    "title": "Cardiora Pulse-12 list price 2026 Q4",
+    "type": "pricing_scheme",
+    "entity": "cardiora-pulse-12",
     "status": "approved",
     "effective_from": "2026-10-01",
     "effective_to": "2026-12-31",
     "facts": {
-      "scheme_name": "Clinic Starter Scheme",
-      "discount_percent": 10,
-      "min_units": 2
+      "list_price_inr": 85000
     }
   },
   {
-    "entry_id": "spec-vireo-ecg-12",
+    "entry_id": "price-cardiora-pulse-12-2027-q1",
     "version": "1.0.0",
-    "title": "Vireo ECG-12 specifications",
-    "type": "product_spec",
-    "entity": "vireo-ecg-12",
+    "title": "Cardiora Pulse-12 list price 2027 Q1",
+    "type": "pricing_scheme",
+    "entity": "cardiora-pulse-12",
     "status": "approved",
-    "effective_from": "2026-09-15",
+    "effective_from": "2027-01-01",
+    "effective_to": "2027-03-31",
+    "facts": {
+      "list_price_inr": 85000
+    }
+  },
+  {
+    "entry_id": "price-cardiora-pulse-3-2026-q4",
+    "version": "1.0.0",
+    "title": "Cardiora Pulse-3 list price 2026 Q4",
+    "type": "pricing_scheme",
+    "entity": "cardiora-pulse-3",
+    "status": "approved",
+    "effective_from": "2026-10-01",
+    "effective_to": "2026-12-31",
+    "facts": {
+      "list_price_inr": 28000
+    }
+  },
+  {
+    "entry_id": "price-cardiora-pulse-3-2027-q1",
+    "version": "1.0.0",
+    "title": "Cardiora Pulse-3 list price 2027 Q1",
+    "type": "pricing_scheme",
+    "entity": "cardiora-pulse-3",
+    "status": "approved",
+    "effective_from": "2027-01-01",
+    "effective_to": "2027-03-31",
+    "facts": {
+      "list_price_inr": 29500
+    }
+  },
+  {
+    "entry_id": "price-cardiora-read-2026-q4",
+    "version": "1.0.0",
+    "title": "Cardiora Read reporting price 2026 Q4",
+    "type": "pricing_scheme",
+    "entity": "cardiora-read",
+    "status": "approved",
+    "effective_from": "2026-10-01",
+    "effective_to": "2026-12-31",
+    "facts": {
+      "list_price_inr": 120,
+      "monthly_plan_inr": 15000,
+      "monthly_plan_studies": 200
+    }
+  },
+  {
+    "entry_id": "price-cardiora-read-2027-q1",
+    "version": "1.0.0",
+    "title": "Cardiora Read reporting price 2027 Q1",
+    "type": "pricing_scheme",
+    "entity": "cardiora-read",
+    "status": "approved",
+    "effective_from": "2027-01-01",
+    "effective_to": "2027-03-31",
+    "facts": {
+      "list_price_inr": 130,
+      "monthly_plan_inr": 15000,
+      "monthly_plan_studies": 200
+    }
+  },
+  {
+    "entry_id": "scheme-cardiora-rural-phc-2026",
+    "version": "1.0.0",
+    "title": "Rural PHC Cardiac Screening Scheme 2026",
+    "type": "pricing_scheme",
+    "entity": "rural-phc-cardiac-screening-scheme",
+    "status": "approved",
+    "effective_from": "2026-10-01",
+    "effective_to": "2027-03-31",
+    "facts": {
+      "scheme_name": "Rural PHC Cardiac Screening Scheme 2026",
+      "discount_percent_pulse_3": 15,
+      "discount_percent_hub": 20,
+      "min_units": 3
+    }
+  },
+  {
+    "entry_id": "spec-cardiora-hub",
+    "version": "1.0.0",
+    "title": "Cardiora Hub specifications (v1)",
+    "type": "product_spec",
+    "entity": "cardiora-hub",
+    "status": "approved",
+    "effective_from": "2026-09-01",
+    "effective_to": "2027-01-31",
+    "facts": {
+      "category": "cellular and Wi-Fi ECG gateway",
+      "supported_devices": "Cardiora Pulse-3, Cardiora Pulse-12",
+      "battery_backup_hours": 10,
+      "connectivity": "dual Nano-SIM 4G LTE with 2G fallback, Wi-Fi 2.4 GHz, Ethernet RJ45",
+      "weight_g": 390,
+      "ip_rating": "IP52",
+      "buffer_studies": 2500
+    }
+  },
+  {
+    "entry_id": "spec-cardiora-hub-v2",
+    "version": "1.0.0",
+    "title": "Cardiora Hub specifications (v2)",
+    "type": "product_spec",
+    "entity": "cardiora-hub",
+    "status": "approved",
+    "effective_from": "2027-02-01",
     "effective_to": null,
     "facts": {
-      "category": "12-lead ECG unit",
+      "category": "cellular and Wi-Fi ECG gateway",
+      "battery_backup_hours": 14,
+      "connectivity": "dual 4G LTE SIMs, Wi-Fi, Ethernet",
+      "weight_g": 410,
+      "ip_rating": "IP54",
+      "cluster_budget_reference_inr": 145000
+    }
+  },
+  {
+    "entry_id": "spec-cardiora-pulse-12",
+    "version": "1.0.0",
+    "title": "Cardiora Pulse-12 specifications",
+    "type": "product_spec",
+    "entity": "cardiora-pulse-12",
+    "status": "approved",
+    "effective_from": "2026-09-01",
+    "effective_to": null,
+    "facts": {
+      "category": "12-lead resting ECG device",
       "leads": 12,
-      "battery_hours": 10,
-      "connectivity": "wifi, usb-c",
-      "display_inches": 7,
-      "weight_g": 620
+      "battery_hours": 12,
+      "battery_captures": 400,
+      "connectivity": "Wi-Fi 802.11 a/b/g/n, Bluetooth 5.0, USB-C",
+      "weight_g": 680,
+      "ip_rating": "IP42",
+      "sampling_rate_hz": 1000,
+      "display": "5-inch colour touchscreen"
     }
   },
   {
-    "entry_id": "spec-vireo-ecg-3",
+    "entry_id": "spec-cardiora-pulse-3",
     "version": "1.0.0",
-    "title": "Vireo ECG-3 specifications",
+    "title": "Cardiora Pulse-3 specifications",
     "type": "product_spec",
-    "entity": "vireo-ecg-3",
+    "entity": "cardiora-pulse-3",
     "status": "approved",
-    "effective_from": "2026-09-15",
+    "effective_from": "2026-09-01",
     "effective_to": null,
     "facts": {
-      "category": "portable ECG recorder",
+      "category": "portable 3-lead ECG recorder",
       "leads": 3,
       "battery_hours": 18,
-      "connectivity": "bluetooth, usb-c",
-      "wifi_supported": false,
-      "weight_g": 140,
-      "ip_rating": "IP42"
+      "connectivity": "Bluetooth 5.2, USB-C",
+      "weight_g": 145,
+      "ip_rating": "IP54",
+      "sampling_rate_hz": 500,
+      "adc_bits": 24,
+      "operating_temp_c": "0 to 45"
     }
   },
   {
-    "entry_id": "spec-vireo-link",
+    "entry_id": "ts-cardiora-hub-h14",
     "version": "1.0.0",
-    "title": "Vireo Link gateway specifications",
-    "type": "product_spec",
-    "entity": "vireo-link",
-    "status": "approved",
-    "effective_from": "2026-09-20",
-    "effective_to": null,
-    "facts": {
-      "category": "sync gateway",
-      "max_paired_devices": 8,
-      "uplink": "4g lte, ethernet",
-      "battery_backup_hours": 6
-    }
-  },
-  {
-    "entry_id": "ts-vireo-ecg-12-e12",
-    "version": "1.0.0",
-    "title": "Vireo ECG-12 error E12",
+    "title": "Cardiora Hub error H14: SIM card not detected",
     "type": "troubleshooting",
-    "entity": "vireo-ecg-12",
+    "entity": "cardiora-hub",
     "status": "approved",
-    "effective_from": "2026-10-05",
+    "effective_from": "2026-10-20",
     "effective_to": null,
     "facts": {
-      "fault_code": "E12",
-      "meaning": "touchscreen stops responding to touch",
+      "fault_code": "H14",
+      "meaning": "the Cardiora Hub cannot read the primary or secondary cellular SIM",
       "escalate_to_service": true,
-      "escalation_condition": "screen still frozen after reflashing"
+      "escalate_when": "neither SIM slot detects a SIM after testing with a known-working SIM"
     }
   },
   {
-    "entry_id": "ts-vireo-ecg-3-e21",
+    "entry_id": "ts-cardiora-hub-h29",
     "version": "1.0.0",
-    "title": "Vireo ECG-3 error E21",
+    "title": "Cardiora Hub error H29: Buffer storage 90 percent full",
     "type": "troubleshooting",
-    "entity": "vireo-ecg-3",
+    "entity": "cardiora-hub",
     "status": "approved",
-    "effective_from": "2026-09-25",
+    "effective_from": "2026-10-20",
+    "effective_to": null,
+    "facts": {
+      "fault_code": "H29",
+      "meaning": "the Cardiora Hub's offline ECG storage is 90 percent full",
+      "escalate_to_service": false,
+      "escalate_when": "uploaded studies stay stuck in the local buffer after the network recovers"
+    }
+  },
+  {
+    "entry_id": "ts-cardiora-pulse-12-e11",
+    "version": "1.0.0",
+    "title": "Cardiora Pulse-12 error E11: Precordial lead fault",
+    "type": "troubleshooting",
+    "entity": "cardiora-pulse-12",
+    "status": "approved",
+    "effective_from": "2026-10-10",
+    "effective_to": null,
+    "facts": {
+      "fault_code": "E11",
+      "meaning": "high impedance or loose placement on one or more chest leads (V1 to V6)",
+      "escalate_to_service": false,
+      "escalate_when": "the fault stays on one channel after swapping the patient cable"
+    }
+  },
+  {
+    "entry_id": "ts-cardiora-pulse-12-e62",
+    "version": "1.0.0",
+    "title": "Cardiora Pulse-12 error E62: Wi-Fi sync timeout",
+    "type": "troubleshooting",
+    "entity": "cardiora-pulse-12",
+    "status": "approved",
+    "effective_from": "2026-10-10",
+    "effective_to": null,
+    "facts": {
+      "fault_code": "E62",
+      "meaning": "the Cardiora Pulse-12 could not reach the local access point or the Cardiora Hub within 30 seconds",
+      "escalate_to_service": false,
+      "escalate_when": "Wi-Fi finds no networks at all after a factory network reset"
+    }
+  },
+  {
+    "entry_id": "ts-cardiora-pulse-3-e21",
+    "version": "1.0.0",
+    "title": "Cardiora Pulse-3 error E21: Lead-off detected",
+    "type": "troubleshooting",
+    "entity": "cardiora-pulse-3",
+    "status": "approved",
+    "effective_from": "2026-09-15",
     "effective_to": null,
     "facts": {
       "fault_code": "E21",
-      "meaning": "electrodes have lost contact with the skin",
-      "escalate_to_service": false
+      "meaning": "poor skin contact or a disconnected RA, LA or LL electrode lead",
+      "escalate_to_service": false,
+      "escalate_when": "the lead-off alert persists across two fresh electrode sets and a known-good patient cable"
     }
   },
   {
-    "entry_id": "ts-vireo-ecg-3-e34",
+    "entry_id": "ts-cardiora-pulse-3-e34",
     "version": "1.0.0",
-    "title": "Vireo ECG-3 error E34",
+    "title": "Cardiora Pulse-3 error E34: Low battery",
     "type": "troubleshooting",
-    "entity": "vireo-ecg-3",
+    "entity": "cardiora-pulse-3",
     "status": "approved",
-    "effective_from": "2026-09-25",
+    "effective_from": "2026-09-15",
     "effective_to": null,
     "facts": {
       "fault_code": "E34",
-      "meaning": "battery critically low, recording will stop",
+      "meaning": "the battery is below 10 percent and recording is blocked",
       "escalate_to_service": false,
-      "battery_threshold_percent": 5
+      "escalate_when": "the battery does not hold charge above 20 percent after a full 3-hour charge"
     }
   },
   {
-    "entry_id": "ts-vireo-ecg-3-e47",
+    "entry_id": "ts-cardiora-pulse-3-e47",
     "version": "1.0.0",
-    "title": "Vireo ECG-3 error E47",
+    "title": "Cardiora Pulse-3 error E47: Upload failed",
     "type": "troubleshooting",
-    "entity": "vireo-ecg-3",
+    "entity": "cardiora-pulse-3",
     "status": "approved",
-    "effective_from": "2026-09-25",
+    "effective_from": "2026-09-15",
     "effective_to": null,
     "facts": {
       "fault_code": "E47",
-      "meaning": "recorder could not sync to the gateway",
-      "escalate_to_service": true,
-      "escalation_condition": "error repeats three times"
+      "meaning": "an ECG study could not transfer to the Cardiora Hub or to cloud ingestion",
+      "escalate_to_service": false,
+      "escalate_when": "the queued transfer still fails after a device restart and a pairing reset"
     }
   },
   {
-    "entry_id": "warranty-vireo-ecg-3-v1",
+    "entry_id": "ts-cardiora-pulse-3-e52",
     "version": "1.0.0",
-    "title": "Vireo ECG-3 warranty policy v1",
-    "type": "warranty",
-    "entity": "vireo-ecg-3",
+    "title": "Cardiora Pulse-3 error E52: Pacemaker spike filter saturation",
+    "type": "troubleshooting",
+    "entity": "cardiora-pulse-3",
     "status": "approved",
-    "effective_from": "2025-01-01",
-    "effective_to": "2026-09-30",
-    "facts": {
-      "warranty_months": 24
-    }
-  },
-  {
-    "entry_id": "warranty-vireo-ecg-3-v2",
-    "version": "1.0.0",
-    "title": "Vireo ECG-3 warranty policy v2",
-    "type": "warranty",
-    "entity": "vireo-ecg-3",
-    "status": "approved",
-    "effective_from": "2026-10-01",
+    "effective_from": "2026-12-01",
     "effective_to": null,
     "facts": {
+      "fault_code": "E52",
+      "meaning": "high-amplitude pacing artifacts saturated the signal front end during rhythm capture",
+      "escalate_to_service": true,
+      "escalate_when": "E52 triggers repeatedly on patients without a pacemaker, or clips normal QRS complexes after a firmware check"
+    }
+  },
+  {
+    "entry_id": "warranty-cardiora-pulse-3-v1",
+    "version": "1.0.0",
+    "title": "Cardiora Pulse-3 warranty policy v1",
+    "type": "warranty",
+    "entity": "cardiora-pulse-3",
+    "status": "approved",
+    "effective_from": "2026-01-01",
+    "effective_to": "2026-10-31",
+    "facts": {
       "warranty_months": 12,
-      "battery_warranty_months": 6
+      "battery_warranty_months": 6,
+      "cable_warranty_months": 3
+    }
+  },
+  {
+    "entry_id": "warranty-cardiora-pulse-3-v2",
+    "version": "1.0.0",
+    "title": "Cardiora Pulse-3 warranty policy v2",
+    "type": "warranty",
+    "entity": "cardiora-pulse-3",
+    "status": "approved",
+    "effective_from": "2026-11-01",
+    "effective_to": null,
+    "facts": {
+      "warranty_months": 18,
+      "battery_warranty_months": 6,
+      "cable_warranty_months": 3
     }
   }
 ]

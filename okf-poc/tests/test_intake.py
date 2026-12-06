@@ -1,3 +1,4 @@
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -42,7 +43,22 @@ def test_missing_supersedes_link_is_a_conflict(kb_with_v1):
     assert "A human must decide" in pr_body(it)
 
 
-KB = Path(__file__).resolve().parents[1] / "kb"
+
+
+def _reference_kb() -> Path:
+    """The reference (Vireo) KB, written to a scratch folder.
+
+    kb/ holds the live knowledge the voice agent serves (Cardiora Health since 2026-12-06),
+    so tests that need the reference entries build their own copy.
+    """
+    kb = Path(tempfile.mkdtemp(prefix="okf-reference-kb-"))
+    for e in reference_entries():
+        (kb / e.type.value).mkdir(exist_ok=True)
+        (kb / e.type.value / f"{e.id}.md").write_text(dump_entry(e))
+    return kb
+
+
+KB = _reference_kb()
 V1 = """---
 id: warranty-vireo-ecg-3-v1
 type: warranty

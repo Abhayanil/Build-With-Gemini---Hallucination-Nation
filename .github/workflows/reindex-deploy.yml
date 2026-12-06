@@ -9,10 +9,9 @@ on:
   push:
     branches: [main]
     paths: ["okf-poc/kb/**", "knowledge/**"]
-  schedule:
-    # 00:10 in India (18:40 UTC). The index already filters entries by date, so this is a
-    # safety net: it picks up a merge whose deploy failed and proves the pipeline still works.
-    - cron: "40 18 * * *"
+  # No nightly run: it built and deployed a revision every day even when nothing had
+  # changed. The index filters entries by date on its own; after a failed deploy, start
+  # the workflow by hand ("Run workflow").
   workflow_dispatch:
 
 # One deploy at a time; a newer run waits instead of cancelling one that is half way.
@@ -69,7 +68,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with: {enable-cache: true}
       - run: uv sync --frozen
-      # The scheduled run deploys whatever is on main, so check it first.
+      # A run deploys whatever is on main, so check it first.
       - run: uv run pytest -q
         env:
           # The tests run before the sign-in below and must not need Google Cloud: with

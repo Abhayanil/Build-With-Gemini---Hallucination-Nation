@@ -70,10 +70,10 @@ def test_unknown_applies_to_warns_and_does_not_fail(tmp_path, capsys, monkeypatc
     assert e.value.code == 0 and "warning: " in capsys.readouterr().err
 
 
-def test_the_seeded_kb_passes(tmp_path):
+def test_the_live_kb_passes(tmp_path):
     from pathlib import Path
     n, problems, warnings = check_all(Path(__file__).resolve().parents[1] / "kb")
-    assert n == 16 and problems == [] and warnings == []
+    assert n > 0 and problems == [] and warnings == []
 
 
 def test_empty_kb_is_clean(tmp_path):
