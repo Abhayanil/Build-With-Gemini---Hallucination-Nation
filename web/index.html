@@ -33,6 +33,12 @@
             </p>
           </div>
         </div>
+        <button id="menu-btn" class="icon-btn menu-btn" type="button" aria-controls="menu" aria-expanded="false" aria-label="Menu" data-i18n-aria="menu">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+          <span id="menu-dot" class="menu-dot" hidden></span>
+        </button>
+        <!-- On a phone this is the menu behind the button above; on wider screens it sits in the header. -->
+        <div id="menu" class="menu">
         <nav id="pages" class="pages" aria-label="Pages" hidden>
           <a href="./" aria-current="page" data-i18n="pageTalk">Talk</a>
           <a href="intake/" data-i18n="pageKnowledge">Knowledge</a>
@@ -41,6 +47,7 @@
           <details id="lang-menu" class="lang-menu">
             <summary aria-label="Language you will speak" data-i18n-aria="ariaLang">
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18" /></svg>
+              <span class="menu-only" data-i18n="menuLanguage">Language</span>
               <span id="lang-current">Auto</span>
             </summary>
             <fieldset id="langs" class="langs">
@@ -65,7 +72,10 @@
           </button>
           <button id="theme" class="icon-btn" type="button" aria-label="Switch between light and dark" data-i18n-aria="ariaTheme">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" /></svg>
+            <span class="menu-only" data-i18n="menuTheme">Light / dark</span>
           </button>
+        </div>
+        <div id="menu-room" class="menu-room"></div>
         </div>
       </header>
 
