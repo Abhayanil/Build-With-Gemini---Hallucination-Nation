@@ -123,10 +123,8 @@ def spoken_audio() -> types.LiveServerMessage:
     return content(model_turn=types.Content(parts=[audio]))
 
 
-def lookup_call(call_id: str) -> types.LiveServerMessage:
-    call = types.FunctionCall(
-        id=call_id, name="answer_from_knowledge", args={"question": "Return window?"}
-    )
+def lookup_call(call_id: str, question: str = "Return window?") -> types.LiveServerMessage:
+    call = types.FunctionCall(id=call_id, name="answer_from_knowledge", args={"question": question})
     return types.LiveServerMessage(tool_call=types.LiveServerToolCall(function_calls=[call]))
 
 
@@ -500,6 +498,39 @@ async def test_overlong_typed_message_is_dropped_with_a_notice():
     assert notice["type"] == "notice" and str(MAX_TEXT_CHARS) in notice["message"]
     ws.push_json(type="text", text="x" * MAX_TEXT_CHARS)
     assert await asyncio.wait_for(upstream.texts.get(), timeout=2) == "x" * MAX_TEXT_CHARS
+
+    ws.push_json(type="end")
+    await finish(task)
+
+
+async def test_a_different_question_never_gets_a_pending_lookups_answer():
+    ws, upstream = FakeWebSocket(), FakeUpstream()
+    warranty = {**DRAFT_OK, "answer": "The warranty is 24 months."}
+    kb, text_model = FakeKB([chunk()]), FakeTextModel(DRAFT_OK, VERIFIED, warranty, VERIFIED)
+    ws.push_json(type="start", language="en")
+    task = start(ws, upstream, kb=kb, text_model=text_model)
+    await ws.next_of_type("ready")
+
+    # A silent lookup for the first question starts in the background and finishes.
+    upstream.push(lookup_call("call-1", "Return window?"))
+    first = await asyncio.wait_for(upstream.tool_responses.get(), timeout=2)
+    assert first[0].response["status"] == "lookup_started"
+    async with asyncio.timeout(2):
+        while len(text_model.prompts) < 2:
+            await asyncio.sleep(0.01)
+
+    # The model speaks, then asks something else: it must get that question's own answer.
+    upstream.push(spoken_audio(), lookup_call("call-2", "Warranty period?"))
+    second = await asyncio.wait_for(upstream.tool_responses.get(), timeout=2)
+    assert second[0].id == "call-2"
+    assert second[0].response["answer"] == "The warranty is 24 months."
+    assert "Question: Warranty period?" in text_model.prompts[2]
+
+    # Repeating the first question, even spaced or cased differently, still reuses its lookup.
+    upstream.push(lookup_call("call-3", "  return   WINDOW? "))
+    third = await asyncio.wait_for(upstream.tool_responses.get(), timeout=2)
+    assert third[0].response["answer"] == DRAFT_OK["answer"]
+    assert len(text_model.prompts) == 4
 
     ws.push_json(type="end")
     await finish(task)

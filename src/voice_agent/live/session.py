@@ -125,7 +125,8 @@ class _Bridge:
         # Holding-phrase guard: has the agent said anything aloud in the current turn, and
         # is a knowledge lookup already running for it?
         self._spoke_this_turn = False
-        self._lookup: asyncio.Task[dict[str, Any]] | None = None
+        # Lookups started but not yet answered to the model, by question.
+        self._lookups: dict[str, asyncio.Task[dict[str, Any]]] = {}
 
     async def run(self) -> None:
         """Relay both directions until either side ends; never leaves tasks behind."""
@@ -135,8 +136,7 @@ class _Bridge:
             await asyncio.wait({up, down}, return_when=asyncio.FIRST_COMPLETED)
         finally:
             pending = [up, down, *self._tool_tasks.values()]
-            if self._lookup is not None:
-                pending.append(self._lookup)
+            pending.extend(self._lookups.values())
             for task in pending:
                 task.cancel()
             await asyncio.gather(*pending, return_exceptions=True)
@@ -229,9 +229,9 @@ class _Bridge:
 
     def _end_turn(self) -> None:
         self._spoke_this_turn = False
-        if self._lookup is not None:
-            self._lookup.cancel()
-            self._lookup = None
+        for lookup in self._lookups.values():
+            lookup.cancel()
+        self._lookups.clear()
 
     async def _dispatch(self, call: types.FunctionCall) -> dict[str, Any]:
         """Run a tool call, making sure the user never waits for a lookup in silence.
@@ -240,15 +240,20 @@ class _Bridge:
         not always say one. If it calls the lookup without having spoken in this turn, the
         lookup starts in the background and the model is told to speak first and call
         again; the second call returns the same lookup's result, so no time is lost.
+
+        A running lookup is reused only for the question it was started with: a call
+        with a different question gets its own lookup, never another question's answer.
         """
         if call.name != LOOKUP_TOOL:
             return await self._tools.dispatch(call.name or "", call.args)
-        if self._lookup is None:
-            self._lookup = asyncio.create_task(self._tools.dispatch(LOOKUP_TOOL, call.args))
+        question = " ".join(str((call.args or {}).get("question") or "").casefold().split())
+        if question not in self._lookups:
+            self._lookups[question] = asyncio.create_task(
+                self._tools.dispatch(LOOKUP_TOOL, call.args)
+            )
             if not self._spoke_this_turn:
                 return {"status": "lookup_started", "instruction": HOLDING_INSTRUCTION}
-        lookup, self._lookup = self._lookup, None
-        return await lookup
+        return await self._lookups.pop(question)
 
     async def _run_tool(self, call: types.FunctionCall) -> None:
         # Runs as its own task so audio, transcripts and barge-in keep flowing meanwhile.
