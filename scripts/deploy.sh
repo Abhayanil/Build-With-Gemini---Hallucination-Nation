@@ -27,6 +27,17 @@ uv run python scripts/sync_okf.py --check
 # The service embeds questions with Vertex AI, so an index built offline would be useless.
 uv run python scripts/build_index.py --require-gemini
 
+# Knowledge intake opens pull requests on GITHUB_REPO. The token never goes in an env var or
+# in this script: it is read from the Secret Manager secret github-token when that exists
+# (docs/deploy.md). Without it the intake page still drafts and checks, but cannot send.
+GITHUB_REPO="${GITHUB_REPO:-$(git config --get remote.origin.url | sed -E 's#(git@github.com:|https://github.com/)##; s#\.git$##')}"
+SECRET_FLAGS=()
+if gcloud secrets describe github-token --project "$PROJECT" >/dev/null 2>&1; then
+  SECRET_FLAGS=(--set-secrets "GITHUB_TOKEN=github-token:latest")
+else
+  echo "No github-token secret: intake will not be able to open pull requests." >&2
+fi
+
 # --timeout 300: a voice session is one long request; it must outlast MAX_SESSION_SECONDS.
 gcloud run deploy "$SERVICE" \
   --project "$PROJECT" \
@@ -34,8 +45,9 @@ gcloud run deploy "$SERVICE" \
   --source . \
   --service-account "$SERVICE_ACCOUNT" \
   "${ACCESS_FLAGS[@]}" \
+  ${SECRET_FLAGS[@]+"${SECRET_FLAGS[@]}"} \
   --min-instances 0 \
   --max-instances 2 \
   --memory 1Gi \
   --timeout 300 \
-  --set-env-vars "GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_PROJECT=${PROJECT},GOOGLE_CLOUD_LOCATION=${LIVE_REGION:-us-central1},TEXT_LOCATION=${TEXT_REGION:-asia-south1},EMBEDDING_LOCATION=${EMBEDDING_REGION:-asia-south1},STORAGE_BACKEND=firestore,MAX_SESSION_SECONDS=${MAX_SESSION_SECONDS:-180}"
+  --set-env-vars "GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_PROJECT=${PROJECT},GOOGLE_CLOUD_LOCATION=${LIVE_REGION:-us-central1},TEXT_LOCATION=${TEXT_REGION:-asia-south1},EMBEDDING_LOCATION=${EMBEDDING_REGION:-asia-south1},STORAGE_BACKEND=firestore,MAX_SESSION_SECONDS=${MAX_SESSION_SECONDS:-180},GITHUB_REPO=${GITHUB_REPO},GITHUB_BASE=${GITHUB_BASE:-main}"

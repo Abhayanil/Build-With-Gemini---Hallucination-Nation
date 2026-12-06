@@ -75,6 +75,34 @@ Optional settings: `REGION` (default `asia-south1`), `SERVICE` (default `voice-a
 The script refuses to build the index without Vertex AI (`build_index.py --require-gemini`):
 the service embeds questions with Vertex AI and cannot search an index built offline.
 
+## Let knowledge intake open pull requests
+
+The Knowledge page sends drafted entries for approval as a GitHub pull request. On Cloud Run
+it needs a GitHub token, kept in Secret Manager and never in an env var. Create a
+fine-grained token for this repository only, with **Contents** and **Pull requests** set to
+read and write, then run once:
+
+```bash
+gcloud services enable secretmanager.googleapis.com --project "$PROJECT"
+```
+
+```bash
+gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:voice-agent-run@${PROJECT}.iam.gserviceaccount.com" --role roles/secretmanager.secretAccessor --condition=None
+```
+
+Paste the token when the command waits, then press Enter and Ctrl-D:
+
+```bash
+gcloud secrets create github-token --data-file=- --project "$PROJECT"
+```
+
+Deploy again. `scripts/deploy.sh` attaches the secret when it exists and sets `GITHUB_REPO`
+from the git remote. To replace the token later, use `gcloud secrets versions add github-token
+--data-file=-` and deploy again.
+
+With `ACCESS=public` anyone with the link can open pull requests. They still need a
+maintainer's approval before anything reaches the agent.
+
 ## Automatic reindex and deploy
 
 `.github/workflows/reindex-deploy.yml` runs the same script from GitHub Actions:
