@@ -452,10 +452,14 @@ function appendTranscriptItem(item) {
  * Chunks are appended to that role's open bubble until the bubble is closed by
  * `final: true`, by a transcript from the other role, or by `turn_complete` /
  * `interrupted`. The next chunk then starts a new bubble.
+ *
+ * A typed question (`typed`) leaves an answer that is still arriving open: the rest of
+ * that answer and its sources then stay in its own bubble, above the question, and do
+ * not land under the question as a second reply.
  */
-function onTranscript(role, text, final) {
+function onTranscript(role, text, final, typed = false) {
   if (role !== "user" && role !== "agent") return;
-  closeBubble(role === "user" ? "agent" : "user");
+  if (!(typed && role === "user")) closeBubble(role === "user" ? "agent" : "user");
   let bubble = openBubble[role];
   if (!bubble) {
     if (!text) return;
@@ -1952,7 +1956,7 @@ dom.ask.addEventListener("submit", (event) => {
   if (!s) return; // start() failed and already showed why
   // Show the typed question right away; typed text has no speech transcript.
   closeBubble("user");
-  onTranscript("user", text, true);
+  onTranscript("user", text, true, true);
   if (s.ready) sendText(s, text);
   else s.pendingText.push(text);
 });
