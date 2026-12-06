@@ -226,7 +226,7 @@ function restoreLanguage() {
 function syncLanguageLabel() {
   const checked = dom.langs.querySelector("input[name=lang]:checked");
   const label = checked && checked.nextElementSibling;
-  dom.langCurrent.textContent = label ? label.textContent : "Auto";
+  dom.langCurrent.textContent = label ? label.textContent : t("profileAuto");
 }
 
 /** Put every piece of fixed page text into the chosen language. */
@@ -376,12 +376,12 @@ function finishTurn() {
         el("span", "", t("verified", { n })),
       );
       sources.forEach((source, i) => {
-        const title = str(source.title) || str(source.entry_id) || "Untitled entry";
+        const title = str(source.title) || str(source.entry_id) || t("untitled");
         const chip = el("button", "cite");
         chip.type = "button";
         chip.dataset.cite = String(i);
         chip.title = title;
-        chip.setAttribute("aria-label", `Source ${i + 1}: ${title}`);
+        chip.setAttribute("aria-label", t("sourceN", { n: i + 1, title }));
         chip.append(
           el("span", "cite-num", i + 1),
           el("span", "cite-title", source.version ? `${title} · v${str(source.version)}` : title),
@@ -393,12 +393,12 @@ function finishTurn() {
       const times = el("span", "times");
       if (turn.firstAudioMs) {
         const badge = el("span", "badge badge--time", `${t("speedFirst")} ${seconds(turn.firstAudioMs)}`);
-        badge.title = "From the end of your question to the first sound of the reply";
+        badge.title = t("firstAudioTip");
         times.append(badge);
       }
       if (turn.lookupMs) {
         const badge = el("span", "badge badge--time", `${t("speedLookup")} ${seconds(turn.lookupMs)}`);
-        badge.title = "Time spent retrieving and verifying approved knowledge";
+        badge.title = t("lookupTip");
         times.append(badge);
       }
       foot.append(times);
@@ -452,7 +452,7 @@ function clearStepTimers() {
 }
 
 function onTool(name, status) {
-  const label = TOOL_LABELS[name] ? t(TOOL_LABELS[name]) : `Working: ${name}`;
+  const label = TOOL_LABELS[name] ? t(TOOL_LABELS[name]) : t("working", { name });
   const isLookup = name === LOOKUP_TOOL;
   clearStepTimers();
   dom.tool.classList.toggle("tool--failed", status === "failed");
@@ -500,7 +500,7 @@ function formatDay(value) {
   if (!match) return "";
   const day = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
   try {
-    return day.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+    return day.toLocaleDateString(dateLocale(), { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   } catch (_) {
     return match[0];
   }
@@ -522,7 +522,7 @@ function fillSources(list, isLatest) {
   list.forEach((source, i) => {
     const item = el("li", "source");
     item.append(el("span", "source-num", i + 1));
-    item.append(el("span", "source-title", str(source.title) || str(source.entry_id) || "Untitled entry"));
+    item.append(el("span", "source-title", str(source.title) || str(source.entry_id) || t("untitled")));
     const meta = el("span", "source-meta");
     const kindKey = SOURCE_KINDS[str(source.source_type)];
     const kind = kindKey ? t(kindKey) : "";
@@ -575,21 +575,44 @@ function formatTime(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
   try {
-    return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+    return date.toLocaleString(dateLocale(), { dateStyle: "medium", timeStyle: "short" });
   } catch (_) {
     return date.toLocaleString();
   }
 }
 
 const STEP_LABELS = {
-  log_fault: "Log the fault",
-  check_entitlement: "Check warranty and plan",
-  create_ticket: "Raise the ticket",
-  reserve_part: "Reserve the part",
-  book_visit: "Book the engineer",
-  notify_clinic: "Message the clinic",
+  log_fault: "stepLogFault",
+  check_entitlement: "stepEntitlement",
+  create_ticket: "stepTicket",
+  reserve_part: "stepPart",
+  book_visit: "stepVisit",
+  notify_clinic: "stepNotify",
 };
-const STEP_STATUS = { done: "done", failed: "not done", skipped: "skipped", compensated: "undone", started: "…" };
+const STEP_STATUS = { done: "stDone", failed: "stNotDone", skipped: "stSkipped", compensated: "stUndone" };
+const stepStatus = (status) => (status === "started" ? "…" : STEP_STATUS[status] ? t(STEP_STATUS[status]) : str(status));
+// Record and plan statuses the server sends as plain words.
+const RECORD_STATUS = { open: "stOpen", logged: "stLogged", done: "stDone", partial: "stPartial", failed: "stFailed", closed: "stClosed", cancelled: "stCancelled" };
+const recordStatus = (status) => (RECORD_STATUS[status] ? t(RECORD_STATUS[status]) : str(status));
+const PRIORITY = { low: "prLow", medium: "prMedium", high: "prHigh" };
+
+const MIC_ERRORS = { denied: "micDenied", unavailable: "micUnavailable", insecure: "micInsecure", unsupported: "micUnsupported", failed: "micFail" };
+/** The microphone error in the page language (the English text is the fallback). */
+function micMessage(err) {
+  return MIC_ERRORS[err.kind] ? t(MIC_ERRORS[err.kind]) : err.message;
+}
+
+/** The locale for dates: the chosen language as Indian usage ("hi-IN"), or the browser's. */
+function dateLocale() {
+  if (uiLanguage === "auto") return undefined;
+  // Browsers lack Bhojpuri dates and print Konkani ones as "2027 M03 31": use Hindi or Marathi.
+  const tries = { en: ["en-IN"], bho: ["bho-IN", "hi-IN"], kok: ["mr-IN"] }[uiLanguage] || [`${uiLanguage}-IN`];
+  try {
+    return tries.find((code) => Intl.DateTimeFormat.supportedLocalesOf(code).length);
+  } catch (_) {
+    return undefined;
+  }
+}
 
 function rupees(amount) {
   return `Rs ${Number(amount).toLocaleString("en-IN")}`;
@@ -604,10 +627,10 @@ function stepList(steps) {
     const name = str(step.name || step.step);
     const line = el("li", `plan-step plan-step--${str(step.status) || "planned"}`);
     line.dataset.step = name;
-    line.append(el("span", "plan-step-name", str(step.summary) || STEP_LABELS[name] || name));
-    if (step.chargeable) line.append(el("span", "badge badge--high", "chargeable"));
+    line.append(el("span", "plan-step-name", str(step.summary) || (STEP_LABELS[name] ? t(STEP_LABELS[name]) : name)));
+    if (step.chargeable) line.append(el("span", "badge badge--high", t("chargeable")));
     if (step.ref) line.append(el("span", "action-id", str(step.ref)));
-    if (step.status) line.append(el("span", "badge", STEP_STATUS[step.status] || str(step.status)));
+    if (step.status) line.append(el("span", "badge", stepStatus(step.status)));
     if (step.status && step.detail) line.append(el("span", "plan-step-detail", str(step.detail)));
     list.append(line);
   }
@@ -619,10 +642,10 @@ function planNode(plan) {
   const ran = Array.isArray(plan.results);
   const item = el("li", "action action--plan");
   const head = el("div", "action-head");
-  head.append(el("span", "badge badge--kind", "Plan"));
+  head.append(el("span", "badge badge--kind", t("planOutcome")));
   if (plan.id) head.append(el("span", "action-id", str(plan.id)));
   if (ran && plan.status) {
-    head.append(el("span", `badge badge--${plan.status === "done" ? "plain" : "high"}`, str(plan.status)));
+    head.append(el("span", `badge badge--${plan.status === "done" ? "plain" : "high"}`, recordStatus(plan.status)));
   }
   item.append(head);
   if (plan.title) item.append(el("p", "action-title", str(plan.title)));
@@ -634,15 +657,15 @@ function planNode(plan) {
   }
   item.append(stepList(ran ? plan.results : plan.steps));
   if (!ran) {
-    const cost = plan.chargeable_inr > 0 ? `Chargeable: ${rupees(plan.chargeable_inr)}` : "No charge for parts or travel";
-    item.append(el("p", "action-title", plan.labour_quote_needed ? `${cost}, plus labour (quoted by the service desk)` : cost));
+    const cost = plan.chargeable_inr > 0 ? t("chargeableRs", { amount: rupees(plan.chargeable_inr) }) : t("noCharge");
+    item.append(el("p", "action-title", plan.labour_quote_needed ? t("plusLabour", { cost }) : cost));
     for (const reason of Array.isArray(plan.reasons) ? plan.reasons : []) {
       item.append(el("p", "action-meta", str(reason)));
     }
     const sources = (Array.isArray(plan.sources) ? plan.sources : [])
       .map((source) => `${str(source.title)} v${str(source.version)}`)
       .join(" · ");
-    if (sources) item.append(el("p", "action-meta", `Based on: ${sources}`));
+    if (sources) item.append(el("p", "action-meta", t("basedOn", { list: sources })));
   }
   if (ran && plan.say) item.append(el("p", "action-desc", str(plan.say)));
   const when = formatTime(plan.created_at);
@@ -658,9 +681,10 @@ function actionNode(kind, record) {
   const head = el("div", "action-head");
   head.append(el("span", "badge badge--kind", isFault ? t("fault") : t("kindTicket")));
   if (record.id) head.append(el("span", "action-id", str(record.id)));
-  if (record.status) head.append(el("span", "badge", str(record.status)));
+  if (record.status) head.append(el("span", "badge", recordStatus(record.status)));
   if (!isFault && record.priority) {
-    head.append(el("span", `badge badge--${record.priority === "high" ? "high" : "plain"}`, `${str(record.priority)} priority`));
+    const priority = PRIORITY[record.priority] ? t(PRIORITY[record.priority]) : `${str(record.priority)} priority`;
+    head.append(el("span", `badge badge--${record.priority === "high" ? "high" : "plain"}`, priority));
   }
   item.append(head);
 
@@ -670,12 +694,12 @@ function actionNode(kind, record) {
   // The grouped form the agent reads back ("P12, 48, 39, 01"), to check digit by digit.
   const spoken = isFault && record.say_as ? str(record.say_as.device_id) : "";
   if (title) item.append(el("p", "action-title", title));
-  if (spoken) item.append(el("p", "action-meta", `Read back as: ${spoken}`));
+  if (spoken) item.append(el("p", "action-meta", t("readBackAs", { v: spoken })));
   if (record.description) item.append(el("p", "action-desc", str(record.description)));
 
   const meta = [];
-  if (!isFault && record.customer) meta.push(`Customer: ${str(record.customer)}`);
-  if (isFault && record.location) meta.push(`Location: ${str(record.location)}`);
+  if (!isFault && record.customer) meta.push(t("customer", { v: str(record.customer) }));
+  if (isFault && record.location) meta.push(t("location", { v: str(record.location) }));
   const when = formatTime(record.created_at);
   if (when) meta.push(when);
   if (meta.length) item.append(el("p", "action-meta", meta.join(" · ")));
@@ -722,7 +746,7 @@ function closeConfirm(id, outcome) {
   // A confirmed plan stays, without its buttons, to show each step as it runs.
   if (outcome === "confirmed" && item.classList.contains("action--plan")) {
     buttons.remove();
-    item.lastElementChild.textContent = "Confirmed. Working through the steps…";
+    item.lastElementChild.textContent = t("confirmedWorking");
     planProgress = item;
   } else if (outcome === "confirmed") item.remove();
   else {
@@ -741,7 +765,7 @@ function onPlanStep(msg) {
   line.className = `plan-step plan-step--${str(msg.status)}`;
   line.querySelectorAll(".badge:not(.badge--high), .action-id, .plan-step-detail").forEach((node) => node.remove());
   if (msg.ref) line.append(el("span", "action-id", str(msg.ref)));
-  line.append(el("span", "badge", STEP_STATUS[msg.status] || str(msg.status)));
+  line.append(el("span", "badge", stepStatus(msg.status)));
 }
 
 /** @returns {boolean} true if the record was new */
@@ -1077,7 +1101,7 @@ function startMic(s) {
       if (session !== s || s.capture !== capture) return;
       s.mic = "off";
       capture.stop();
-      s.micIssue = err instanceof MicError ? err.message : t("micFail");
+      s.micIssue = err instanceof MicError ? micMessage(err) : t("micFail");
       render();
     },
   );

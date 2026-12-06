@@ -32,12 +32,12 @@
         </div>
         <div class="top-tools">
           <details id="lang-menu" class="lang-menu">
-            <summary aria-label="Language you will speak">
+            <summary aria-label="Language you will speak" data-i18n-aria="ariaLang">
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18" /></svg>
               <span id="lang-current">Auto</span>
             </summary>
             <fieldset id="langs" class="langs">
-              <legend class="sr-only">Language you will speak</legend>
+              <legend class="sr-only" data-i18n="ariaLang">Language you will speak</legend>
               <label><input type="radio" name="lang" value="auto" checked /><span>Auto</span></label>
               <label><input type="radio" name="lang" value="en" /><span>English</span></label>
               <label><input type="radio" name="lang" value="hi" /><span lang="hi">हिन्दी</span></label>
@@ -56,7 +56,7 @@
             <span data-i18n="evidence">Evidence</span>
             <span id="side-count" class="count" hidden>0</span>
           </button>
-          <button id="theme" class="icon-btn" type="button" aria-label="Switch between light and dark">
+          <button id="theme" class="icon-btn" type="button" aria-label="Switch between light and dark" data-i18n-aria="ariaTheme">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" /></svg>
           </button>
         </div>
@@ -68,7 +68,7 @@
         </p>
         <div id="alert" class="alert" role="alert" hidden>
           <p id="alert-text"></p>
-          <button id="alert-close" type="button" aria-label="Dismiss">
+          <button id="alert-close" type="button" aria-label="Dismiss" data-i18n-aria="ariaDismiss">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>
@@ -81,7 +81,7 @@
         </div>
       </div>
 
-      <section class="convo" aria-label="Conversation">
+      <section class="convo" aria-label="Conversation" data-i18n-aria="ariaConversation">
         <div id="scroller" class="scroller" tabindex="0">
           <div id="transcript-empty" class="welcome">
             <h2 data-i18n="title">Ask Bolo</h2>
@@ -107,10 +107,10 @@
         </div>
       </section>
 
-      <aside id="side" class="side" aria-label="Evidence and actions">
+      <aside id="side" class="side" aria-label="Evidence and actions" data-i18n-aria="ariaEvidence">
         <div class="side-head">
           <h2 data-i18n="evidence">Evidence</h2>
-          <button id="side-close" class="icon-btn" type="button" aria-label="Close evidence">
+          <button id="side-close" class="icon-btn" type="button" aria-label="Close evidence" data-i18n-aria="ariaCloseEvidence">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>
@@ -155,10 +155,10 @@
           <label class="profile">
             <span data-i18n="room">Room</span>
             <select id="profile">
-              <option value="">Auto</option>
-              <option value="quiet">Quiet</option>
-              <option value="noisy">Noisy</option>
-              <option value="ptt">Hold to talk</option>
+              <option value="" data-i18n="profileAuto">Auto</option>
+              <option value="quiet" data-i18n="profileQuiet">Quiet</option>
+              <option value="noisy" data-i18n="profileNoisy">Noisy</option>
+              <option value="ptt" data-i18n="holdButton">Hold to talk</option>
             </select>
           </label>
           <button id="end" class="end" type="button" data-i18n="endSession" hidden>End session</button>
