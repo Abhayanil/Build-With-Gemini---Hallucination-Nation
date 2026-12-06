@@ -12,19 +12,19 @@
     },
     {
       "id": "03-ask",
-      "text": "Here is a question asked in Hindi. The source document is in English. Bolo finds the approved entry, checks its draft against it, and then speaks the answer, with the source shown on screen."
+      "text": "Here is a question in Hindi. Watch Bolo look it up in the approved knowledge, then listen to the answer."
     },
     {
       "id": "04-interrupt",
-      "text": "You can cut in at any time. Bolo stops talking and listens, the way a person would."
+      "text": "In a voice session you can cut in at any time. Bolo stops talking and listens, the way a person would."
     },
     {
       "id": "05-refuse",
-      "text": "Now a question the knowledge base does not cover. Bolo does not guess. It says it does not know, and logs the question as a content gap."
+      "text": "Now a question the knowledge base does not cover. Bolo does not guess."
     },
     {
       "id": "06-act",
-      "text": "Bolo can also act. Ask it to raise a ticket, and it reads the details back to you. Nothing is created until you say yes."
+      "text": "Bolo can also act. Ask it to raise a ticket, and it reads the details back. Nothing is created until you say yes."
     },
     {
       "id": "07-knowledge",
@@ -35,7 +35,11 @@
       "text": "Bolo runs on Cloud Run, with Vertex AI and Firestore. On our evaluation set it answered thirty six of thirty nine questions correctly, refused all seven out of scope questions, and gave no wrong answers. The median lookup took two seconds."
     },
     {
-      "id": "09-close",
+      "id": "09-next",
+      "text": "This is a prototype, so here is what is not built yet. Tickets go to a mock system, not a real one. Returns and reorder workflows are still to come. Next, we pilot with a field team, measure the time saved on each lookup, and grow the knowledge base from the questions Bolo could not answer."
+    },
+    {
+      "id": "10-close",
       "text": "Bolo. Just ask."
     }
   ]

@@ -1,11 +1,12 @@
 {
   "01-problem": 13.42,
   "02-meet-bolo": 8.5,
-  "03-ask": 11.06,
-  "04-interrupt": 5.38,
-  "05-refuse": 8.33,
+  "03-ask": 5.5,
+  "04-interrupt": 5.78,
+  "05-refuse": 5.26,
   "06-act": 7.58,
   "07-knowledge": 9.29,
   "08-numbers": 15.29,
-  "09-close": 2.38
+  "09-next": 15.94,
+  "10-close": 2.38
 }

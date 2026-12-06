@@ -1,10 +1,12 @@
 import { Audio } from "@remotion/media";
 import { staticFile, Track, useVideoConfig } from "remotion";
 import { DemoScene } from "./scenes/DemoScene";
+import { LiveScene } from "./scenes/LiveScene";
+import { NextScene } from "./scenes/NextScene";
 import { NumbersScene } from "./scenes/NumbersScene";
 import { TitleScene } from "./scenes/TitleScene";
 import { colors } from "./theme";
-import { LEAD_IN, sceneFrames, sceneStart } from "./timing";
+import { LEAD_IN, recordingStart, sceneFrames, sceneStart } from "./timing";
 
 const sceneStyle = {
   backgroundColor: colors.paper,
@@ -36,44 +38,43 @@ export const BoloDemo = () => {
           sub="Ask out loud in your own language. Hear the answer in your own language."
           style={sceneStyle}
         />
-        <DemoScene
+        <LiveScene
           name="Ask"
           from={sceneStart("03-ask", fps)}
           durationInFrames={sceneFrames("03-ask", fps)}
           step="1 · Ask"
           headline="Asked in Hindi, answered in Hindi"
-          sub="From an approved English entry, checked before it is spoken, with the source on screen."
-          image="talk.png"
+          capture="03-ask"
+          recordingFrom={recordingStart("03-ask", fps)}
           style={sceneStyle}
         />
-        <DemoScene
+        <TitleScene
           name="Interrupt"
           from={sceneStart("04-interrupt", fps)}
           durationInFrames={sceneFrames("04-interrupt", fps)}
-          step="2 · Interrupt"
+          kicker="2 · Interrupt"
           headline="Cut in at any time"
-          sub="Bolo stops talking and listens."
-          image="talk.png"
+          sub="In a voice session, Bolo stops talking and listens."
           style={sceneStyle}
         />
-        <DemoScene
+        <LiveScene
           name="Refuse"
           from={sceneStart("05-refuse", fps)}
           durationInFrames={sceneFrames("05-refuse", fps)}
           step="3 · No guessing"
           headline="“I don’t know” beats a wrong answer"
-          sub="Questions it cannot answer are logged as content gaps."
-          image="talk.png"
+          capture="05-refuse"
+          recordingFrom={recordingStart("05-refuse", fps)}
           style={sceneStyle}
         />
-        <DemoScene
+        <LiveScene
           name="Act"
           from={sceneStart("06-act", fps)}
           durationInFrames={sceneFrames("06-act", fps)}
           step="4 · Act"
-          headline="Raise a ticket by voice"
-          sub="Bolo reads the details back. Nothing is created until you say yes."
-          image="talk.png"
+          headline="Raise a ticket, confirm before it is created"
+          capture="06-act"
+          recordingFrom={recordingStart("06-act", fps)}
           style={sceneStyle}
         />
         <DemoScene
@@ -92,10 +93,16 @@ export const BoloDemo = () => {
           durationInFrames={sceneFrames("08-numbers", fps)}
           style={sceneStyle}
         />
+        <NextScene
+          name="What's next"
+          from={sceneStart("09-next", fps)}
+          durationInFrames={sceneFrames("09-next", fps)}
+          style={sceneStyle}
+        />
         <TitleScene
           name="Close"
-          from={sceneStart("09-close", fps)}
-          durationInFrames={sceneFrames("09-close", fps)}
+          from={sceneStart("10-close", fps)}
+          durationInFrames={sceneFrames("10-close", fps)}
           kicker="Voice-to-voice knowledge and decision agent"
           headline="Bolo. Just ask."
           sub=""
@@ -144,9 +151,34 @@ export const BoloDemo = () => {
           from={sceneStart("08-numbers", fps) + lead}
         />
         <Audio
+          name="What's next"
+          src={staticFile("voiceover/09-next.mp3")}
+          from={sceneStart("09-next", fps) + lead}
+        />
+        <Audio
           name="Close"
-          src={staticFile("voiceover/09-close.mp3")}
-          from={sceneStart("09-close", fps) + lead}
+          src={staticFile("voiceover/10-close.mp3")}
+          from={sceneStart("10-close", fps) + lead}
+        />
+      </Track>
+      <Track name="Bolo voice">
+        <Audio
+          name="Ask answer"
+          src={staticFile("captures/03-ask.mp3")}
+          from={sceneStart("03-ask", fps) + recordingStart("03-ask", fps)}
+          durationInFrames={sceneFrames("03-ask", fps) - recordingStart("03-ask", fps)}
+        />
+        <Audio
+          name="Refuse answer"
+          src={staticFile("captures/05-refuse.mp3")}
+          from={sceneStart("05-refuse", fps) + recordingStart("05-refuse", fps)}
+          durationInFrames={sceneFrames("05-refuse", fps) - recordingStart("05-refuse", fps)}
+        />
+        <Audio
+          name="Act answer"
+          src={staticFile("captures/06-act.mp3")}
+          from={sceneStart("06-act", fps) + recordingStart("06-act", fps)}
+          durationInFrames={sceneFrames("06-act", fps) - recordingStart("06-act", fps)}
         />
       </Track>
     </>

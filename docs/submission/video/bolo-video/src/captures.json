@@ -1,0 +1,17 @@
+{
+  "03-ask": {
+    "seconds": 30.19,
+    "voiceStart": 7.58,
+    "voiceEnd": 25.87
+  },
+  "05-refuse": {
+    "seconds": 19.56,
+    "voiceStart": 7,
+    "voiceEnd": 15.33
+  },
+  "06-act": {
+    "seconds": 19.7,
+    "voiceStart": 9.63,
+    "voiceEnd": 15.63
+  }
+}
