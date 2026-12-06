@@ -5,7 +5,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-from conftest import WriteEntry
+from conftest import REPO_KNOWLEDGE, WriteEntry
 from google.genai import errors as genai_errors
 from google.genai import types
 
@@ -494,3 +494,100 @@ def test_an_index_built_before_effective_windows_is_searched_without_them(
 
     assert [hit.entry_id for hit in hits] == ["price-q4"]  # no date filter to apply
     assert (hits[0].effective_from, hits[0].effective_to) == (None, None)
+
+
+def test_results_carry_the_entrys_typed_facts(
+    knowledge_dir, write_entry: WriteEntry, tmp_path: Path
+) -> None:
+    write_entry(
+        "price-q4",
+        body="Quokka price.\n\n## Terms\n\nQuokka payment terms.",
+        facts="{list_price_inr: 38000, in_stock: true, charge_hours: 2.5, fault_code: E34}",
+        fact_units="{list_price_inr: INR}",
+    )
+    write_entry("plain", body="Quokka care notes.")
+    kb = make_kb(knowledge_dir, tmp_path)
+    kb.rebuild_index()
+
+    for whole in (False, True):
+        hits = kb.search("quokka", top_k=10, whole_entries=whole)
+        facts = {hit.entry_id: hit.facts for hit in hits}
+        # Typed as written: a whole number stays an int, true stays a boolean.
+        assert facts["price-q4"] == {
+            "list_price_inr": 38000,
+            "in_stock": True,
+            "charge_hours": 2.5,
+            "fault_code": "E34",
+        }
+        assert type(facts["price-q4"]["list_price_inr"]) is int
+        assert facts["price-q4"]["in_stock"] is True
+        assert facts["plain"] == {}
+        # Every passage of the entry carries them, with the units.
+        assert all(hit.fact_units == {"list_price_inr": "INR"} for hit in hits if hit.facts)
+
+
+def test_repository_price_entry_is_found_with_its_exact_price(sample_kb) -> None:
+    (top, *_rest) = sample_kb.search("Vireo ECG-3 list price", top_k=1, as_of=date(2026, 12, 6))
+
+    assert top.entry_id == "price-vireo-ecg-3-2026-q4"
+    assert top.facts == {"list_price_inr": 38000} and top.fact_units == {"list_price_inr": "INR"}
+    # An entry written by the team has no typed facts, and that is not an error.
+    (team, *_rest) = sample_kb.search("PulseKit P12 with printer list price", top_k=1)
+    assert team.entry_id == "device-pricing" and team.facts == {}
+
+
+def test_an_index_built_before_facts_is_searched_without_them(
+    knowledge_dir, write_entry: WriteEntry, tmp_path: Path
+) -> None:
+    write_entry("price-q4", body="Quokka price.", facts="{list_price_inr: 38000}")
+    kb = make_kb(knowledge_dir, tmp_path)
+    kb.rebuild_index()
+    collection = kb.index._client.get_collection("knowledge")
+    stored = collection.get(include=["documents", "metadatas", "embeddings"])
+    collection.delete(ids=stored["ids"])
+    collection.add(
+        ids=stored["ids"],
+        documents=stored["documents"],
+        embeddings=stored["embeddings"],
+        metadatas=[
+            {k: v for k, v in meta.items() if not k.endswith("_json")}
+            for meta in stored["metadatas"]
+        ],
+    )
+
+    (hit,) = kb.search("quokka")
+
+    assert hit.entry_id == "price-q4" and hit.facts == {} and hit.fact_units == {}
+
+
+def test_facts_that_are_not_a_mapping_are_reported_not_loaded(
+    knowledge_dir, write_entry: WriteEntry
+) -> None:
+    from voice_agent.kb import load_entries
+
+    write_entry("bad", facts="[38000]")
+
+    entries, errors = load_entries(knowledge_dir)
+
+    assert entries == []
+    assert len(errors) == 1 and "bad.md: facts" in errors[0]
+
+
+def test_eval_questions_still_find_their_source_entry(sample_kb) -> None:
+    """A guard on what the sync writes into entry bodies (the "About:" line, the Facts
+    section): with the offline embedder, 39 of the 41 answerable questions in
+    evals/questions.yaml had an accepted source in the top four entries before those
+    lines were added, 34 of them in first place. Says nothing about Gemini embeddings."""
+    import yaml
+
+    file = REPO_KNOWLEDGE.parent / "evals" / "questions.yaml"
+    cases = [case for case in yaml.safe_load(file.read_text(encoding="utf-8")) if case["source"]]
+    found = first = 0
+    for case in cases:
+        hits = sample_kb.search(case["q"], top_k=4, whole_entries=True, as_of=date(2026, 12, 6))
+        ids = [hit.entry_id for hit in hits]
+        found += any(entry_id in case["source"] for entry_id in ids)
+        first += bool(ids) and ids[0] in case["source"]
+
+    assert len(cases) == 41
+    assert (found, first) >= (39, 34)

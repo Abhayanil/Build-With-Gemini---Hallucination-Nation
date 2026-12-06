@@ -13,6 +13,9 @@ from typing import Any, Protocol, runtime_checkable
 
 from pydantic import BaseModel, Field
 
+# One exact value of an entry (a price, a number of months, a fault code), as typed in OKF.
+FactValue = bool | int | float | str
+
 # --------------------------------------------------------------------------
 # Knowledge base
 # --------------------------------------------------------------------------
@@ -56,6 +59,12 @@ class KnowledgeEntry(BaseModel):
     effective_to: str | None = Field(
         default=None, description="Last ISO date the entry applies; unset means no end"
     )
+    facts: dict[str, FactValue] = Field(
+        default_factory=dict, description="Exact values by key, e.g. {'list_price_inr': 38000}"
+    )
+    fact_units: dict[str, str] = Field(
+        default_factory=dict, description="Unit of a fact, by the same key, where it has one"
+    )
     body: str = Field(description="Markdown body")
     path: str = Field(description="Path relative to the repository root")
 
@@ -75,6 +84,11 @@ class RetrievedChunk(BaseModel):
     effective_to: str | None = Field(
         default=None, description="Last ISO date the entry applies; None means no end"
     )
+    facts: dict[str, FactValue] = Field(
+        default_factory=dict,
+        description="The entry's exact values, typed. Code that decides reads these, not the text",
+    )
+    fact_units: dict[str, str] = Field(default_factory=dict)
     text: str
     score: float = Field(description="Similarity in [0, 1]; higher is closer")
     path: str
@@ -92,6 +106,10 @@ class Source(BaseModel):
     # The entry's effective window, so the listener can be shown "valid until 31 Dec 2026".
     effective_from: str | None = None
     effective_to: str | None = None
+    # The entry's exact values, for code in this process. Left out of `model_dump`, so they
+    # reach neither the Live model's tool result nor the browser: only the verified answer
+    # text may be spoken, and these facts were not checked against the question.
+    facts: dict[str, FactValue] = Field(default_factory=dict, exclude=True)
 
 
 class ContentGap(BaseModel):

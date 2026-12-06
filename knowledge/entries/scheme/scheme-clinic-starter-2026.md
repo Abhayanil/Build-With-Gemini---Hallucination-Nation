@@ -16,8 +16,16 @@ approved_by: gold-fixture
 updated: '2026-10-01'
 effective_from: '2026-10-01'
 effective_to: '2026-12-31'
+facts:
+  scheme_name: Clinic Starter Scheme
+  discount_percent: 10
+  min_units: 2
+fact_units:
+  discount_percent: percent
 generated_from: okf-poc/kb/pricing_scheme/scheme-clinic-starter-2026.md
 ---
+
+About: clinic-starter-scheme
 
 A discount scheme for new clinics buying Vireo devices, valid from 1 October 2026 to 31 December 2026.
 

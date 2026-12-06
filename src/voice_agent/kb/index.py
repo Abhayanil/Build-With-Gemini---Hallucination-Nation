@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date
 from pathlib import Path
 
@@ -30,6 +31,15 @@ def _iso_date(day: object) -> str | None:
     if not isinstance(day, int) or day in (_ALWAYS, _NO_END):
         return None
     return f"{day // 10000:04d}-{day // 100 % 100:02d}-{day % 100:02d}"
+
+
+def _json_dict(stored: object) -> dict:
+    """A dict stored as JSON text; empty for an index built before the field existed."""
+    try:
+        value = json.loads(stored) if isinstance(stored, str) else {}
+    except ValueError:
+        return {}
+    return value if isinstance(value, dict) else {}
 
 
 class IndexMismatchError(RuntimeError):
@@ -80,6 +90,9 @@ class VectorIndex:
                         "source_ref": chunk.source_ref,
                         "eff_from": _day(chunk.effective_from, _ALWAYS),
                         "eff_to": _day(chunk.effective_to, _NO_END),
+                        # Chroma metadata holds only scalars, so the typed facts go in as JSON.
+                        "facts_json": json.dumps(chunk.facts, ensure_ascii=False),
+                        "fact_units_json": json.dumps(chunk.fact_units, ensure_ascii=False),
                     }
                     for chunk in chunks
                 ],
@@ -125,6 +138,8 @@ class VectorIndex:
                 source_ref=str(meta.get("source_ref") or ""),
                 effective_from=_iso_date(meta.get("eff_from")),
                 effective_to=_iso_date(meta.get("eff_to")),
+                facts=_json_dict(meta.get("facts_json")),
+                fact_units=_json_dict(meta.get("fact_units_json")),
                 text=document,
                 # Cosine distance is 1 - similarity; negative similarity counts as no match.
                 score=min(1.0, max(0.0, 1.0 - distance)),

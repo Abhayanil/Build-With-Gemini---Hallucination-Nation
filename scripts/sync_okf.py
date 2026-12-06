@@ -71,6 +71,8 @@ def _fact_line(key: str, value: object, unit: str | None, provenance: str) -> st
 def render(entry: Entry, okf_path: str) -> str:
     """The agent entry file for one OKF entry. Pure: the same input gives the same text."""
     source_ref = entry.source.doc + (f"#{entry.source.section}" if entry.source.section else "")
+    if entry.source.page:
+        source_ref += f" (page {entry.source.page})"
     meta: dict[str, object] = {
         "id": entry.id,
         "title": entry.title,
@@ -85,10 +87,16 @@ def render(entry: Entry, okf_path: str) -> str:
     }
     if entry.approved_by:
         meta["approved_by"] = entry.approved_by
-    meta["updated"] = entry.effective_from.isoformat()
+    # The day it was approved, once the approval step has recorded it; else its first day.
+    meta["updated"] = (entry.approved_on or entry.effective_from).isoformat()
     meta["effective_from"] = entry.effective_from.isoformat()
     if entry.effective_to:
         meta["effective_to"] = entry.effective_to.isoformat()
+    # Typed values for the index: code and the answer check read these, not the prose.
+    if entry.facts:
+        meta["facts"] = {fact.key: fact.value for fact in entry.facts}
+    if units := {fact.key: fact.unit for fact in entry.facts if fact.unit}:
+        meta["fact_units"] = units
     # Marks the file as generated: edit the OKF entry, not this file.
     meta["generated_from"] = okf_path
 
@@ -104,7 +112,9 @@ def render(entry: Entry, okf_path: str) -> str:
     if entry.effective_to:
         facts.append(f"- valid until: {entry.effective_to.isoformat()}")
     section = "## Facts (quote these values exactly)\n\n" + "\n".join(facts)
-    return render_entry(meta, f"{prose}\n\n{section}" if prose else section)
+    # First line of the entry, so every question naming the device or programme can match it.
+    about = f"About: {entry.entity}"
+    return render_entry(meta, "\n\n".join(part for part in (about, prose, section) if part))
 
 
 def facts_record(entry: Entry) -> dict[str, object]:

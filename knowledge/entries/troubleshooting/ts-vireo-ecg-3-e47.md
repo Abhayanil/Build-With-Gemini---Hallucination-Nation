@@ -15,8 +15,15 @@ owner: Customer Support Operations
 approved_by: gold-fixture
 updated: '2026-09-25'
 effective_from: '2026-09-25'
+facts:
+  fault_code: E47
+  meaning: recorder could not sync to the gateway
+  escalate_to_service: true
+  escalation_condition: error repeats three times
 generated_from: okf-poc/kb/troubleshooting/ts-vireo-ecg-3-e47.md
 ---
+
+About: vireo-ecg-3
 
 Error E47 on the Vireo ECG-3 means: the recorder could not sync to the Vireo Link gateway.
 

@@ -15,8 +15,17 @@ owner: Customer Support Operations
 approved_by: gold-fixture
 updated: '2026-09-25'
 effective_from: '2026-09-25'
+facts:
+  fault_code: E34
+  meaning: battery critically low, recording will stop
+  escalate_to_service: false
+  battery_threshold_percent: 5
+fact_units:
+  battery_threshold_percent: percent
 generated_from: okf-poc/kb/troubleshooting/ts-vireo-ecg-3-e34.md
 ---
+
+About: vireo-ecg-3
 
 Error E34 on the Vireo ECG-3 means: the battery has dropped below 5 percent and recording will stop.
 

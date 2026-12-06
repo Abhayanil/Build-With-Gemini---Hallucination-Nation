@@ -15,8 +15,16 @@ owner: Customer Support Operations
 approved_by: gold-fixture
 updated: '2026-10-01'
 effective_from: '2026-10-01'
+facts:
+  warranty_months: 12
+  battery_warranty_months: 6
+fact_units:
+  warranty_months: months
+  battery_warranty_months: months
 generated_from: okf-poc/kb/warranty/warranty-vireo-ecg-3-v2.md
 ---
+
+About: vireo-ecg-3
 
 Warranty terms for the Vireo ECG-3, effective from 1 October 2026.
 

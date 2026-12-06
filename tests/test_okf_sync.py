@@ -82,8 +82,14 @@ def test_an_okf_entry_becomes_a_valid_agent_entry_with_exact_facts(tmp_path: Pat
     assert (entry.effective_from, entry.effective_to) == ("2026-10-01", "2026-12-31")
     assert entry.approved_by == "a.reviewer" and entry.owner == "Commercial Operations"
     assert entry.source_ref == "inbox/price-list.md#Price table"
-    # The prose is kept without its title line, and every fact is written out exactly.
-    assert entry.body.startswith("The Quokka costs Rs 38,000.")
+    # The entry says what it is about, then the prose without its title line, and every
+    # fact is written out exactly.
+    assert entry.body.startswith("About: quokka\n\nThe Quokka costs Rs 38,000.")
+    # The same facts as typed values, for the index: a number stays a number.
+    assert entry.facts == {"list_price_inr": 38000, "in_stock": True}
+    assert entry.fact_units == {"list_price_inr": "INR"}
+    # Not approved through the approval step, so the date falls back to its first day.
+    assert entry.updated == "2026-10-01"
     assert "- list price inr (list_price_inr): 38000 INR" in entry.body
     assert "- in stock (in_stock): true [inferred]" in entry.body
     assert "- valid until: 2026-12-31" in entry.body
@@ -211,3 +217,43 @@ def test_the_next_day_the_served_entries_change_is_reported(tmp_path: Path, caps
     args = ["--okf-kb", str(okf_kb), "--knowledge", str(knowledge), "--today", "2026-12-06"]
     assert sync_okf.main(args) == 0
     assert "Next change in what is served: 2027-01-01 (price-quokka)" in capsys.readouterr().out
+
+
+def test_the_approval_day_and_the_source_page_are_carried_over(tmp_path: Path) -> None:
+    okf_kb, knowledge = dirs(tmp_path)
+    file = write_okf(okf_kb)
+    text = file.read_text(encoding="utf-8")
+    text = text.replace(
+        "approved_by: a.reviewer\n", "approved_by: a.reviewer\napproved_on: '2026-09-24'\n"
+    )
+    text = text.replace("  section: Price table\n", "  section: Price table\n  page: 3\n")
+    file.write_text(text, encoding="utf-8")
+
+    assert sync_okf.main(["--okf-kb", str(okf_kb), "--knowledge", str(knowledge)]) == 0
+
+    (entry,) = load_entries(knowledge)[0]
+    assert entry.updated == "2026-09-24"  # the day it was approved, not its first day in force
+    assert entry.effective_from == "2026-10-01"
+    assert entry.source_ref == "inbox/price-list.md#Price table (page 3)"
+
+
+def test_search_returns_only_approved_okf_entries(tmp_path: Path) -> None:
+    """Drafts, superseded and deprecated entries are written out, but never indexed or served."""
+    from voice_agent.kb import HashingEmbedder, LocalKnowledgeBase
+
+    okf_kb, knowledge = dirs(tmp_path)
+    for status in ("approved", "draft", "superseded", "deprecated"):
+        write_okf(okf_kb, f"price-{status}", status=status)
+    assert sync_okf.main(["--okf-kb", str(okf_kb), "--knowledge", str(knowledge)]) == 0
+    assert len(load_entries(knowledge)[0]) == 4
+
+    kb = LocalKnowledgeBase(knowledge, tmp_path / "data", HashingEmbedder())
+    assert kb.rebuild_index()[0] == 1
+
+    # Every entry has the same text, so each would match equally if it were indexed.
+    for whole in (False, True):
+        hits = kb.search(
+            "Quokka list price", top_k=50, whole_entries=whole, as_of=date(2026, 12, 6)
+        )
+        assert {hit.entry_id for hit in hits} == {"price-approved"}
+        assert hits[0].facts["list_price_inr"] == 38000

@@ -15,8 +15,21 @@ owner: Product Management (Devices)
 approved_by: gold-fixture
 updated: '2026-09-15'
 effective_from: '2026-09-15'
+facts:
+  category: portable ECG recorder
+  leads: 3
+  battery_hours: 18
+  connectivity: bluetooth, usb-c
+  wifi_supported: false
+  weight_g: 140
+  ip_rating: IP42
+fact_units:
+  battery_hours: hours
+  weight_g: g
 generated_from: okf-poc/kb/product_spec/spec-vireo-ecg-3.md
 ---
+
+About: vireo-ecg-3
 
 The Vireo ECG-3 is a portable 3-lead ECG recorder made by Vireo Cardiac Systems, for clinics and field visits.
 

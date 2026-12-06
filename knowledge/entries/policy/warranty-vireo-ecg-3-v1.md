@@ -16,8 +16,14 @@ approved_by: gold-fixture
 updated: '2025-01-01'
 effective_from: '2025-01-01'
 effective_to: '2026-09-30'
+facts:
+  warranty_months: 24
+fact_units:
+  warranty_months: months
 generated_from: okf-poc/kb/warranty/warranty-vireo-ecg-3-v1.md
 ---
+
+About: vireo-ecg-3
 
 ## Vireo ECG-3 warranty (version 1)
 

@@ -16,8 +16,14 @@ approved_by: gold-fixture
 updated: '2026-10-01'
 effective_from: '2026-10-01'
 effective_to: '2026-12-31'
+facts:
+  list_price_inr: 22000
+fact_units:
+  list_price_inr: INR
 generated_from: okf-poc/kb/pricing_scheme/price-vireo-link-2026-q4.md
 ---
+
+About: vireo-link
 
 List price of the Vireo Link gateway, from the Vireo price list for Q4 2026 (PL-2026-Q4).
 
