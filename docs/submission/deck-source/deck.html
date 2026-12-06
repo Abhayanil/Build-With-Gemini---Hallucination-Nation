@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Bolo prototype deck</title>
+<style>
+@page { size: 1280px 720px; margin: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root { --bg:#f4f1e8; --card:#fdfcf6; --ink:#17211c; --mute:#5c665f; --green:#0e6b5a; --pale:#d8ebe4; --line:#ddd8c6; --warn:#a2541a; }
+html, body { background: var(--bg); color: var(--ink); font-family: "Avenir Next", "Helvetica Neue", Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.s { width:1280px; height:720px; padding:56px 72px 48px; position:relative; page-break-after:always; overflow:hidden; display:flex; flex-direction:column; }
+.s:last-child { page-break-after:auto; }
+.k { font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:var(--green); font-weight:700; margin-bottom:10px; }
+h1 { font-size:40px; line-height:1.15; font-weight:700; letter-spacing:-.01em; max-width:1000px; }
+.sub { font-size:20px; color:var(--mute); margin-top:12px; max-width:940px; line-height:1.4; }
+.body { flex:none; margin-top:30px; display:flex; gap:24px; min-height:0; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px 24px; flex:1; }
+.card h3 { font-size:19px; margin-bottom:8px; }
+.card p, .card li { font-size:16px; line-height:1.45; color:var(--mute); }
+.card ul { padding-left:18px; }
+.card li { margin-bottom:6px; }
+.n { display:inline-flex; width:30px; height:30px; border-radius:50%; background:var(--green); color:#fff; font-weight:700; font-size:15px; align-items:center; justify-content:center; margin-bottom:12px; }
+.foot { position:absolute; left:72px; right:72px; bottom:22px; display:flex; justify-content:space-between; font-size:12px; color:var(--mute); }
+.shot { border:1px solid var(--line); border-radius:14px; overflow:hidden; background:var(--bg); box-shadow:0 8px 24px rgba(23,33,28,.08); }
+.shot img { display:block; width:100%; }
+.col { display:flex; flex-direction:column; gap:16px; }
+.flow { display:flex; align-items:stretch; gap:0; width:100%; }
+.step { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px 14px; flex:1; }
+.step b { display:block; font-size:16px; margin-bottom:6px; }
+.step span { font-size:13.5px; color:var(--mute); line-height:1.4; display:block; }
+.step.g { background:var(--green); border-color:var(--green); } .step.g b, .step.g span { color:#fff; }
+.arr { align-self:center; padding:0 7px; color:var(--green); font-size:22px; font-weight:700; }
+.big { font-size:54px; font-weight:700; color:var(--green); line-height:1; }
+.lab { font-size:15px; color:var(--mute); margin-top:8px; line-height:1.35; }
+.pill { display:inline-block; background:var(--pale); color:var(--green); border-radius:999px; padding:6px 14px; font-size:15px; font-weight:600; margin:0 6px 8px 0; }
+.note { font-size:13.5px; color:var(--mute); margin-top:14px; }
+table { border-collapse:collapse; width:100%; font-size:16px; }
+td, th { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+th { font-size:12.5px; text-transform:uppercase; letter-spacing:.08em; color:var(--mute); }
+td:first-child { font-weight:600; white-space:nowrap; }
+td { color:var(--mute); } td:first-child { color:var(--ink); }
+.title { background:var(--green); color:#fff; justify-content:center; }
+.title h1 { font-size:76px; } .title .sub { color:#d8ebe4; font-size:26px; max-width:900px; }
+.title .k { color:#bfe0d5; }
+.title .meta { margin-top:44px; font-size:17px; line-height:1.7; color:#e9f4ef; }
+.title .meta b { color:#fff; }
+</style></head><body>
+
+<section class="s title">
+  <div class="k">Build with Gemini · Prototype submission</div>
+  <h1>Bolo</h1>
+  <div class="sub">A voice-to-voice knowledge and decision agent for field and support teams, built on the Gemini Live API.</div>
+  <div class="meta">
+    <b>Team:</b> Hallucination Nation<br>
+    <b>Challenge:</b> Voice-Powered Enterprise Knowledge &amp; Decision Agent<br>
+    <b>Prototype:</b> voice-agent-pew6j5v4qa-el.a.run.app<br>
+    <b>Code:</b> github.com/sunilmorriesj/Build-With-Gemini---Hallucination-Nation
+  </div>
+</section>
+
+<section class="s">
+  <div class="k">The problem</div>
+  <h1>Field teams cannot stop to search, and the answer they find may be the wrong version.</h1>
+  <div class="body">
+    <div class="card"><div class="n">1</div><h3>Knowledge is scattered</h3><p>Product, pricing and warranty facts sit across PDFs, tickets, wikis and chat threads. The copies drift apart, so people give inconsistent answers.</p></div>
+    <div class="card"><div class="n">2</div><h3>Hands and eyes are busy</h3><p>Engineers and support agents work on the move, next to a device or a customer. Typing a search is not practical.</p></div>
+    <div class="card"><div class="n">3</div><h3>Language gap</h3><p>They think in Hindi, Kannada or Tamil. Most source documents are in English.</p></div>
+    <div class="card"><div class="n">4</div><h3>Answers do not lead to action</h3><p>After finding an answer, raising a ticket or logging a fault means switching to another system. So people call a senior or ask a WhatsApp group.</p></div>
+  </div>
+  <div class="foot"><span>Bolo · Hallucination Nation</span><span>2</span></div>
+</section>
+
+<section class="s">
+  <div class="k">The solution</div>
+  <h1>Ask out loud in your language. Hear a sourced answer. Confirm by voice to act.</h1>
+  <div class="sub">"Bolo" means "speak" in Hindi.</div>
+  <div class="body">
+    <div class="card"><h3>Speak naturally</h3><p>Real-time audio in and out on the Gemini Live API. Mix languages, and interrupt the agent mid-answer.</p></div>
+    <div class="card"><h3>One approved source</h3><p>Answers come only from a human-approved, versioned knowledge base. Each reply shows its source entry and version.</p></div>
+    <div class="card"><h3>Honest unknowns</h3><p>A verifier checks each draft before it is spoken. If it fails, Bolo says "I don't know" and logs the question as a content gap.</p></div>
+    <div class="card"><h3>Confirmed actions</h3><p>Bolo reads the details back, waits for a yes, then raises a ticket, logs a device fault or books an engineer visit.</p></div>
+  </div>
+  <div class="foot"><span>Bolo · Hallucination Nation</span><span>3</span></div>
+</section>
+
+<section class="s">
+  <div class="k">Working prototype</div>
+  <h1>Live on Cloud Run, open in any browser</h1>
+  <div class="body">
+    <div class="shot" style="flex:1.55; align-self:flex-start"><img src="talk.png" alt="Bolo talk screen"></div>
+    <div class="col" style="flex:1">
+      <div class="card" style="flex:none"><h3>Talk</h3><p>Hold the microphone button or type. Sample questions use the Cardiora Health demo knowledge.</p></div>
+      <div class="card" style="flex:none"><h3>Evidence panel</h3><p>Sources for the latest answer, actions confirmed this session, and a read-only audit trail for each plan.</p></div>
+      <div class="card" style="flex:none"><h3>Speed panel</h3><p>Time to first audio, lookup time and false interruptions, measured in the session.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>Screenshot of the deployed app, 6 December 2026</span><span>4</span></div>
+</section>
+
+<section class="s">
+  <div class="k">How an answer is made</div>
+  <h1>The voice model never answers a factual question from memory</h1>
+  <div class="body" style="flex-direction:column; gap:22px">
+    <div class="flow">
+      <div class="step"><b>1. Speak</b><span>Browser streams 16 kHz microphone audio over a WebSocket to the session bridge.</span></div><div class="arr">→</div>
+      <div class="step"><b>2. Tool call</b><span>Gemini Live must call <i>answer_from_knowledge</i> for any factual question.</span></div><div class="arr">→</div>
+      <div class="step"><b>3. Retrieve</b><span>Vector search over approved entries only. No passage above the threshold stops here.</span></div><div class="arr">→</div>
+      <div class="step"><b>4. Draft</b><span>A Gemini text model writes an answer from the retrieved passages only.</span></div><div class="arr">→</div>
+      <div class="step"><b>5. Verify</b><span>A second pass checks every claim against the passages.</span></div><div class="arr">→</div>
+      <div class="step g"><b>6. Speak</b><span>Verified: spoken in the user's language, with sources on screen.</span></div>
+    </div>
+    <div style="display:flex; gap:24px">
+      <div class="card"><h3>Nothing found, or not verified</h3><p>Bolo says it does not know. The question is logged as a content gap for the knowledge team.</p></div>
+      <div class="card"><h3>Provenance on every answer</h3><p>Entry id, title, version and origin system (document, ticket, wiki or chat) are shown in the client.</p></div>
+      <div class="card"><h3>Cross-language</h3><p>The source can be in English while the question and the spoken answer are in Hindi, Kannada or Tamil.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>Bolo · Hallucination Nation</span><span>5</span></div>
+</section>
+
+<section class="s">
+  <div class="k">From answer to action</div>
+  <h1>The model proposes. The server decides.</h1>
+  <div class="sub">The Live model fills in details and speaks. Checks, entitlement and writes are plain Python with no model call.</div>
+  <div class="body">
+    <div class="card"><div class="n">1</div><h3>Plan</h3><p>Details are checked against records: a serial against the asset register, a fault code against the knowledge base. Warranty cover is worked out from dated facts.</p></div>
+    <div class="card"><div class="n">2</div><h3>Confirm</h3><p>The server runs a write only after it has seen the agent read the plan back and the user say yes to exactly that plan.</p></div>
+    <div class="card"><div class="n">3</div><h3>Execute</h3><p>Steps run in order under idempotency keys. If a critical step fails, finished steps are undone.</p></div>
+    <div class="card"><div class="n">4</div><h3>Audit</h3><p>A create-only, hash-chained log per plan cites the knowledge entries and versions each decision used.</p></div>
+  </div>
+  <div class="note">In the prototype the ticketing system, asset register, parts stock, engineer diary and SMS outbox are mocks.</div>
+  <div class="foot"><span>Bolo · Hallucination Nation</span><span>6</span></div>
+</section>
+
+<section class="s">
+  <div class="k">Keeping knowledge current</div>
+  <h1>New documents become knowledge only after a human approves them</h1>
+  <div class="body">
+    <div class="shot" style="flex:1.55; align-self:flex-start"><img src="intake.png" alt="Bolo knowledge intake page"></div>
+    <div class="col" style="flex:1">
+      <div class="card" style="flex:none"><h3>Upload</h3><p>Gemini turns a product sheet, price list or troubleshooting guide into structured entries (Open Knowledge Format).</p></div>
+      <div class="card" style="flex:none"><h3>Compare</h3><p>Drafts are checked against what the knowledge base already says.</p></div>
+      <div class="card" style="flex:none"><h3>Approve</h3><p>The page opens a GitHub pull request. Entries are versioned in Git and the agent uses them only after a maintainer merges.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>Screenshot of the deployed app, 6 December 2026</span><span>7</span></div>
+</section>
+
+<section class="s">
+  <div class="k">Built for real conditions</div>
+  <h1>Noisy rooms, weak networks, phones</h1>
+  <div class="body">
+    <div class="card"><h3>Languages</h3><p style="margin-bottom:12px">Spoken questions and answers in:</p>
+      <span class="pill">English</span><span class="pill">Hindi</span><span class="pill">Bengali</span><span class="pill">Marathi</span><span class="pill">Tamil</span><span class="pill">Kannada</span><span class="pill">Malayalam</span><span class="pill">Odia</span>
+      <p style="margin-top:8px">Konkani and Bhojpuri are best effort.</p></div>
+    <div class="card"><h3>Listening modes</h3><ul>
+      <li><b>Hold to talk</b> (default): background voices never start a turn.</li>
+      <li><b>Noisy:</b> a cough does not interrupt, and a 900 ms pause to read a serial number does not end the turn.</li>
+      <li><b>Quiet</b> and <b>Auto</b> for desks and headsets.</li></ul></div>
+    <div class="card"><h3>Weak networks and phones</h3><ul>
+      <li>A dropped connection resumes the same conversation on both links.</li>
+      <li>A pending confirmation is never carried over a reconnect.</li>
+      <li>Phone layout with loudspeaker playback.</li>
+      <li>If the text model is slow, a lighter model is asked.</li></ul></div>
+  </div>
+  <div class="foot"><span>Bolo · Hallucination Nation</span><span>8</span></div>
+</section>
+
+<section class="s">
+  <div class="k">Architecture</div>
+  <h1>Google Cloud and Gemini, end to end</h1>
+  <div class="body">
+    <div class="card" style="flex:1.5; padding:10px 14px">
+      <table>
+        <tr><th>Part</th><th>What it does</th></tr>
+        <tr><td>Gemini Live API</td><td>Real-time audio dialogue, interruptions and tool calling</td></tr>
+        <tr><td>Gemini text models</td><td>Draft answers, verify them, structure uploaded documents</td></tr>
+        <tr><td>Gemini embeddings</td><td>Vector index over approved entries (RAG)</td></tr>
+        <tr><td>Vertex AI</td><td>Model access for the deployed app</td></tr>
+        <tr><td>Cloud Run</td><td>FastAPI backend, WebSocket bridge and static web client</td></tr>
+        <tr><td>Firestore</td><td>Tickets, faults, plans, audit log, content gaps</td></tr>
+        <tr><td>GitHub</td><td>Versioned knowledge with pull-request approval</td></tr>
+      </table>
+    </div>
+    <div class="col" style="flex:1">
+      <div class="card" style="flex:none"><h3>Browser client</h3><p>Static web app, no build step. Microphone in at 16 kHz, speaker out at 24 kHz, transcript and sources.</p></div>
+      <div class="card" style="flex:none"><h3>Backend</h3><p>Session bridge, tool dispatch, answer pipeline, plan engine and confirmation gate. Components meet only in one app file.</p></div>
+      <div class="card" style="flex:none"><h3>Sign-in</h3><p>Public for judging. Identity-Aware Proxy is supported by the deploy script.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>Bolo · Hallucination Nation</span><span>9</span></div>
+</section>
+
+<section class="s">
+  <div class="k">Measurement</div>
+  <h1>What we measured, and how</h1>
+  <div class="body">
+    <div class="card"><div class="big">1.8 s</div><div class="lab"><b>Median knowledge lookup</b><br>retrieve, draft and verify. 90th percentile 2.4 s.</div></div>
+    <div class="card"><div class="big">3 / 3</div><div class="lab"><b>Out-of-scope questions refused</b><br>No answer was given where the knowledge base has none.</div></div>
+    <div class="card"><div class="big">610</div><div class="lab"><b>Automated tests passing</b><br>across knowledge, ticketing, workflows, live bridge and web client.</div></div>
+    <div class="card"><h3>Measured in the app</h3><ul><li>Time to first audio</li><li>Lookup time</li><li>False interruptions</li><li>Token and audio usage per session</li></ul><h3 style="margin-top:14px">Cost controls</h3><ul><li>Session cap (180 s) and idle close (60 s)</li><li>Hold to talk sends audio only while pressed</li><li>Lighter model for the verifier pass</li></ul></div>
+  </div>
+  <div class="note">Lookup time and refusals: scripts/run_eval.py on 21 Cardiora questions against Vertex AI, 6 December 2026 (text and embedding calls, no audio). Still to measure in a pilot: answer accuracy on a reviewed question set, task completion rate, time saved per lookup and cost per resolved query.</div>
+  <div class="foot"><span>Bolo · Hallucination Nation</span><span>10</span></div>
+</section>
+
+<section class="s">
+  <div class="k">Impact and next steps</div>
+  <h1>Faster, trusted answers without leaving the job</h1>
+  <div class="body">
+    <div class="card"><h3>Expected impact</h3><ul>
+      <li>One source of truth removes version drift.</li>
+      <li>Voice in the user's language removes typing and the English barrier.</li>
+      <li>Fewer calls to seniors and fewer inconsistent answers to customers.</li>
+      <li>A confirmed voice action closes the loop without switching systems.</li></ul></div>
+    <div class="card"><h3>Not built yet</h3><ul>
+      <li>Connection to a real ticketing system (mocks today).</li>
+      <li>Returns and consumables reorder workflows.</li>
+      <li>Roles, supervisor approval and per-user access.</li>
+      <li>A worker that sends the queued customer messages.</li></ul></div>
+    <div class="card"><h3>Next</h3><ul>
+      <li>Pilot with a field team and measure time saved per lookup and task completion.</li>
+      <li>Replace assumed prices with measured cost per resolved query.</li>
+      <li>Grow the knowledge base from logged content gaps.</li></ul>
+      <p style="margin-top:14px"><b style="color:var(--ink)">Team Hallucination Nation</b><br>Sunil Morries J · Abhay P A</p></div>
+  </div>
+  <div class="foot"><span>Bolo · Hallucination Nation</span><span>11</span></div>
+</section>
+
+</body></html>

@@ -16,7 +16,8 @@ All seven fields are required. Text fields take at most 1024 characters.
   The repository is public (checked 6 December).
 - [ ] **Demo video link** (text): NOT READY. No video exists in the repo. Record it, upload it (YouTube unlisted or Drive with "anyone with the link"), and test the link in a private window.
 - [ ] **Share your build journey** (text, 1024 max): draft below. Review and paste.
-- [ ] **Upload your prototype deck** (PDF only, 5 MB max): NOT READY. No deck exists in the repo. The Resources page has no template, so the format is free.
+- [ ] **Upload your prototype deck** (PDF only, 5 MB max): drafted, [Bolo-prototype-deck.pdf](Bolo-prototype-deck.pdf), 11 slides, 0.5 MB. Review it, then upload. To change it, edit `deck-source/deck.html` and print to PDF from Chrome (page size is set in the file).
+  The measurement slide leaves out answer accuracy: `scripts/run_eval.py` scored 11/21 on `evals/questions-cardiora.yaml`, and most misses are prices where the expected value in the question set differs from the knowledge base (for example Pulse-3 list price: expected 38500, answered 28000). Check which side is right before quoting an accuracy figure.
 
 ## Before pressing Submit
 
