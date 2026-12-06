@@ -4,6 +4,9 @@
 import { bho, bn, kok, ml, mr, or } from "./i18n-regional.js";
 
 const en = {
+  menu: "Menu",
+  menuLanguage: "Language",
+  menuTheme: "Light / dark",
   notConnected: "Not connected",
   connecting: "Connecting…",
   reconnecting: "Reconnecting…",
@@ -81,6 +84,9 @@ const en = {
 };
 
 const hi = {
+  menu: "मेनू",
+  menuLanguage: "भाषा",
+  menuTheme: "लाइट / डार्क",
   notConnected: "कनेक्ट नहीं है",
   connecting: "कनेक्ट हो रहा है…",
   live: "लाइव",
@@ -144,6 +150,9 @@ const hi = {
 };
 
 const kn = {
+  menu: "ಮೆನು",
+  menuLanguage: "ಭಾಷೆ",
+  menuTheme: "ಲೈಟ್ / ಡಾರ್ಕ್",
   notConnected: "ಸಂಪರ್ಕವಿಲ್ಲ",
   connecting: "ಸಂಪರ್ಕಿಸುತ್ತಿದೆ…",
   live: "ಲೈವ್",
@@ -207,6 +216,9 @@ const kn = {
 };
 
 const ta = {
+  menu: "மெனு",
+  menuLanguage: "மொழி",
+  menuTheme: "லைட் / டார்க்",
   notConnected: "இணைக்கப்படவில்லை",
   connecting: "இணைக்கிறது…",
   live: "நேரலை",
