@@ -37,7 +37,8 @@ python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
 pytest
 python -m okf_tools.validate kb   # schema, ids, relations, conflicts (CI runs the same)
-python evals/run_eval.py     # reports "not implemented" until okf_tools.search exists
+python evals/build_reference_kb.py /tmp/okf-reference-kb
+python evals/run_eval.py     # scores okf_tools.search on the dev questions
 ```
 
 ## Intake page (upload a document, open a PR)
@@ -56,3 +57,19 @@ The same pipeline from the command line: `python -m okf_tools.intake <doc> --kb 
 blocks). It skips Gemini and gets the same checks. `inbox/test-flows/` is a ready-made set for a
 fictional company that walks through baseline, dated replacement, correction, conflict, a
 self-approving entry and a validation error, in order; see its README.
+
+**Several documents at once:** choose or drop up to 10 files. They are checked in file-name
+order, each against the ones before it, and go into one pull request.
+
+## Search API, gaps, freshness, rollback
+The same server answers `GET /search`, `GET /entry/{id}`, `POST /gaps` and `GET /health`
+(`openapi/search-api.yaml`). The search is rule-based and needs no model or index.
+`python -m okf_tools.freshness kb` lists entries past their `review_by` date, and
+`scripts/rollback.sh <pr-number>` reverts a merged knowledge change. All of these are in
+[docs/MAINTAINER.md](docs/MAINTAINER.md).
+
+## Hosting
+Local runs keep checked uploads in memory and take the requester's name from the page.
+[docs/DEPLOY.md](docs/DEPLOY.md) describes running it on Cloud Run behind Identity-Aware
+Proxy with uploads in Firestore and Cloud Storage and the GitHub token in Secret Manager.
+Those steps are written and tested against fakes; they have not been run on Google Cloud.

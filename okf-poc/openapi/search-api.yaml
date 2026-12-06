@@ -5,6 +5,8 @@ info:
   description: >
     Read API a voice agent calls to ground answers. Serves only entries that satisfy
     okf/serving.py::eligible for the requested as_of date. All data is synthetic.
+    Implemented by okf_tools/api.py, served by okf_tools/server.py. When the server runs
+    with OKF_AUTH=iap every path answers 401 without a valid Identity-Aware Proxy assertion.
 paths:
   /search:
     get:
@@ -18,7 +20,7 @@ paths:
           schema: {type: string, default: en}
         - name: as_of
           in: query
-          description: Date the answer must be valid for (YYYY-MM-DD). Defaults to today.
+          description: Date the answer must be valid for (YYYY-MM-DD). Defaults to today in India.
           schema: {type: string, format: date}
         - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 10, default: 5}}
       responses:
@@ -60,23 +62,31 @@ paths:
               type: object
               required: [question, lang]
               properties:
-                question: {type: string}
-                lang: {type: string}
+                question: {type: string, minLength: 1, maxLength: 2000, description: "Only the first 500 characters are kept"}
+                lang: {type: string, minLength: 1, maxLength: 20}
                 as_of: {type: string, format: date}
-                transcript_id: {type: string, description: "opaque id; never raw audio"}
+                transcript_id: {type: string, maxLength: 100, description: "opaque id; never raw audio"}
       responses:
         "202":
-          description: Gap recorded (opens a labelled issue in the target repo)
+          description: >
+            Gap recorded. The same question again (ignoring case, punctuation and spacing)
+            raises `count` on the first record. A GitHub issue labelled `gap` is opened on
+            the first sighting only when the server has OKF_GAPS_ISSUES set.
           content:
             application/json:
               schema:
                 type: object
-                properties: {gap_id: {type: string}}
+                required: [gap_id, count]
+                properties:
+                  gap_id: {type: string}
+                  count: {type: integer, minimum: 1, description: How many times this question has been reported}
+                  issue_url: {type: string, nullable: true}
+        "422": {description: "Invalid body, or a question with no letters or digits"}
   /health:
     get:
       operationId: health
       responses:
-        "200": {description: ok, content: {application/json: {schema: {type: object, properties: {status: {type: string}, kb_entries: {type: integer}, index_built_at: {type: string, format: date-time}}}}}}
+        "200": {description: ok, content: {application/json: {schema: {type: object, required: [status, kb_entries], properties: {status: {type: string}, kb_entries: {type: integer}}}}}}
 components:
   schemas:
     Hit:

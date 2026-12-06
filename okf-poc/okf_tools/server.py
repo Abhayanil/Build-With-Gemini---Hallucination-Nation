@@ -5,19 +5,22 @@
 Env (or okf-poc/.env): Gemini (see okf_tools/llm.py), GitHub (see okf_tools/github_pr.py),
 OKF_KB_DIR (default okf-poc/kb). The kb is read from local disk: `git pull` before a session
 so replacements and conflicts are checked against what is merged.
+
+Also here: the read API for the voice agent (okf_tools/api.py: /search, /entry, /gaps,
+/health). Where intakes are kept is OKF_STORAGE (okf_tools/storage.py); who the requester
+is comes from OKF_AUTH (okf_tools/identity.py). Hosting it: docs/DEPLOY.md.
 """
 from __future__ import annotations
 
 import os
 import uuid
-from collections import OrderedDict
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 
-from okf_tools import github_pr, llm
+from okf_tools import api, bulk, github_pr, identity, llm
 from okf_tools.intake import Intake, pr_body, run_intake
 from okf_tools.structurer import MIME, EntriesInvalid, LLMError, NoModel, StructurerError
 
@@ -39,7 +42,25 @@ def _load_dotenv(path: Path) -> None:
 _load_dotenv(ROOT / ".env")
 app = FastAPI(title="OKF intake")
 app.state.llm = None  # tests inject a fake; otherwise Gemini on first use
-_pending: OrderedDict[str, tuple[Intake, str]] = OrderedDict()  # intake id -> (intake, requester)
+app.include_router(api.router)  # /search, /entry/{id}, /gaps, /health
+
+
+@app.middleware("http")
+async def _identify(request: Request, call_next):
+    """With OKF_AUTH=iap every request must carry a valid IAP assertion (identity.py)."""
+    try:
+        request.state.identity = identity.identify(request.headers)
+    except identity.AuthError as e:
+        return JSONResponse({"detail": f"Sign-in required: {e}."}, status_code=401)
+    except identity.AuthUnavailable as e:
+        return JSONResponse({"detail": f"Sign-in cannot be checked on this server: {e}."}, status_code=503)
+    return await call_next(request)
+
+
+def _requester(request: Request, typed: str) -> str:
+    """The signed-in email when there is one; otherwise the name the person typed."""
+    who = request.state.identity
+    return who.email if who else typed.strip()[:100]
 
 
 def _kb_dir() -> Path:
@@ -51,6 +72,7 @@ def _entry_json(e) -> dict:
             "effective_from": str(e.effective_from),
             "effective_to": str(e.effective_to) if e.effective_to else None,
             "status": e.status.value, "owner": e.owner,
+            "review_by": str(e.review_by) if e.review_by else None,
             "relations": [{"kind": r.kind.value, "target": r.target} for r in e.relations],
             "facts": [{"key": f.key, "value": f.value, "unit": f.unit, "provenance": f.provenance.value}
                       for f in e.facts]}
@@ -62,36 +84,48 @@ def index() -> FileResponse:
 
 
 @app.get("/api/health")
-def health() -> dict:
+def health(request: Request) -> dict:
+    who = request.state.identity
     return {"gemini": app.state.llm is not None or llm.configured(), "github": github_pr.configured(),
-            "kb_entries": len(list(_kb_dir().rglob("*.md"))) if _kb_dir().exists() else 0}
+            "kb_entries": len(list(_kb_dir().rglob("*.md"))) if _kb_dir().exists() else 0,
+            "user": who.email if who else None, "storage": api.store().backend}
 
 
-@app.post("/api/intake")
-async def intake(file: UploadFile = File(...), requester: str = Form("")) -> dict:
+async def _read_upload(file: UploadFile) -> tuple[str, bytes]:
     name = file.filename or "document.txt"
     if Path(name).suffix.lower() not in MIME:
         raise HTTPException(415, f"Use one of: {', '.join(MIME)}")
     data = await file.read(MAX_BYTES + 1)
     if not data or len(data) > MAX_BYTES:
         raise HTTPException(413, "File is empty or larger than 5 MB")
+    return name, data
+
+
+def _model():
     if app.state.llm is None and llm.configured():
         app.state.llm = llm.gemini()
-    try:  # the Gemini call blocks; keep the event loop free for other users
-        it = await run_in_threadpool(run_intake, data, name, _kb_dir(), app.state.llm)
-    except EntriesInvalid as e:
-        raise HTTPException(400, "The entries in this file have errors: " + "; ".join(str(e).splitlines()[:8]))
-    except NoModel:
-        raise HTTPException(503, "This document needs Gemini, which is not set up on the server. Upload a file of "
-                                 "ready-made OKF entries instead, or ask the maintainer to add a Gemini key.")
-    except LLMError:
-        raise HTTPException(502, "Gemini is busy or unreachable. Try again in a minute.")
-    except StructurerError as e:
-        raise HTTPException(422, f"Could not turn the document into valid entries. {e}")
+    return app.state.llm
+
+
+def _http_error(e: Exception, doc: str = "") -> HTTPException:
+    """A plain message for the page, naming the document when several were uploaded."""
+    where = f"{doc}: " if doc else ""
+    if isinstance(e, EntriesInvalid):
+        return HTTPException(400, f"{where}The entries in this file have errors: " + "; ".join(str(e).splitlines()[:8]))
+    if isinstance(e, NoModel):
+        return HTTPException(503, f"{where}This document needs Gemini, which is not set up on the server. Upload a "
+                                  "file of ready-made OKF entries instead, or ask the maintainer to add a Gemini key.")
+    if isinstance(e, LLMError):
+        return HTTPException(502, f"{where}Gemini is busy or unreachable. Try again in a minute.")
+    if isinstance(e, StructurerError):
+        return HTTPException(422, f"{where}Could not turn the document into valid entries. {e}")
+    raise e
+
+
+def _keep(it: Intake, requester: str) -> dict:
+    """Store the checked intake until its pull request is opened, and describe it for the page."""
     iid = uuid.uuid4().hex
-    _pending[iid] = (it, requester.strip()[:100])
-    while len(_pending) > 50:
-        _pending.popitem(last=False)
+    api.store().intakes.put(iid, it, requester)
     return {"id": iid, "doc": it.doc, "mode": it.mode,
             "drafts": [{**_entry_json(e), "flagged": it.flagged.get(e.id, [])} for e in it.drafts],
             "updates": [{"id": new.id, "before": _entry_json(old), "after": _entry_json(new)}
@@ -99,15 +133,46 @@ async def intake(file: UploadFile = File(...), requester: str = Form("")) -> dic
             "conflicts": [{"entries": list(c.entries), "key": c.key, "values": list(c.values)}
                           for c in it.conflicts],
             "problems": it.problems, "warnings": it.warnings,
-            "files": sorted(it.files), "pr_body": pr_body(it, requester.strip()[:100] or None),
+            "files": sorted(it.files), "pr_body": pr_body(it, requester or None),
             "can_submit": not it.blocked and github_pr.configured()}
 
 
+@app.post("/api/intake")
+async def intake(request: Request, file: UploadFile = File(...), requester: str = Form("")) -> dict:
+    name, data = await _read_upload(file)
+    try:  # the Gemini call blocks; keep the event loop free for other users
+        it = await run_in_threadpool(run_intake, data, name, _kb_dir(), _model())
+    except StructurerError as e:
+        raise _http_error(e) from e
+    return await run_in_threadpool(_keep, it, _requester(request, requester))  # storage may be remote
+
+
+@app.post("/api/intake/bulk")
+async def intake_bulk(request: Request, files: list[UploadFile] = File(...), requester: str = Form("")) -> dict:
+    """Several documents, checked in the order given, for one pull request (okf_tools/bulk.py)."""
+    if len(files) > bulk.MAX_DOCUMENTS:
+        raise HTTPException(413, f"Upload at most {bulk.MAX_DOCUMENTS} documents at a time")
+    documents = [await _read_upload(f) for f in files]
+    try:
+        it = await run_in_threadpool(bulk.run_bulk, documents, _kb_dir(), _model())
+    except bulk.BulkError as e:
+        raise HTTPException(400, str(e)) from e
+    except bulk.DocumentError as e:
+        raise _http_error(e.cause, e.filename) from e
+    except StructurerError as e:  # a batch of one runs without the wrapper
+        raise _http_error(e) from e
+    return await run_in_threadpool(_keep, it, _requester(request, requester))  # storage may be remote
+
+
 @app.post("/api/intake/{iid}/pr")
-def submit(iid: str) -> dict:
-    if iid not in _pending:
+def submit(iid: str, request: Request) -> dict:
+    kept = api.store().intakes.get(iid)
+    if kept is None:
         raise HTTPException(404, "Unknown or expired submission. Upload the document again.")
-    it, requester = _pending[iid]
+    it, requester = kept
+    who = request.state.identity
+    if who and who.email != requester:
+        raise HTTPException(403, "Only the person who uploaded the document can open its pull request")
     if it.blocked:
         raise HTTPException(409, "Fix the validation problems first")
     if not github_pr.configured():
@@ -116,5 +181,5 @@ def submit(iid: str) -> dict:
         url = github_pr.open_pr(it, pr_body(it, requester or None))
     except Exception as e:  # surface a short reason, not a stack trace
         raise HTTPException(502, f"GitHub rejected the change: {type(e).__name__}") from e
-    del _pending[iid]
+    api.store().intakes.delete(iid)
     return {"url": url}

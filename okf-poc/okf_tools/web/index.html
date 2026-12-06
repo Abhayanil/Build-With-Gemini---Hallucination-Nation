@@ -92,13 +92,14 @@
     <div class="row">
       <div id="drop" role="button" tabindex="0" aria-describedby="dropHint">
         <span id="dropName" class="name">Choose a document</span>
-        <span id="dropHint" class="hint">or drop it here · .md, .txt or .pdf, up to 5 MB</span>
+        <span id="dropHint" class="hint">or drop it here · .md, .txt or .pdf, up to 5 MB each · up to 10 at once, checked in name order</span>
       </div>
-      <input id="file" type="file" accept=".md,.txt,.pdf" class="hidden" aria-hidden="true" tabindex="-1">
-      <div>
+      <input id="file" type="file" accept=".md,.txt,.pdf" multiple class="hidden" aria-hidden="true" tabindex="-1">
+      <div id="whoBox">
         <label for="who">Your name <span class="hint">(shown on the pull request)</span></label>
         <input id="who" type="text" autocomplete="name" maxlength="100">
       </div>
+      <p id="signedIn" class="meta hidden"></p>
       <button id="go" disabled>Check document</button>
     </div>
     <div id="status" class="status" role="status" aria-live="polite"></div>
@@ -143,14 +144,14 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; };
-const MAX = 5 * 1024 * 1024, TYPES = [".md", ".txt", ".pdf"];
+const MAX = 5 * 1024 * 1024, MAX_FILES = 10, TYPES = [".md", ".txt", ".pdf"];
 const TYPE_NAMES = { product_spec: "Product spec", pricing_scheme: "Price / scheme", troubleshooting: "Troubleshooting", warranty: "Warranty" };
 const LABELS = { list_price_inr: "List price", warranty_months: "Warranty", battery_warranty_months: "Battery warranty",
   battery_hours: "Battery life", fault_code: "Fault code", escalate_to_service: "Needs service visit",
   escalation_condition: "Service visit when", scheme_name: "Scheme", weight_g: "Weight", ip_rating: "IP rating",
   wifi_supported: "Wi-Fi", leads: "Leads", category: "Category", connectivity: "Connectivity", meaning: "Meaning" };
 const dateFmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" });
-let chosen = null, current = null, busy = false;
+let chosen = [], current = null, busy = false;
 
 const label = (k) => LABELS[k] || (k.charAt(0).toUpperCase() + k.slice(1)).replace(/_/g, " ");
 const date = (s) => s ? dateFmt.format(new Date(s + "T00:00:00")) : "";
@@ -172,25 +173,41 @@ function setStatus(id, text, kind, spin) {
 }
 
 // ---- file choice
-function pick(f) {
-  if (f && !TYPES.some(t => f.name.toLowerCase().endsWith(t))) { setStatus("status", `“${f.name}” is not a .md, .txt or .pdf file.`, "bad"); f = null; }
-  else if (f && f.size > MAX) { setStatus("status", `“${f.name}” is larger than 5 MB.`, "bad"); f = null; }
-  else setStatus("status", "");
-  chosen = f || null;
-  $("dropName").textContent = chosen ? chosen.name : "Choose a document";
-  $("go").disabled = !chosen || busy || !!current;
+// Several documents are checked in name order, each against the ones before it, so name
+// them in the order they apply (the server keeps this order).
+function pick(list) {
+  let files = Array.from(list || []).sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
+  const wrongType = files.find(f => !TYPES.some(t => f.name.toLowerCase().endsWith(t)));
+  const tooBig = files.find(f => f.size > MAX);
+  const names = new Set(files.map(f => f.name));
+  let problem = "";
+  if (wrongType) problem = `“${wrongType.name}” is not a .md, .txt or .pdf file.`;
+  else if (tooBig) problem = `“${tooBig.name}” is larger than 5 MB.`;
+  else if (files.length > MAX_FILES) problem = `Choose at most ${MAX_FILES} documents at a time.`;
+  else if (names.size !== files.length) problem = "Two of the documents have the same name. Rename one.";
+  if (problem) files = [];
+  setStatus("status", problem, problem ? "bad" : "");
+  chosen = files;
+  $("dropName").textContent = !chosen.length ? "Choose a document"
+    : chosen.length === 1 ? chosen[0].name : `${chosen.length} documents: ${chosen.map(f => f.name).join(", ")}`;
+  $("go").textContent = chosen.length > 1 ? "Check documents" : "Check document";
+  $("go").disabled = !chosen.length || busy || !!current;
 }
 const openPicker = () => { if (!busy && !current) $("file").click(); };
 $("drop").addEventListener("click", openPicker);
 $("drop").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPicker(); } });
-$("file").addEventListener("change", () => pick($("file").files[0]));
+$("file").addEventListener("change", () => pick($("file").files));
 ["dragover", "dragenter"].forEach(t => $("drop").addEventListener(t, e => { e.preventDefault(); if (!current) $("drop").classList.add("over"); }));
 ["dragleave", "drop"].forEach(t => $("drop").addEventListener(t, e => { e.preventDefault(); $("drop").classList.remove("over"); }));
-$("drop").addEventListener("drop", e => { if (!current && !busy) pick(e.dataTransfer.files[0]); });
+$("drop").addEventListener("drop", e => { if (!current && !busy) pick(e.dataTransfer.files); });
 
 // ---- server health
 fetch("/api/health").then(r => r.json()).then(h => {
   const bits = [];
+  if (h.user) {  // signed in through Identity-Aware Proxy: the name is not typed
+    $("whoBox").classList.add("hidden"); $("signedIn").classList.remove("hidden");
+    $("signedIn").textContent = `Signed in as ${h.user}. Pull requests carry this address.`;
+  }
   if (!h.gemini) bits.push("Gemini is not set up, so only files of ready-made OKF entries can be checked.");
   if (!h.github) bits.push("GitHub is not set up, so pull requests can't be opened yet.");
   if (bits.length) setStatus("health", bits.join(" "), "warn");
@@ -200,24 +217,28 @@ fetch("/api/health").then(r => r.json()).then(h => {
 async function errorMessage(r) {
   let detail = "";
   try { detail = (await r.json()).detail || ""; } catch {}
-  if (r.status === 422) return "Gemini couldn't turn this into valid knowledge entries. Check that it is a product sheet, price list, warranty policy or troubleshooting guide, and try again.";
-  if ([400, 409, 413, 415, 502, 503, 404].includes(r.status) && detail) return detail;
+  if (r.status === 422) return (typeof detail === "string" && /^[^:]+\.(md|txt|pdf): /i.test(detail) ? detail.split(": ")[0] + ": " : "")
+    + "Gemini couldn't turn this into valid knowledge entries. Check that it is a product sheet, price list, warranty policy or troubleshooting guide, and try again.";
+  if ([400, 401, 403, 409, 413, 415, 502, 503, 404].includes(r.status) && detail) return detail;
   return `Something went wrong on the server (${r.status}). Try again; if it keeps happening, tell the maintainer.`;
 }
 
 // ---- check document
 $("go").addEventListener("click", async () => {
-  if (!chosen || busy) return;
+  if (!chosen.length || busy) return;
   busy = true; $("go").disabled = true; $("drop").setAttribute("aria-disabled", "true");
-  const fd = new FormData(); fd.append("file", chosen); fd.append("requester", $("who").value.trim());
+  const many = chosen.length > 1;
+  const fd = new FormData();
+  if (many) chosen.forEach(f => fd.append("files", f)); else fd.append("file", chosen[0]);
+  fd.append("requester", $("who").value.trim());
   const t0 = performance.now();
   const step = () => {
     const s = Math.round((performance.now() - t0) / 1000);
-    setStatus("status", `${s < 2 ? "Uploading" : "Gemini is reading the document"}… ${s}s`, "", true);
+    setStatus("status", `${s < 2 ? "Uploading" : many ? "Reading the documents" : "Gemini is reading the document"}… ${s}s`, "", true);
   };
   step(); const timer = setInterval(step, 1000);
   try {
-    const r = await fetch("/api/intake", { method: "POST", body: fd });
+    const r = await fetch(many ? "/api/intake/bulk" : "/api/intake", { method: "POST", body: fd });
     if (!r.ok) throw new Error(await errorMessage(r));
     current = await r.json();
     setStatus("status", "");
@@ -226,7 +247,7 @@ $("go").addEventListener("click", async () => {
     setStatus("status", e instanceof TypeError ? "Can't reach the intake server. Check your connection and try again." : e.message, "bad");
   } finally {
     clearInterval(timer); busy = false;
-    $("drop").removeAttribute("aria-disabled"); $("go").disabled = !chosen || !!current;
+    $("drop").removeAttribute("aria-disabled"); $("go").disabled = !chosen.length || !!current;
   }
 });
 
@@ -241,7 +262,8 @@ function render(d) {
     const h = el("h3", e.title + " ");
     h.append(el("span", TYPE_NAMES[e.type] || e.type, "pill"), " ", el("span", e.status, "pill"));
     if (e.flagged.length) h.append(" ", el("span", "check facts", "pill warn"));
-    const when = `from ${date(e.effective_from)}` + (e.effective_to ? ` to ${date(e.effective_to)}` : "");
+    const when = `from ${date(e.effective_from)}` + (e.effective_to ? ` to ${date(e.effective_to)}` : "")
+      + (e.review_by ? ` · review by ${date(e.review_by)}` : "");
     div.append(h, el("div", `${e.entity} · ${when} · ${e.owner}`, "meta"));
     const dl = el("dl", null, "facts");
     for (const f of e.facts) {
@@ -266,7 +288,8 @@ function render(d) {
   $("conflicts").className = "list " + (conf.length ? "bad" : "ok");
   $("nconf").textContent = conf.length; $("nconf").className = "pill" + (conf.length ? " bad" : "");
   list("problems", d.problems, "problemsBox");
-  list("warnings", d.warnings.map(w => w.charAt(0).toUpperCase() + w.slice(1)), "warningsBox");
+  // A warning from a bulk upload starts with its file name, which keeps its own case.
+  list("warnings", d.warnings.map(w => /^\S+\.(md|txt|pdf): /i.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)), "warningsBox");
   $("body").textContent = d.pr_body; $("files").textContent = "Files: " + d.files.join(", ");
   $("pr").disabled = !d.can_submit; $("pr").classList.remove("hidden");
   if (d.problems.length) setStatus("prStatus", "Fix the problems above, then check the document again.", "bad");
@@ -296,7 +319,7 @@ $("pr").addEventListener("click", async () => {
 });
 
 $("again").addEventListener("click", () => {
-  current = null; $("file").value = ""; pick(null); setStatus("status", ""); setStatus("prStatus", "");
+  current = null; $("file").value = ""; pick([]); setStatus("status", ""); setStatus("prStatus", "");
   $("result").classList.add("hidden"); $("drop").focus();
 });
 </script>

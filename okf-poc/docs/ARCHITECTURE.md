@@ -40,10 +40,14 @@ Each type has required facts (see `okf/schema.py`).
    PR gets a diff summary and a conflict report.
 4. **Approve**: maintainer merges. Merge sets `approved` and `approved_by`.
 5. **Publish**: indexer rebuilds from eligible entries.
-6. **Serve**: `GET /search?q&lang&as_of`, `GET /entry/{id}` (`openapi/search-api.yaml`).
-7. **Gaps**: `POST /gaps` from the voice agent opens a labelled issue.
-8. **Freshness**: scheduled job opens issues for entries past `review_by`.
-9. **Rollback**: revert the PR, rebuild the index.
+6. **Serve**: `GET /search?q&lang&as_of`, `GET /entry/{id}` (`openapi/search-api.yaml`,
+   `okf_tools/search.py`: rule-based, no index).
+7. **Gaps**: `POST /gaps` records a question the voice agent could not answer, once, with a
+   count; it opens a labelled issue when `OKF_GAPS_ISSUES` is set (`okf_tools/gaps.py`).
+8. **Freshness**: a scheduled job opens issues for entries past `review_by`
+   (`okf_tools/freshness.py`).
+9. **Rollback**: `scripts/rollback.sh <pr-number>` reverts the PR on a branch; merging that
+   rebuilds the index. Steps for 7 to 9 are in `docs/MAINTAINER.md`.
 
 ## Verification (owned by the tester, not the builder)
 - Dev split: `inbox/dev/` + `evals/gold/dev.yaml` + `evals/queries.yaml` (visible to the builder).
