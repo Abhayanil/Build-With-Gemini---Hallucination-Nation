@@ -16,10 +16,10 @@ class Settings(BaseSettings):
     google_genai_use_vertexai: bool = False
     google_cloud_project: str = ""
     google_cloud_location: str = "us-central1"
-    # Vertex AI serves models in different places: on this project the text model
-    # is only on "global" and the embedding model only on regional endpoints.
+    # Vertex AI serves models in different places, so the text and Live models can
+    # use their own region. asia-south1 (Mumbai) is the fastest text endpoint from India.
     # Empty means "use google_cloud_location".
-    text_location: str = "global"
+    text_location: str = "asia-south1"
     live_location: str = ""
 
     # Option B: Gemini Developer API key (AI Studio).

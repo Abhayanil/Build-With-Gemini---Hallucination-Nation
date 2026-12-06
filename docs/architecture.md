@@ -30,7 +30,7 @@ Browser (web/)                 Backend (src/voice_agent/)               Google
 
 | Path | Responsibility |
 | --- | --- |
-| `knowledge/entries/` | Approved knowledge entries (see [contracts.md](contracts.md)) |
+| `knowledge/entries/` | Approved knowledge entries drawn from documents, resolved tickets, wiki pages and chat threads (see [contracts.md](contracts.md)) |
 | `knowledge/drafts/` | Captured tips awaiting review; never indexed |
 | `src/voice_agent/contracts.py` | Shared models and interfaces |
 | `src/voice_agent/config.py` | Settings from environment / `.env` |
@@ -51,5 +51,5 @@ Components depend on `contracts.py`, `config.py` and `genai_client.py` only, nev
 - **Grounding:** answers come only from retrieved, approved passages.
 - **Verification before speech:** a second model pass checks the draft answer against the passages.
 - **Honest unknowns:** no passage or failed verification means "I don't know" plus a logged gap.
-- **Provenance:** every answer carries entry id, title and version, shown in the client.
+- **Provenance:** every answer carries entry id, title, version and origin system (document, ticket, wiki or chat), shown in the client.
 - **Confirmed actions:** tickets and fault logs need a spoken read-back and an explicit yes.

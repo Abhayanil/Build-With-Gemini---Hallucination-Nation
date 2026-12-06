@@ -119,3 +119,18 @@ def test_sample_knowledge_is_valid() -> None:
     statuses = [entry.status for entry in entries]
     assert statuses.count(EntryStatus.APPROVED) >= 8
     assert EntryStatus.DRAFT in statuses and EntryStatus.RETIRED in statuses
+
+
+def test_source_type_defaults_to_document_and_rejects_unknown_values(knowledge_dir, write_entry):
+    write_entry("plain")
+    write_entry("from-ticket", source_type="ticket", source_ref="TKT-1")
+    write_entry("bad-origin", source_type="email")
+
+    entries, errors = load_entries(knowledge_dir)
+
+    by_id = {entry.id: entry for entry in entries}
+    assert by_id["plain"].source_type == "document"
+    assert by_id["from-ticket"].source_type == "ticket"
+    assert by_id["from-ticket"].source_ref == "TKT-1"
+    assert "bad-origin" not in by_id
+    assert any("bad-origin" in error and "source_type" in error for error in errors)

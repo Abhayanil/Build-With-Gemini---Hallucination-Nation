@@ -58,6 +58,8 @@ class VectorIndex:
                         "version": chunk.version,
                         "category": chunk.category,
                         "path": chunk.path,
+                        "source_type": chunk.source_type,
+                        "source_ref": chunk.source_ref,
                     }
                     for chunk in chunks
                 ],
@@ -85,6 +87,8 @@ class VectorIndex:
                 version=str(meta["version"]),
                 category=str(meta["category"]),
                 path=str(meta["path"]),
+                source_type=str(meta.get("source_type") or "document"),
+                source_ref=str(meta.get("source_ref") or ""),
                 text=document,
                 # Cosine distance is 1 - similarity; negative similarity counts as no match.
                 score=min(1.0, max(0.0, 1.0 - distance)),

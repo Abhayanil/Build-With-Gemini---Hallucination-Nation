@@ -24,6 +24,15 @@ class EntryStatus(StrEnum):
     RETIRED = "retired"
 
 
+class SourceType(StrEnum):
+    """Where an entry's knowledge originally came from."""
+
+    DOCUMENT = "document"
+    TICKET = "ticket"
+    WIKI = "wiki"
+    CHAT = "chat"
+
+
 class KnowledgeEntry(BaseModel):
     """One Open Knowledge Format entry: a Markdown file with YAML front matter."""
 
@@ -33,6 +42,10 @@ class KnowledgeEntry(BaseModel):
     status: EntryStatus
     language: str = Field(default="en", description="BCP-47 code of the source text")
     category: str = Field(description="e.g. product, pricing, scheme, troubleshooting")
+    source_type: SourceType = SourceType.DOCUMENT
+    source_ref: str | None = Field(
+        default=None, description="Id or link in the origin system, e.g. 'TKT-2291'"
+    )
     tags: list[str] = Field(default_factory=list)
     owner: str = Field(description="Person or team accountable for the content")
     approved_by: str | None = None
@@ -48,6 +61,8 @@ class RetrievedChunk(BaseModel):
     title: str
     version: str
     category: str
+    source_type: str = SourceType.DOCUMENT.value
+    source_ref: str = ""
     text: str
     score: float = Field(description="Similarity in [0, 1]; higher is closer")
     path: str
@@ -60,6 +75,8 @@ class Source(BaseModel):
     title: str
     version: str
     path: str
+    source_type: str = SourceType.DOCUMENT.value
+    source_ref: str = ""
 
 
 class ContentGap(BaseModel):

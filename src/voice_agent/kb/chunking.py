@@ -16,6 +16,8 @@ class Chunk:
     category: str
     path: str
     text: str
+    source_type: str = "document"
+    source_ref: str = ""
 
 
 def chunk_entry(entry: KnowledgeEntry) -> list[Chunk]:
@@ -40,6 +42,8 @@ def chunk_entry(entry: KnowledgeEntry) -> list[Chunk]:
             category=entry.category,
             path=entry.path,
             text=f"# {entry.title}\n\n{text}",
+            source_type=entry.source_type.value,
+            source_ref=entry.source_ref or "",
         )
         for number, text in enumerate(texts)
     ]

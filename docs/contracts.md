@@ -16,6 +16,8 @@ version: 1.2.0
 status: approved          # draft | approved | retired
 language: en
 category: scheme          # product | pricing | scheme | troubleshooting | policy
+source_type: document     # document | ticket | wiki | chat (default: document)
+source_ref: TKT-2291      # optional id or link in the origin system
 tags: [eligibility, farmers]
 owner: schemes-team
 approved_by: a.sharma
@@ -31,6 +33,7 @@ Rules:
 - Only `status: approved` entries are indexed and can be spoken.
 - `approved_by` is required when `status` is `approved`.
 - A content change bumps `version`. Git history plus pull-request review is the approval gate.
+- `source_type` records which enterprise system the knowledge came from. Tickets, wiki pages and chat threads are reviewed and approved like documents before they can be spoken.
 - Captured tips are written to `knowledge/drafts/` with `status: draft` and never indexed.
 
 ## Browser WebSocket protocol
@@ -56,7 +59,7 @@ Endpoint: `GET /ws/live` (WebSocket).
 | text | `{"type": "interrupted"}`. User barged in; the client must drop queued audio at once. |
 | text | `{"type": "turn_complete"}` |
 | text | `{"type": "tool", "name": "...", "status": "started" \| "done" \| "failed"}` |
-| text | `{"type": "sources", "sources": [{"entry_id", "title", "version", "path"}]}` |
+| text | `{"type": "sources", "sources": [{"entry_id", "title", "version", "path", "source_type", "source_ref"}]}` |
 | text | `{"type": "action", "kind": "ticket" \| "fault", "record": {...}}`. A confirmed action was taken. |
 | text | `{"type": "gap", "question": "..."}`. An unanswered question was logged. |
 | text | `{"type": "error", "message": "..."}`. Sent before the server closes the socket on a failure. |

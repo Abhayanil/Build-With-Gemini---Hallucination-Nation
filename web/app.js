@@ -231,6 +231,8 @@ function hideTool() {
   dom.tool.hidden = true;
 }
 
+const SOURCE_KINDS = { document: "Document", ticket: "Ticket", wiki: "Wiki", chat: "Chat" };
+
 function renderSources(sources) {
   dom.sources.replaceChildren();
   const list = Array.isArray(sources) ? sources.filter((s) => s && typeof s === "object") : [];
@@ -239,6 +241,11 @@ function renderSources(sources) {
     const head = el("div", "source-head");
     head.append(el("span", "source-title", str(source.title) || str(source.entry_id) || "Untitled entry"));
     if (source.version) head.append(el("span", "badge", `v${str(source.version)}`));
+    const kind = SOURCE_KINDS[str(source.source_type)];
+    if (kind) {
+      const ref = str(source.source_ref);
+      head.append(el("span", "badge badge--kind", ref ? `${kind} · ${ref}` : kind));
+    }
     item.append(head);
     if (source.path) item.append(el("code", "source-path", str(source.path)));
     dom.sources.append(item);

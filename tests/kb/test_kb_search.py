@@ -278,3 +278,19 @@ def test_make_embedder_picks_backend_from_settings(monkeypatch: pytest.MonkeyPat
 
     override = Settings(_env_file=None, gemini_api_key="test-key", embedding_model="custom-model")
     assert make_embedder(override).name == "gemini:custom-model:768"
+
+
+def test_search_results_carry_their_origin_system(sample_kb):
+    hits = sample_kb.search("noisy ECG trace on inverter or generator power", top_k=1)
+    assert hits[0].entry_id == "ticket-noisy-trace-on-inverter-power"
+    assert hits[0].source_type == "ticket"
+    assert hits[0].source_ref == "TKT-2291"
+
+
+def test_sample_knowledge_spans_documents_tickets_wiki_and_chat(sample_kb):
+    kinds = {
+        hit.source_type
+        for query in ("fault code E-101", "faded printouts", "field visit checklist", "monsoon tip")
+        for hit in sample_kb.search(query, top_k=1)
+    }
+    assert kinds == {"document", "ticket", "wiki", "chat"}

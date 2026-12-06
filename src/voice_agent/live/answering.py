@@ -26,6 +26,9 @@ logger = logging.getLogger(__name__)
 # (https://ai.google.dev/gemini-api/docs/models) and Vertex AI
 # (https://cloud.google.com/vertex-ai/generative-ai/docs/models).
 DEFAULT_TEXT_MODEL = "gemini-3.8-flash"
+# On Vertex AI, gemini-3.8-flash is served only from the "global" endpoint, which returned
+# 504s after ~10 s in testing (Dec 2026). This model answers in about 1 s from asia-south1.
+DEFAULT_VERTEX_TEXT_MODEL = "gemini-3.5-flash"
 
 # Retrieval scores are similarities in [0, 1]; passages below this are treated as irrelevant.
 DEFAULT_MIN_SCORE = 0.62  # Gemini embeddings: relevant passages score 0.72+, unrelated ones under 0.6
@@ -55,6 +58,8 @@ You answer questions for field and support staff using ONLY the approved passage
 Rules:
 - Use only facts stated in the passages. No outside knowledge, no assumptions.
 - If the passages do not contain the answer, set "answerable" to false and "answer" to "".
+- Passages come from documents, resolved tickets, wiki pages and chat threads. When more than
+  one passage is relevant, combine them into one coherent answer.
 - Otherwise write a short answer in plain English (1 to 3 sentences, suitable for being
   spoken aloud) and list in "used_passage_ids" the ids of every passage you relied on.
 
@@ -83,7 +88,8 @@ Passages:
 
 def _format_passages(passages: dict[str, RetrievedChunk]) -> str:
     return "\n\n".join(
-        f"[{pid}] {chunk.title} (v{chunk.version})\n{chunk.text}" for pid, chunk in passages.items()
+        f"[{pid}] {chunk.title} (v{chunk.version}, source: {chunk.source_type})\n{chunk.text}"
+        for pid, chunk in passages.items()
     )
 
 
@@ -98,6 +104,8 @@ def _sources(chunks: list[RetrievedChunk]) -> list[Source]:
                 title=chunk.title,
                 version=chunk.version,
                 path=chunk.path,
+                source_type=chunk.source_type,
+                source_ref=chunk.source_ref,
             ),
         )
     return list(seen.values())
@@ -176,7 +184,8 @@ class GeminiTextModel:
 
     def __init__(self, settings: Settings, *, client: genai.Client | None = None) -> None:
         self._settings = settings
-        self._model = settings.text_model or DEFAULT_TEXT_MODEL
+        default = DEFAULT_VERTEX_TEXT_MODEL if settings.use_vertexai else DEFAULT_TEXT_MODEL
+        self._model = settings.text_model or default
         self._client = client
 
     async def generate_json(self, prompt: str, *, schema: dict[str, Any]) -> dict[str, Any]:
