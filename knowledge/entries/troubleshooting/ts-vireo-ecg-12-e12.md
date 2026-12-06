@@ -15,8 +15,15 @@ owner: Customer Support Operations
 approved_by: gold-fixture
 updated: '2026-10-05'
 effective_from: '2026-10-05'
+facts:
+  fault_code: E12
+  meaning: touchscreen stops responding to touch
+  escalate_to_service: true
+  escalation_condition: screen still frozen after reflashing
 generated_from: okf-poc/kb/troubleshooting/ts-vireo-ecg-12-e12.md
 ---
+
+About: vireo-ecg-12
 
 Error E12 on the Vireo ECG-12 means: the display stops responding to touch.
 

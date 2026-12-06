@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from voice_agent.contracts import KnowledgeEntry
+from voice_agent.contracts import FactValue, KnowledgeEntry
 
 
 @dataclass(frozen=True)
@@ -20,6 +20,9 @@ class Chunk:
     source_ref: str = ""
     effective_from: str | None = None
     effective_to: str | None = None
+    # The entry's exact values, repeated on each of its chunks.
+    facts: dict[str, FactValue] = field(default_factory=dict)
+    fact_units: dict[str, str] = field(default_factory=dict)
 
 
 def chunk_entry(entry: KnowledgeEntry) -> list[Chunk]:
@@ -48,6 +51,8 @@ def chunk_entry(entry: KnowledgeEntry) -> list[Chunk]:
             source_ref=entry.source_ref or "",
             effective_from=entry.effective_from,
             effective_to=entry.effective_to,
+            facts=dict(entry.facts),
+            fact_units=dict(entry.fact_units),
         )
         for number, text in enumerate(texts)
     ]

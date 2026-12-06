@@ -15,8 +15,21 @@ owner: Product Management (Devices)
 approved_by: gold-fixture
 updated: '2026-09-15'
 effective_from: '2026-09-15'
+facts:
+  category: 12-lead ECG unit
+  leads: 12
+  battery_hours: 10
+  connectivity: wifi, usb-c
+  display_inches: 7
+  weight_g: 620
+fact_units:
+  battery_hours: hours
+  display_inches: inch
+  weight_g: g
 generated_from: okf-poc/kb/product_spec/spec-vireo-ecg-12.md
 ---
+
+About: vireo-ecg-12
 
 The Vireo ECG-12 is a 12-lead ECG unit for clinic rooms, made by Vireo Cardiac Systems, with a built-in display.
 

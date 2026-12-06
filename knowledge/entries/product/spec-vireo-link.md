@@ -15,8 +15,17 @@ owner: Product Management (Devices)
 approved_by: gold-fixture
 updated: '2026-09-20'
 effective_from: '2026-09-20'
+facts:
+  category: sync gateway
+  max_paired_devices: 8
+  uplink: 4g lte, ethernet
+  battery_backup_hours: 6
+fact_units:
+  battery_backup_hours: hours
 generated_from: okf-poc/kb/product_spec/spec-vireo-link.md
 ---
+
+About: vireo-link
 
 Vireo Link is the gateway from Vireo Cardiac Systems that syncs recordings from Vireo devices to the cloud.
 

@@ -15,8 +15,14 @@ owner: Customer Support Operations
 approved_by: gold-fixture
 updated: '2026-09-25'
 effective_from: '2026-09-25'
+facts:
+  fault_code: E21
+  meaning: electrodes have lost contact with the skin
+  escalate_to_service: false
 generated_from: okf-poc/kb/troubleshooting/ts-vireo-ecg-3-e21.md
 ---
+
+About: vireo-ecg-3
 
 Error E21 on the Vireo ECG-3 means: one or more electrodes have lost contact with the skin.
 
