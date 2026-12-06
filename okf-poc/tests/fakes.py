@@ -59,6 +59,11 @@ class FakeGitHub:
                 return {"truncated": True, "tree": []}
             return {"truncated": False, "tree": [{"path": p, "type": "blob", "sha": blob_sha(c)}
                                                  for p, c in self.files.items()]}
+        if method == "GET" and "/git/blobs/" in path:
+            import base64
+            sha = path.rsplit("/", 1)[1]
+            [content] = [c for c in self.files.values() if blob_sha(c) == sha][:1]
+            return {"content": base64.b64encode(content).decode(), "encoding": "base64"}
         if method == "GET" and "/contents/" in path:
             name = path.split("/contents/", 1)[1].split("?", 1)[0]
             if name not in self.files:

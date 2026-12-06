@@ -139,3 +139,38 @@ def test_repo_root_layout(local, gh, monkeypatch):
     fake = gh({k.removeprefix("okf-poc/"): v for k, v in repo.items()})
     assert github_pr.open_pr(v2_intake(kb), "body").endswith("/pull/7")
     assert "differ" not in fake.bodies["pulls"]["body"]
+
+
+def test_pr_carries_the_derived_knowledge_files(local, gh, monkeypatch):
+    """With DERIVE set, the PR also writes and deletes what the sync says, under knowledge/ only."""
+    kb, repo = local
+    stale = "knowledge/entries/old/gone.md"
+    fake = gh({**repo, stale: b"generated\n"})
+    seen = {}
+
+    def derive(root):
+        seen["kb"] = sorted(p.relative_to(root).as_posix() for p in (root / "okf-poc" / "kb").rglob("*.md"))
+        seen["stale"] = (root / stale).read_bytes()
+        return {"knowledge/compiled/facts.json": b"{}\n"}, [stale], []
+
+    monkeypatch.setattr(github_pr, "DERIVE", derive)
+    github_pr.open_pr(v2_intake(kb), "body")
+
+    assert f"okf-poc/{V2}" in seen["kb"] and f"okf-poc/{V1}" in seen["kb"]  # base kb + this intake
+    assert seen["stale"] == b"generated\n"
+    tree = {t["path"]: t["sha"] for t in fake.bodies["trees"]["tree"]}
+    assert "knowledge/compiled/facts.json" in tree and tree[stale] is None
+    assert "Agent knowledge" in fake.bodies["pulls"]["body"]
+
+
+def test_derive_problems_or_stray_paths_leave_knowledge_alone(local, gh, monkeypatch):
+    kb, repo = local
+    for result, expect in [
+        (({}, [], ["spec-x: a hand-written entry already uses this id"]), "hand-written entry"),
+        (({"okf-poc/kb/x.md": b"x"}, [], []), "outside knowledge/"),
+    ]:
+        fake = gh(repo)
+        monkeypatch.setattr(github_pr, "DERIVE", lambda root, r=result: r)
+        github_pr.open_pr(v2_intake(kb), "body")
+        assert not [t for t in fake.bodies["trees"]["tree"] if t["path"].startswith(("knowledge/", "okf-poc/kb/x"))]
+        assert expect in fake.bodies["pulls"]["body"]

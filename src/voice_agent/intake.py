@@ -15,10 +15,12 @@ Bolo's colours and type. Nothing is copied, so a change to the okf-poc page show
 
 from __future__ import annotations
 
+import importlib.util
 import logging
 import os
 import sys
 from pathlib import Path
+from types import ModuleType
 
 from starlette.types import ASGIApp
 
@@ -27,6 +29,7 @@ from voice_agent.config import Settings
 logger = logging.getLogger(__name__)
 
 OKF_ROOT = Path(__file__).resolve().parents[2] / "okf-poc"
+SYNC_SCRIPT = OKF_ROOT.parent / "scripts" / "sync_okf.py"
 MOUNT_PATH = "/intake"
 PAGE = Path("okf_tools") / "web" / "index.html"
 
@@ -76,7 +79,9 @@ def bolo_page(html: str) -> str:
     A page without the expected `</head>` and `<body>` is returned as it is.
     """
     if html.count("</head>") != 1 or html.count("<body>") != 1:
-        logger.warning("The intake page has no plain </head> and <body>; shown without Bolo's shell.")
+        logger.warning(
+            "The intake page has no plain </head> and <body>; shown without Bolo's shell."
+        )
         return html
     return html.replace("</head>", _HEAD + "</head>").replace("<body>", "<body>\n" + _HEADER)
 
@@ -101,6 +106,36 @@ def _share_settings(settings: Settings) -> None:
             os.environ.setdefault(name, value)
 
 
+def _load_sync(script: Path = SYNC_SCRIPT) -> ModuleType | None:
+    """scripts/sync_okf.py as a module, or None when this install has no copy of it."""
+    if not script.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("voice_agent_sync_okf", script)
+    if spec is None or spec.loader is None:
+        return None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def knowledge_sync(sync: ModuleType):
+    """For okf_tools.github_pr.DERIVE: what the sync would change in a folder laid out like
+    the repository (okf-poc/kb and knowledge/), as repository-relative paths."""
+
+    def derive(root: Path) -> tuple[dict[str, bytes], list[str], list[str]]:
+        writes, deletes, problems = sync.plan(root / "okf-poc" / "kb", root / "knowledge")
+        return (
+            {
+                path.relative_to(root).as_posix(): text.encode("utf-8")
+                for path, text in writes.items()
+            },
+            [path.relative_to(root).as_posix() for path in deletes],
+            list(problems),
+        )
+
+    return derive
+
+
 def build_intake_app(settings: Settings, *, okf_root: Path = OKF_ROOT) -> ASGIApp | None:
     """The intake FastAPI app, or None when it cannot run here (the reason is logged)."""
     if not (okf_root / "okf_tools" / "server.py").is_file():
@@ -110,8 +145,17 @@ def build_intake_app(settings: Settings, *, okf_root: Path = OKF_ROOT) -> ASGIAp
     if str(okf_root) not in sys.path:
         sys.path.insert(0, str(okf_root))
     try:
+        from okf_tools import github_pr
         from okf_tools.server import app as intake_app
     except ImportError as error:  # a missing dependency must not stop the voice agent
         logger.warning("Knowledge intake is off: %s: %s", type(error).__name__, error)
         return None
+    # Intake pull requests also carry the synced knowledge/ files, so their checks pass and a
+    # merge can deploy without a hand-run sync.
+    try:
+        sync = _load_sync()
+    except (OSError, ImportError, SyntaxError) as error:  # intake still works, kb/ only
+        logger.warning("Intake PRs will not sync knowledge/: %s: %s", type(error).__name__, error)
+        sync = None
+    github_pr.DERIVE = knowledge_sync(sync) if sync is not None else None
     return intake_app
