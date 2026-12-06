@@ -73,8 +73,11 @@ jobs:
           git config user.name "okf-approve[bot]"
           git config user.email "okf-approve@users.noreply.github.com"
           git add okf-poc/kb
-          git diff --cached --quiet && { echo "nothing changed"; exit 0; }
+          label() { gh label create kb-approved -R "$REPO" --color 0E8A16 --description "Entries approved with /approve" --force >/dev/null 2>&1 || true
+                    gh pr edit "$PR" -R "$REPO" --add-label kb-approved >/dev/null 2>&1 || true; }
+          git diff --cached --quiet && { echo "nothing changed"; label; exit 0; }
           git commit -q -m "Approve knowledge entries (/approve by @$ACTOR)"
           git push -q
+          label
           { echo "Approved by @$ACTOR:"; echo '```'; cat "$RUNNER_TEMP/approved.txt"; echo '```'; echo "Ready to merge."; } \
             | gh pr comment "$PR" -R "$REPO" --body-file -

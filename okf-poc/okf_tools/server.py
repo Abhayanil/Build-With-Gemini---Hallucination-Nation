@@ -73,7 +73,7 @@ def _entry_json(e) -> dict:
     return {"id": e.id, "type": e.type.value, "title": e.title, "entity": e.entity,
             "effective_from": str(e.effective_from),
             "effective_to": str(e.effective_to) if e.effective_to else None,
-            "status": e.status.value, "owner": e.owner,
+            "status": e.status.value, "owner": e.owner, "source": e.source.doc.rsplit("/", 1)[-1],
             "review_by": str(e.review_by) if e.review_by else None,
             "relations": [{"kind": r.kind.value, "target": r.target} for r in e.relations],
             "facts": [{"key": f.key, "value": f.value, "unit": f.unit, "provenance": f.provenance.value}
@@ -165,6 +165,18 @@ async def intake_bulk(request: Request, files: list[UploadFile] = File(...), req
     except StructurerError as e:  # a batch of one runs without the wrapper
         raise _http_error(e) from e
     return await run_in_threadpool(_keep, it, _requester(request, requester))  # storage may be remote
+
+
+@app.get("/api/submissions")
+def submissions(n: str = "") -> dict:
+    """Stage of the uploader's own PRs (numbers kept by the page): waiting, needs_decision, approved, live..."""
+    try:
+        numbers = list(dict.fromkeys(int(x) for x in n.split(",") if x.strip()))[:20]
+    except ValueError:
+        raise HTTPException(400, "n must be a comma-separated list of pull request numbers") from None
+    if not github_pr.configured():
+        return {"github": False, "submissions": []}
+    return {"github": True, "submissions": github_pr.pr_status(numbers)}
 
 
 @app.post("/api/intake/{iid}/pr")
