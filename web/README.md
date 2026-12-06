@@ -63,6 +63,23 @@ server with `DemoSocket` (`demo.js`). It is for showing the page with no server 
   as "False interruptions"; from the second one the page suggests the Noisy room or Hold
   to talk.
 
+## Sound on phones
+
+Not yet confirmed on a real phone; on one Android phone with Chrome the voice still came
+out of the earpiece before the Android change below, and that change has not been retried.
+
+- **iPhone and iPad.** The agent's voice is fed to an `<audio>` element, which iOS plays
+  as media: on the loudspeaker and not silenced by the ring switch. The page also tells
+  iOS whether it is only playing or also using the microphone (`navigator.audioSession`).
+- **Android.** Chrome puts the phone in call mode, which plays on the earpiece, when a
+  page asks for echo cancellation. So the microphone is opened without it, and the voice
+  follows the media volume. Outside Hold to talk the microphone is shut while the agent
+  speaks and for 0.4 s after, so the agent does not hear itself; to cut in, type or use
+  Hold to talk. Where the browser lists its outputs the page also picks the loudspeaker,
+  unless a headset is connected.
+- **Paused output.** If the browser left the audio paused (a session started with the
+  keyboard's Go key), the next touch or key press starts it.
+
 ## Plan audit trail
 
 Plan cards carry an "Audit trail" button, and Evidence has a box for any plan id. Both read
