@@ -36,7 +36,7 @@
     },
     {
       "id": "09-next",
-      "text": "This is a prototype, so here is what is not built yet. Tickets go to a mock system, not a real one. Returns and reorder workflows are still to come. Next, we pilot with a field team, measure the time saved on each lookup, and grow the knowledge base from the questions Bolo could not answer."
+      "text": "This is a prototype, so here is the future scope. Today, tickets, stock, courier and messages go to mock systems, and sign-in is still to come. Next, we pilot with a field team, measure the time saved on each lookup, and grow the knowledge base from the questions Bolo could not answer."
     },
     {
       "id": "10-close",

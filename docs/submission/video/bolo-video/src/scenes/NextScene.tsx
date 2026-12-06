@@ -47,16 +47,16 @@ const NextSceneInner = () => (
     </Rise>
     <div style={{ display: "flex", gap: 46, marginTop: 56 }}>
       <Rise delay={0.6} style={{ flex: 1 }}>
-        <Column title="Not built yet">
-          <Item>A real ticketing system (mock today)</Item>
-          <Item>Returns and consumables reorder workflows</Item>
-          <Item>Sending the queued customer messages</Item>
+        <Column title="Future scope">
+          <Item>Real ticketing, stock, courier and SMS systems (mocks today)</Item>
+          <Item>Sign-in and per-user access</Item>
+          <Item>A move to the Agent Development Kit</Item>
         </Column>
       </Rise>
-      <Rise delay={8.2} style={{ flex: 1 }}>
+      <Rise delay={9.1} style={{ flex: 1 }}>
         <Column title="Next">
           <Item>Pilot with a field team, measure time saved per lookup</Item>
-          <Item>Measure the cost per resolved query</Item>
+          <Item>Cut the cost per question, measure spoken sessions</Item>
           <Item>Grow the knowledge base from logged content gaps</Item>
         </Column>
       </Rise>
