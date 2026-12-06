@@ -1,0 +1,29 @@
+name: okf-freshness
+# Opens one issue, labelled "stale", for each knowledge entry that is past its review_by date
+# and still served. An entry that already has an open issue gets no second one.
+# See okf-poc/docs/MAINTAINER.md. Has not run yet.
+on:
+  schedule:
+    - cron: "30 3 * * 1" # Mondays 09:00 in India
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  stale:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: okf-poc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip, cache-dependency-path: okf-poc/pyproject.toml}
+      - run: pip install -e .
+      - name: Open issues for stale entries
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPO: ${{ github.repository }}
+        run: python -m okf_tools.freshness kb --open-issues
