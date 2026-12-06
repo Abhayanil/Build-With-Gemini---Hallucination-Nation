@@ -16,5 +16,8 @@ docs
 data/ticketing.db
 data/gaps.jsonl
 knowledge/drafts
-# A separate proof of concept, not part of the app
-okf-poc
+# Of okf-poc, only what the Knowledge page (/intake/) runs: okf/, okf_tools/ and kb/.
+okf-poc/*
+!okf-poc/okf
+!okf-poc/okf_tools
+!okf-poc/kb

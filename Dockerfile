@@ -18,6 +18,12 @@ COPY web ./web
 # index before deploying). If the index is missing, the app builds it when it starts.
 COPY knowledge ./knowledge
 COPY data ./data
+# The Knowledge page (/intake/): okf-poc's upload page, its checks and the knowledge base
+# they compare against (voice_agent/intake.py). No GitHub token is set on the service, so
+# the hosted page drafts, checks and searches but cannot open a pull request.
+COPY okf-poc/okf ./okf-poc/okf
+COPY okf-poc/okf_tools ./okf-poc/okf_tools
+COPY okf-poc/kb ./okf-poc/kb
 RUN uv sync --frozen --no-dev
 
 ENV PATH="/app/.venv/bin:$PATH" \

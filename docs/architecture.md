@@ -177,8 +177,9 @@ What exists:
    and type from `web/intake.css`; a Talk / Knowledge switch in the header joins the two pages). A Gemini text
    call (the structurer) drafts entries from the uploaded document with status forced to
    draft, the bookkeeper checks them against `okf-poc/kb` for conflicts and replaced
-   entries, and the tool opens a pull request. It is not deployed: `okf-poc/` is excluded
-   from the image and from the Cloud Run source upload, so the hosted app has no upload page.
+   entries, and the tool opens a pull request. The image ships
+   `okf-poc/okf`, `okf_tools` and `kb`, so the hosted app has the page too. No GitHub token
+   is set there: it drafts, checks and searches, and pull requests are opened from a local run.
 2. **Review.** A person reviews and merges the pull request. `.github/CODEOWNERS` names the
    owner of `okf-poc/`. CI (`.github/workflows/okf-poc.yml`) runs the OKF tests and
    validates `okf-poc/kb`.
