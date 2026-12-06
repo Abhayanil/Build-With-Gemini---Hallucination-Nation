@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 import chromadb
 from chromadb.api.models.Collection import Collection
 from chromadb.config import Settings as ChromaSettings
 
+from voice_agent.clock import local_today
 from voice_agent.contracts import EntryStatus, KnowledgeEntry, RetrievedChunk
 from voice_agent.kb.chunking import chunk_entry
 from voice_agent.kb.embedders import Embedder
@@ -19,12 +19,17 @@ COLLECTION = "knowledge"
 # Effective windows are stored as yyyymmdd integers so the index can filter on them.
 _ALWAYS = 0
 _NO_END = 99991231
-# "Today" for the people asking: field and support teams in India.
-_LOCAL_TIME = ZoneInfo("Asia/Kolkata")
 
 
 def _day(iso_date: str | None, default: int) -> int:
     return int(date.fromisoformat(iso_date).strftime("%Y%m%d")) if iso_date else default
+
+
+def _iso_date(day: object) -> str | None:
+    """A stored window bound back as an ISO date; None for "always", "no end" or not stored."""
+    if not isinstance(day, int) or day in (_ALWAYS, _NO_END):
+        return None
+    return f"{day // 10000:04d}-{day // 100 % 100:02d}-{day % 100:02d}"
 
 
 class IndexMismatchError(RuntimeError):
@@ -97,7 +102,7 @@ class VectorIndex:
         filters: list[dict[str, object]] = [{"category": category}] if category else []
         # An index built before entries had effective windows has nothing to filter on.
         if (collection.metadata or {}).get("windows"):
-            day = int((as_of or datetime.now(_LOCAL_TIME).date()).strftime("%Y%m%d"))
+            day = int((as_of or local_today()).strftime("%Y%m%d"))
             filters += [{"eff_from": {"$lte": day}}, {"eff_to": {"$gte": day}}]
         where = {"$and": filters} if len(filters) > 1 else (filters[0] if filters else None)
         result = collection.query(
@@ -118,6 +123,8 @@ class VectorIndex:
                 path=str(meta["path"]),
                 source_type=str(meta.get("source_type") or "document"),
                 source_ref=str(meta.get("source_ref") or ""),
+                effective_from=_iso_date(meta.get("eff_from")),
+                effective_to=_iso_date(meta.get("eff_to")),
                 text=document,
                 # Cosine distance is 1 - similarity; negative similarity counts as no match.
                 score=min(1.0, max(0.0, 1.0 - distance)),

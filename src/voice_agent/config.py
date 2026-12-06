@@ -17,10 +17,11 @@ class Settings(BaseSettings):
     google_genai_use_vertexai: bool = False
     google_cloud_project: str = ""
     google_cloud_location: str = "us-central1"
-    # Vertex AI serves models in different places, so the text and Live models can
-    # use their own region. asia-south1 (Mumbai) is the fastest text endpoint from India.
-    # Empty means "use google_cloud_location".
+    # Vertex AI serves models in different places, so the text, embedding and Live models
+    # can use their own region. asia-south1 (Mumbai) is the nearest endpoint to users in
+    # India. Empty means "use google_cloud_location".
     text_location: str = "asia-south1"
+    embedding_location: str = "asia-south1"
     live_location: str = ""
 
     # Option B: Gemini Developer API key (AI Studio).

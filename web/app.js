@@ -406,6 +406,27 @@ const SOURCE_KINDS = { document: "Document", ticket: "Ticket", wiki: "Wiki", cha
 // answer's chip; the next `sources` or `gap` frame brings it back to the latest.
 const panel = { latest: [], shown: null };
 
+/** "2026-12-31" as "31 Dec 2026"; "" for anything that is not an ISO date. */
+function formatDay(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str(value));
+  if (!match) return "";
+  const day = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  try {
+    return day.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  } catch (_) {
+    return match[0];
+  }
+}
+
+/** When the entry applies: "valid from 1 Jan 2027" if it has not started, else "valid until ...". */
+function validity(source) {
+  const from = str(source.effective_from);
+  const today = new Date().toISOString().slice(0, 10);
+  if (formatDay(from) && from > today) return `valid from ${formatDay(from)}`;
+  const until = formatDay(source.effective_to);
+  return until ? `valid until ${until}` : "";
+}
+
 function fillSources(list, isLatest) {
   dom.sources.replaceChildren();
   panel.shown = list;
@@ -417,7 +438,7 @@ function fillSources(list, isLatest) {
     const meta = el("span", "source-meta");
     const kind = SOURCE_KINDS[str(source.source_type)];
     const ref = str(source.source_ref);
-    const parts = [kind && ref ? `${kind} ${ref}` : kind || ref, source.version ? `v${str(source.version)}` : ""];
+    const parts = [kind && ref ? `${kind} ${ref}` : kind || ref, source.version ? `v${str(source.version)}` : "", validity(source)];
     // Only approved entries are indexed, so every source shown here is approved.
     meta.append(parts.filter(Boolean).join(" · "), parts.some(Boolean) ? " · " : "", el("span", "ok", "approved"));
     item.append(meta);

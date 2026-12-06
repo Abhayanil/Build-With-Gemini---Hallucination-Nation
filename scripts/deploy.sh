@@ -24,7 +24,8 @@ cd "$(dirname "$0")/.."
 uv run python scripts/validate_kb.py
 # Never ship knowledge that has drifted from the OKF knowledge base.
 uv run python scripts/sync_okf.py --check
-uv run python scripts/build_index.py
+# The service embeds questions with Vertex AI, so an index built offline would be useless.
+uv run python scripts/build_index.py --require-gemini
 
 # --timeout 300: a voice session is one long request; it must outlast MAX_SESSION_SECONDS.
 gcloud run deploy "$SERVICE" \
@@ -37,4 +38,4 @@ gcloud run deploy "$SERVICE" \
   --max-instances 2 \
   --memory 1Gi \
   --timeout 300 \
-  --set-env-vars "GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_PROJECT=${PROJECT},GOOGLE_CLOUD_LOCATION=${LIVE_REGION:-us-central1},TEXT_LOCATION=${TEXT_REGION:-asia-south1},STORAGE_BACKEND=firestore,MAX_SESSION_SECONDS=${MAX_SESSION_SECONDS:-180}"
+  --set-env-vars "GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_PROJECT=${PROJECT},GOOGLE_CLOUD_LOCATION=${LIVE_REGION:-us-central1},TEXT_LOCATION=${TEXT_REGION:-asia-south1},EMBEDDING_LOCATION=${EMBEDDING_REGION:-asia-south1},STORAGE_BACKEND=firestore,MAX_SESSION_SECONDS=${MAX_SESSION_SECONDS:-180}"

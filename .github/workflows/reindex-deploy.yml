@@ -1,0 +1,82 @@
+name: reindex-and-deploy
+# Rebuilds the search index from the approved knowledge and deploys it to Cloud Run, so a
+# merged knowledge change is spoken without anyone running scripts/deploy.sh by hand.
+#
+# It signs in to Google Cloud with Workload Identity Federation (no stored key). Until the
+# repository variables below are set (docs/deploy.md, "Automatic reindex and deploy"), the
+# deploy job is skipped and the run stays green.
+on:
+  push:
+    branches: [main]
+    paths: ["okf-poc/kb/**", "knowledge/**"]
+  schedule:
+    # 00:10 in India (18:40 UTC). The index already filters entries by date, so this is a
+    # safety net: it picks up a merge whose deploy failed and proves the pipeline still works.
+    - cron: "40 18 * * *"
+  workflow_dispatch:
+
+# One deploy at a time; a newer run waits instead of cancelling one that is half way.
+concurrency:
+  group: reindex-and-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  setup-check:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        env:
+          GCP_PROJECT: ${{ vars.GCP_PROJECT }}
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_DEPLOY_SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+        run: |
+          missing=""
+          for name in GCP_PROJECT GCP_WORKLOAD_IDENTITY_PROVIDER GCP_DEPLOY_SERVICE_ACCOUNT; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice title=Reindex and deploy skipped::Repository variables not set:$missing. See docs/deploy.md."
+            echo "Skipped: repository variables not set:$missing. See docs/deploy.md." >> "$GITHUB_STEP_SUMMARY"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    needs: setup-check
+    # Only main is ever deployed, also when the workflow is started by hand.
+    if: needs.setup-check.outputs.ready == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # lets the job ask GitHub for the token that Google Cloud trusts
+    env:
+      PROJECT: ${{ vars.GCP_PROJECT }}
+      REGION: ${{ vars.GCP_REGION || 'asia-south1' }}
+      SERVICE: ${{ vars.CLOUD_RUN_SERVICE || 'voice-agent' }}
+      ACCESS: ${{ vars.DEPLOY_ACCESS || 'public' }}
+      # scripts/build_index.py reads these: embed with Vertex AI, the same as the service.
+      GOOGLE_GENAI_USE_VERTEXAI: "true"
+      GOOGLE_CLOUD_PROJECT: ${{ vars.GCP_PROJECT }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with: {enable-cache: true}
+      - run: uv sync --frozen
+      # The scheduled run deploys whatever is on main, so check it first.
+      - run: uv run pytest -q
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+      # Validates the entries, checks them against okf-poc/kb, rebuilds the index and
+      # deploys. If any step fails, the revision that is serving stays as it is.
+      - name: Validate, reindex and deploy
+        run: scripts/deploy.sh

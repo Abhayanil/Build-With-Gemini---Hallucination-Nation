@@ -40,6 +40,19 @@ Rules:
 - Captured tips are written to `knowledge/drafts/` with `status: draft` and never indexed.
 - An approved entry with `effective_from` / `effective_to` is spoken only on the days inside
   that window. A new price list can be approved ahead of time and takes over on its start date.
+- "The day" is today in India (Asia/Kolkata) unless the question is about another date; see
+  `as_of` under [Agent tools](#agent-tools-live-model-function-calls).
+- When an entry used for an answer stops applying within 60 days, the entry that replaces it
+  is looked up too, so the answer can add what changes and when: "38,000 now; 41,500 from
+  1 January 2027". An entry that is not yet in force is never the whole answer.
+
+### Search (Python)
+
+`KnowledgeBase.search(query, *, top_k, category, whole_entries, as_of)` returns
+`RetrievedChunk`s. `as_of` is a `datetime.date`; `None` means today in India. Each chunk, and
+each `Source` built from it, carries the entry's `effective_from` and `effective_to` as ISO
+dates, or `null` where the entry has no start or no end. Both fields are optional and default
+to `null`, so code written before them keeps working.
 
 ### Entries that come from the OKF knowledge base
 
@@ -88,7 +101,7 @@ Endpoint: `GET /ws/live` (WebSocket).
 | text | `{"type": "interrupted"}`. User barged in; the client must drop queued audio at once. |
 | text | `{"type": "turn_complete"}` |
 | text | `{"type": "tool", "name": "...", "status": "started" \| "done" \| "failed"}` |
-| text | `{"type": "sources", "sources": [{"entry_id", "title", "version", "path", "source_type", "source_ref"}]}` |
+| text | `{"type": "sources", "sources": [{"entry_id", "title", "version", "path", "source_type", "source_ref", "effective_from", "effective_to"}]}`. `effective_from` and `effective_to` are ISO dates (`"2026-12-31"`) or `null`; the page shows them as "valid until 31 Dec 2026", or "valid from ..." for an entry that has not started. |
 | text | `{"type": "confirm", "id": "...", "kind": "ticket" \| "fault", "details": {...}, "expires_in": 120}`. The agent proposes a write. Nothing is saved until the user says yes or the browser answers with a `confirm` frame. A new `confirm` replaces the previous one. |
 | text | `{"type": "confirm_done", "id": "...", "outcome": "confirmed" \| "declined" \| "expired"}`. That proposal is closed. |
 | text | `{"type": "action", "kind": "ticket" \| "fault", "record": {...}}`. A confirmed action was taken. |
@@ -102,7 +115,7 @@ Endpoint: `GET /ws/live` (WebSocket).
 
 | Tool | Purpose |
 | --- | --- |
-| `answer_from_knowledge(question)` | Retrieve, synthesise and verify. Returns a `GroundedAnswer`. The model speaks only this answer, in the user's language, or says it does not know. |
+| `answer_from_knowledge(question, as_of?)` | Retrieve, synthesise and verify. Returns a `GroundedAnswer`. The model speaks only this answer, in the user's language, or says it does not know. `as_of` (`YYYY-MM-DD`, optional) is the date the answer must be valid for; left out, it is today in India. The system prompt states today's date so the model can turn "from January" into a date. A value that is not a date fails the call instead of being answered for today. |
 | `create_ticket(summary, description, customer, priority)` | Only after a spoken read-back and an explicit yes. |
 | `log_device_fault(device_id, fault_code, description, location)` | Only after a spoken read-back and an explicit yes. |
 | `capture_tip(text)` | Save a spoken tip as a draft entry for review. |

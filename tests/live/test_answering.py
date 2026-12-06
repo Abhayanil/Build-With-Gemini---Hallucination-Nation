@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+from datetime import date
+
 from conftest import DRAFT_OK, VERIFIED, FakeKB, FakeTextModel, chunk
 
 from voice_agent.live import GroundedAnswerer
 
+TODAY = date(2026, 12, 6)
 
-async def ask(kb: FakeKB, model: FakeTextModel):
-    return await GroundedAnswerer(kb, model).answer(
-        "What is the return window?", language="hi", session_id="s1"
+
+async def ask(kb: FakeKB, model: FakeTextModel, as_of: date | None = None):
+    return await GroundedAnswerer(kb, model, today=lambda: TODAY).answer(
+        "What is the return window?", language="hi", session_id="s1", as_of=as_of
     )
 
 
@@ -77,3 +81,121 @@ async def test_text_model_failure_is_an_honest_unknown(kb: FakeKB):
     result = await ask(kb, FakeTextModel(RuntimeError("boom")))
     assert result.answered is False
     assert len(kb.gaps) == 1
+
+
+async def test_searches_for_today_unless_another_day_is_asked_for(kb: FakeKB):
+    await ask(kb, FakeTextModel(DRAFT_OK, VERIFIED))
+    await ask(kb, FakeTextModel(DRAFT_OK, VERIFIED), as_of=date(2027, 2, 1))
+
+    assert kb.searched_days == [TODAY, date(2027, 2, 1)]
+
+
+async def test_sources_and_passages_carry_the_effective_window():
+    kb = FakeKB([chunk("price-q4", effective_from="2026-10-01", effective_to="2027-06-30")])
+    model = FakeTextModel(DRAFT_OK, VERIFIED)
+
+    result = await ask(kb, model)
+
+    source = result.sources[0]
+    assert (source.effective_from, source.effective_to) == ("2026-10-01", "2027-06-30")
+    # The drafter is told the day it answers for and how long the passage applies. The
+    # end is more than the notice period away, so nothing else is looked up.
+    assert "must be right on 6 December 2026" in model.prompts[0]
+    assert "in force until 30 June 2027)" in model.prompts[0]
+    assert kb.searched_days == [TODAY]
+
+
+async def test_an_entry_ending_soon_is_answered_with_what_replaces_it():
+    current = chunk("price-q4", text="Price: 38000.", effective_to="2026-12-31")
+    care = chunk("care-notes")
+    kb = FakeKB([current, care])
+    successor = chunk("price-q1", text="Price: 41500.", effective_from="2027-01-01")
+    kb.on_day["2027-01-01"] = [successor, care]
+    answer = "It is 38000 now and 41500 from 1 January 2027."
+    model = FakeTextModel(
+        {"answerable": True, "answer": answer, "used_passage_ids": ["P1", "P3"]}, VERIFIED
+    )
+
+    result = await ask(kb, model)
+
+    # Searched again for the day after the current price ends.
+    assert kb.searched_days == [TODAY, date(2027, 1, 1)]
+    draft, verify = model.prompts
+    # The successor is added once, marked as not yet applying; the entry in force on both
+    # days is not repeated.
+    assert "[P3] Price Q1" in draft and "[P4]" not in draft
+    assert "NOT IN FORCE on 6 December 2026: applies only from 1 January 2027" in draft
+    assert "in force until 31 December 2026" in draft
+    # The verifier sees the same marking, so the change date is checked like any fact.
+    assert "applies only from 1 January 2027" in verify
+    assert result.answered is True and result.answer == answer
+    assert [(s.entry_id, s.effective_from, s.effective_to) for s in result.sources] == [
+        ("price-q4", None, "2026-12-31"),
+        ("price-q1", "2027-01-01", None),
+    ]
+
+
+async def test_an_answer_built_only_on_a_future_entry_is_refused():
+    kb = FakeKB([chunk("price-q4", effective_to="2026-12-31")])
+    kb.on_day["2027-01-01"] = [chunk("price-q1", effective_from="2027-01-01")]
+    model = FakeTextModel({**DRAFT_OK, "used_passage_ids": ["P2"]}, VERIFIED)
+
+    result = await ask(kb, model)
+
+    assert result.answered is False and "not yet in force" in result.reason
+    assert len(model.prompts) == 1  # refused before the verifier is asked
+    assert len(kb.gaps) == 1
+
+
+async def test_a_question_about_a_later_day_is_answered_from_that_days_entries():
+    kb = FakeKB([chunk("price-q4", effective_to="2026-12-31")])
+    kb.on_day["2027-01-15"] = [chunk("price-q1", effective_from="2027-01-01")]
+    model = FakeTextModel(DRAFT_OK, VERIFIED)
+
+    result = await ask(kb, model, as_of=date(2027, 1, 15))
+
+    # On that day the entry is in force: it is the answer, not a notice of a change.
+    assert result.answered is True
+    assert [s.entry_id for s in result.sources] == ["price-q1"]
+    assert "NOT IN FORCE" not in model.prompts[0].split("Passages:")[1]
+    assert "must be right on 15 January 2027" in model.prompts[0]
+
+
+async def test_a_failed_look_ahead_does_not_cost_the_answer():
+    class FailsOnLaterDays(FakeKB):
+        def search(self, query, *, as_of=None, **kwargs):
+            if as_of != TODAY:
+                raise RuntimeError("embedding service is down")
+            return super().search(query, as_of=as_of, **kwargs)
+
+    kb = FailsOnLaterDays([chunk("price-q4", effective_to="2026-12-31")])
+
+    result = await ask(kb, FakeTextModel(DRAFT_OK, VERIFIED))
+
+    assert result.answered is True
+    assert kb.gaps == []
+
+
+async def test_repository_price_question_gets_next_quarters_price_as_a_notice(tmp_path):
+    """End to end over the real entries (offline embedder): Q4 answers, Q1 is the notice."""
+    from pathlib import Path
+
+    from voice_agent.kb import HashingEmbedder, LocalKnowledgeBase
+
+    knowledge = Path(__file__).resolve().parents[2] / "knowledge"
+    kb = LocalKnowledgeBase(knowledge, tmp_path, HashingEmbedder())
+    kb.rebuild_index()
+    model = FakeTextModel(DRAFT_OK, VERIFIED)
+    # Lexical scores are lower than Gemini's, hence the lower bar.
+    answerer = GroundedAnswerer(kb, model, min_score=0.2, today=lambda: TODAY)
+
+    await answerer.answer("Vireo ECG-3 list price", language="en", session_id="s1")
+
+    headers = [line for line in model.prompts[0].splitlines() if line.startswith("[P")]
+    assert headers[0].startswith("[P1] Vireo ECG-3 list price 2026 Q4")
+    assert headers[0].endswith("in force until 31 December 2026)")
+    upcoming = [line for line in headers if "Vireo ECG-3 list price 2027 Q1" in line]
+    assert len(upcoming) == 1
+    assert upcoming[0].endswith(
+        "NOT IN FORCE on 6 December 2026: applies only from 1 January 2027)"
+    )
