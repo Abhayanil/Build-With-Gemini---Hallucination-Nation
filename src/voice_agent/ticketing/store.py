@@ -66,6 +66,20 @@ def parse_id(prefix: str, record_id: str) -> int | None:
     return int(digits)
 
 
+# Larger than any row number, for "no upper bound" in a page query.
+NO_BOUND = 2**62
+
+
+def before_seq(prefix: str, before: str | None) -> int:
+    """The row number a page must stay below. Raises ValueError for a malformed id."""
+    if before is None:
+        return NO_BOUND
+    seq = parse_id(prefix, before)
+    if seq is None:
+        raise ValueError(f"{before!r} is not a {prefix} id")
+    return seq
+
+
 def new_ticket(data: TicketCreate) -> Ticket:
     """A ticket stamped with the current time; the store fills in the id."""
     return Ticket(**data.model_dump(), id="", created_at=datetime.now(UTC))
@@ -140,6 +154,11 @@ class SqliteTicketStore:
             rows = self._conn.execute("SELECT * FROM tickets ORDER BY seq DESC").fetchall()
         return [_ticket_from_row(row) for row in rows]
 
+    def page_tickets(self, limit: int, before: str | None = None) -> list[Ticket]:
+        """Up to `limit` tickets, newest first, older than the ticket with id `before`."""
+        rows = self._page("tickets", TICKET_PREFIX, limit, before)
+        return [_ticket_from_row(row) for row in rows]
+
     def update_ticket(
         self, ticket_id: str, *, status: str | None = None, note: str | None = None
     ) -> Ticket | None:
@@ -197,6 +216,20 @@ class SqliteTicketStore:
         with self._lock:
             rows = self._conn.execute("SELECT * FROM faults ORDER BY seq DESC").fetchall()
         return [_fault_from_row(row) for row in rows]
+
+    def page_faults(self, limit: int, before: str | None = None) -> list[DeviceFault]:
+        """Up to `limit` faults, newest first, older than the fault with id `before`."""
+        rows = self._page("faults", FAULT_PREFIX, limit, before)
+        return [_fault_from_row(row) for row in rows]
+
+    def _page(self, table: str, prefix: str, limit: int, before: str | None) -> list[sqlite3.Row]:
+        # `table` is one of two fixed names from this class, never a caller's text.
+        seq = before_seq(prefix, before)
+        with self._lock:
+            return self._conn.execute(
+                f"SELECT * FROM {table} WHERE seq < ? ORDER BY seq DESC LIMIT ?",
+                (seq, max(0, limit)),
+            ).fetchall()
 
 
 def _ticket_from_row(row: sqlite3.Row) -> Ticket:

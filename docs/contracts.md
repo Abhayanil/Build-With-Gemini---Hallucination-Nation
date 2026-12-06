@@ -190,6 +190,22 @@ plan's start. Hand-written entries have no OKF facts yet, so their numbers are m
 record's version or numbers differ from its entry. A record in `facts.json` replaces a seed
 record with the same `entry_id`.
 
+## Ticketing REST routes
+
+| Route | Returns |
+| --- | --- |
+| `GET /api/tickets?limit=50&before=TKT-0042` | One page of tickets, newest first, as a JSON list. |
+| `GET /api/faults?limit=50&before=FLT-0042` | One page of device faults, newest first, as a JSON list. |
+| `GET /api/tickets/{id}`, `GET /api/faults/{id}` | One record, or 404. |
+| `POST /api/tickets`, `POST /api/faults` | Create a record (201). |
+
+Paging: `limit` is 1 to 200 and defaults to 50; anything else is a 422. When older records
+remain, the response carries an `X-Next-Cursor` header holding the id of the last record on
+the page; pass it as `before` to get the next page. No header means that was the last page.
+A `before` that is not an id of that kind is a 400. The body is a plain list, as it was
+before the routes were paged, so a client that ignores the header still works and sees the
+newest 50.
+
 ## Workflow REST routes (read-only)
 
 | Route | Returns |
