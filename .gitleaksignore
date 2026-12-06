@@ -1,0 +1,2 @@
+# False positive: the OKF fact key discount_percent_pulse_3 (a discount percentage) matched generic-api-key.
+fa57541c480342aba7753d09e6c1d9fd539fc877:okf-poc/kb/pricing_scheme/scheme-cardiora-rural-phc-2026.md:generic-api-key:27
