@@ -26,8 +26,20 @@ Output positions are computed as exact fractions of the input rate, so
 44.1 kHz and other non-integer ratios work and nothing drifts over a long
 session. Samples are packed as 16-bit little-endian PCM in 20 ms chunks (640
 bytes) and sent as binary frames once the server has sent `ready`. If the
-socket backs up beyond 256 kB, microphone chunks are dropped rather than
-delayed.
+socket backs up beyond 64 kB (two seconds of audio), microphone chunks are
+dropped rather than delayed.
+
+**Voice gate.** When `ready` says `"vad_gate": true`, `VoiceGate` in
+`audio-capture.js` decides which chunks are sent: speech, the 400 ms before it
+and the 1.5 s after it, then an `audio_end` frame and nothing until someone
+speaks again. The level a chunk must reach follows the room's noise floor, and
+is higher while the agent is talking so its echo does not open the gate. The
+1.5 s must stay longer than the server's end-of-speech silence (900 ms in the
+noisy profile), because the server still decides where a turn ends.
+
+**Hold to talk.** In the `ptt` profile a second button appears. Audio is sent
+only while it is held (plus 300 ms, so the last word is not cut), between
+`activity_start` and `activity_end`. Pressing it silences the agent at once.
 
 **Playback.** Each binary frame (PCM16 LE mono 24 kHz) becomes an
 `AudioBuffer` scheduled at the end of the previous one on a 24 kHz
@@ -41,14 +53,21 @@ and the worklet.
 
 ## Behaviour worth knowing
 
-- The language choice is sent once, in the `start` frame, so it is locked while
-  a session is live.
+- The language and the room (voice profile) are sent once, in the `start`
+  frame, so they are locked while a session is live.
+- If the connection drops and the server had sent a `resumption` handle, the
+  page reopens it (after 0.5, 1, 2, 4 and 8 seconds) and sends the handle, so
+  the conversation carries on. An open confirmation card is closed, because the
+  server no longer holds it. A server `error` is never followed by a reconnect.
+- On a `holding` frame the page plays a quiet tone every 1.5 s until the agent
+  speaks, so a lookup is never waited for in silence.
 - `transcript` frames are deltas: chunks are appended to the open bubble for
   that role until `final`, `turn_complete`, `interrupted` or a transcript from
   the other role closes it.
 - If the microphone is blocked or missing, the session still connects and the
   text box works; the agent's replies are still spoken.
-- A server `error` followed by a socket close, or an unexpected close, ends the
+- A server `error` followed by a socket close, or an unexpected close that
+  cannot be resumed, ends the
   session and shows the reason. Tap the button to start again; no reload needed.
 - All server-provided text is written with `textContent`.
 

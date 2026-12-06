@@ -72,8 +72,10 @@ Endpoint: `GET /ws/live` (WebSocket).
 
 | Frame | Payload |
 | --- | --- |
-| text | `{"type": "start", "language": "hi"}`. First frame. `language` is a hint: `hi`, `kn`, `ta`, `en` or `auto`. |
-| binary | Microphone audio: raw PCM, 16-bit little-endian, mono, 16 kHz. Any chunk size. |
+| text | `{"type": "start", "language": "hi", "profile": "noisy", "resume": "..."}`. First frame. `language` is a hint: `hi`, `kn`, `ta`, `en` or `auto`. `profile` is optional: `quiet`, `noisy` or `ptt` (hold-to-talk); without it the server uses `VOICE_PROFILE`. `resume` is optional: the latest `resumption` handle of a session whose connection dropped, to carry that conversation on. |
+| binary | Microphone audio: raw PCM, 16-bit little-endian, mono, 16 kHz. Any chunk size. In the `ptt` profile, audio outside `activity_start` ... `activity_end` is dropped. |
+| text | `{"type": "audio_end"}`. The client's voice gate closed: no audio follows until someone speaks again. Sent only when `ready` had `"vad_gate": true`. |
+| text | `{"type": "activity_start"}` and `{"type": "activity_end"}`. The hold-to-talk button went down or up; the audio between them is one utterance, and `activity_start` interrupts the agent. Ignored outside the `ptt` profile. |
 | text | `{"type": "text", "text": "..."}`. Typed question (debugging aid). At most 500 characters; a longer one is dropped and answered with a `notice`. |
 | text | `{"type": "confirm", "id": "...", "accept": true \| false}`. The Confirm or Cancel button for the open proposal with that id. |
 | text | `{"type": "end"}`. Close the session. |
@@ -82,7 +84,10 @@ Endpoint: `GET /ws/live` (WebSocket).
 
 | Frame | Payload |
 | --- | --- |
-| text | `{"type": "ready", "session_id": "..."}`. Session is live; start streaming audio. |
+| text | `{"type": "ready", "session_id": "...", "profile": "auto" \| "quiet" \| "noisy" \| "ptt", "vad_gate": false}`. Session is live; start streaming audio. `profile` is the one in force. `vad_gate` true asks the client to send audio only around speech and to say `audio_end` when it stops. |
+| text | `{"type": "resumption", "handle": "..."}`. The newest handle for this conversation. Keep only the latest; send it as `resume` in `start` to come back after a dropped connection. |
+| text | `{"type": "status", "state": "reconnecting" \| "resumed"}`. The server lost its connection to the model and is resuming the conversation; audio and typed text sent in between are not delivered. |
+| text | `{"type": "holding"}`. A knowledge lookup started without the agent saying a holding phrase: the client plays a short tone until agent audio arrives. Sent only with `HOLDING_GUARD=tone`. |
 | binary | Agent audio: raw PCM, 16-bit little-endian, mono, 24 kHz. |
 | text | `{"type": "transcript", "role": "user" \| "agent", "text": "...", "final": false}`. `text` is an incremental chunk: append it to the current utterance for that role until `final` is true. |
 | text | `{"type": "interrupted"}`. User barged in; the client must drop queued audio at once. |
@@ -94,7 +99,31 @@ Endpoint: `GET /ws/live` (WebSocket).
 | text | `{"type": "action", "kind": "ticket" \| "fault", "record": {...}}`. A confirmed action was taken. |
 | text | `{"type": "gap", "question": "..."}`. An unanswered question was logged. |
 | text | `{"type": "notice", "message": "..."}`. Something the user should see; the session carries on. |
-| text | `{"type": "error", "message": "..."}`. Sent before the server closes the socket on a failure. |
+| text | `{"type": "error", "message": "..."}`. Sent before the server closes the socket on a failure, at the session time limit, and after `IDLE_CLOSE_SECONDS` without activity. A client must not reconnect after an `error`. |
+
+### Voice profiles
+
+The profile sets the Live API's turn detection (`RealtimeInputConfig`) for the session.
+
+| Profile | Start / end sensitivity | Prefix padding | Silence that ends a turn | For |
+| --- | --- | --- | --- | --- |
+| `auto` | Live API defaults | default | default | The server default unless `VOICE_PROFILE` says otherwise |
+| `quiet` | high / high | 100 ms | 600 ms | A desk or a headset |
+| `noisy` | low / low | 300 ms | 900 ms | Clinics, workshops, roadsides: a cough does not interrupt, a pause while reading a serial does not end the turn |
+| `ptt` | detection off | n/a | n/a | Hold-to-talk: the client marks each utterance |
+
+### Reconnecting
+
+Two connections can drop, and each is resumed with the Live API's session resumption handle:
+
+- **Server to model** (a `GoAway` before the model service recycles the connection, or a
+  drop). The server opens a new connection with the latest handle, waiting 0.5, 1, 2, 4 and
+  8 seconds between failed tries, and tells the browser with `status`. After a `GoAway` it
+  moves between turns, so an answer is not cut off. The browser's socket stays open and the
+  session keeps its id, its pending confirmation and its time limit.
+- **Browser to server.** The browser reopens `/ws/live` with the same waits and sends the
+  handle as `resume`. This is a new server session (new id, new time limit) on the same
+  conversation: a confirmation that was pending is dropped, never saved.
 
 ## Agent tools (Live model function calls)
 

@@ -4,15 +4,28 @@
 // Every string that comes from the server is written with textContent. Nothing
 // from the network is ever parsed as HTML.
 
-import { MicCapture, MicError, pcmPeak } from "./audio-capture.js";
+import { MicCapture, MicError, VoiceGate, pcmPeak } from "./audio-capture.js";
 import { PcmPlayer } from "./audio-player.js";
 
 const READY_TIMEOUT_MS = 15000;
-const MAX_BUFFERED_BYTES = 256 * 1024; // drop mic audio rather than lag behind
+// Drop mic audio rather than lag behind: 64 kB is two seconds of 16 kHz PCM.
+const MAX_BUFFERED_BYTES = 64 * 1024;
 const VOICE_PEAK = 0.06; // mic peak above this counts as the user speaking
 const MAX_TRANSCRIPT_ITEMS = 200;
 const MAX_ACTIONS = 50;
 const LANGUAGES = ["auto", "hi", "kn", "ta", "en"];
+// Voice profiles the server knows. "" lets the server use its own default.
+const PROFILES = ["", "quiet", "noisy", "ptt"];
+// Hold-to-talk: keep sending a little after release so the last word is not cut,
+// and treat a very short tap as a short hold.
+const PTT_TAIL_MS = 300;
+const PTT_MIN_HOLD_MS = 250;
+// Waits before each try to reopen a dropped connection with the session's
+// resumption handle. After the last one the session ends with an error.
+const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000];
+// Tone that covers a knowledge lookup the agent started without speaking.
+const HOLDING_TONE_EVERY_MS = 1500;
+const HOLDING_TONE_MAX = 8;
 
 const $ = (id) => document.getElementById(id);
 const dom = {
@@ -38,6 +51,8 @@ const dom = {
   actionsCount: $("actions-count"),
   talk: $("talk"),
   talkLabel: $("talk-label"),
+  hold: $("hold"),
+  profile: $("profile"),
   status: $("status"),
   ask: $("ask"),
   askInput: $("ask-input"),
@@ -100,6 +115,7 @@ const UI = {
   idle: { status: "Tap to talk", conn: "Not connected", label: "Start talking" },
   error: { status: "Tap to try again", conn: "Not connected", label: "Start again" },
   connecting: { status: "Connecting…", conn: "Connecting…", label: "Cancel" },
+  reconnecting: { status: "Reconnecting…", conn: "Reconnecting…", label: "Stop" },
   listening: { status: "Listening", conn: "Live", label: "Stop" },
   speaking: { status: "Agent speaking. Just talk to interrupt.", conn: "Live", label: "Stop" },
   micoff: { status: "Microphone is off. Type your question.", conn: "Live, microphone off", label: "Stop" },
@@ -108,6 +124,7 @@ const UI = {
 function currentState() {
   const s = session;
   if (!s) return failed ? "error" : "idle";
+  if (s.reconnecting) return "reconnecting";
   if (!s.ready) return "connecting";
   if (s.player.playing) return "speaking";
   if (s.mic === "on") return "listening";
@@ -115,16 +132,28 @@ function currentState() {
   return "micoff";
 }
 
+/** Status line for a hold-to-talk session, or "" when the usual one applies. */
+function holdStatus(s, state) {
+  if (!s || s.profile !== "ptt" || s.mic !== "on") return "";
+  if (s.holding) return "Listening. Release when you are done.";
+  if (state === "speaking") return "Agent speaking. Hold the button to interrupt.";
+  return state === "listening" ? "Hold the button and speak." : "";
+}
+
 function render() {
   const state = currentState();
   const ui = UI[state];
+  const s = session;
   dom.body.dataset.state = state;
-  dom.status.textContent = ui.status;
+  dom.status.textContent = holdStatus(s, state) || ui.status;
   dom.conn.textContent = ui.conn;
   dom.talkLabel.textContent = ui.label;
-  dom.talk.setAttribute("aria-pressed", session ? "true" : "false");
-  // The language is a hint sent in the start frame, so it is fixed per session.
-  dom.langs.disabled = Boolean(session);
+  dom.talk.setAttribute("aria-pressed", s ? "true" : "false");
+  // Language and profile are sent in the start frame, so they are fixed per session.
+  dom.langs.disabled = Boolean(s);
+  dom.profile.disabled = Boolean(s);
+  dom.hold.hidden = !(s && s.ready && s.profile === "ptt" && s.mic === "on");
+  dom.hold.classList.toggle("is-held", Boolean(s && s.holding));
   if (state !== "listening") dom.talk.style.removeProperty("--level");
 }
 
@@ -170,6 +199,32 @@ dom.langs.addEventListener("change", () => {
   dom.langMenu.open = false;
   try {
     localStorage.setItem("voice-agent.language", selectedLanguage());
+  } catch (_) {
+    /* storage blocked */
+  }
+});
+
+// --------------------------------------------------------------------------
+// Voice profile (quiet room, noisy room, hold-to-talk)
+// --------------------------------------------------------------------------
+
+function selectedProfile() {
+  return PROFILES.includes(dom.profile.value) ? dom.profile.value : "";
+}
+
+function restoreProfile() {
+  let saved = null;
+  try {
+    saved = localStorage.getItem("voice-agent.profile");
+  } catch (_) {
+    /* storage blocked */
+  }
+  if (PROFILES.includes(saved)) dom.profile.value = saved;
+}
+
+dom.profile.addEventListener("change", () => {
+  try {
+    localStorage.setItem("voice-agent.profile", selectedProfile());
   } catch (_) {
     /* storage blocked */
   }
@@ -615,7 +670,6 @@ function start() {
     render();
     return;
   }
-  ws.binaryType = "arraybuffer";
 
   const s = {
     ws,
@@ -632,8 +686,25 @@ function start() {
     lastVoiceAt: 0,
     agentTurnOpen: false,
     latencies: [],
+    // What the start frame asks for. Kept so a reconnect asks for the same.
+    language: selectedLanguage(),
+    wantedProfile: selectedProfile(),
+    // What the server answered in `ready`.
+    profile: "",
+    gate: null, // VoiceGate when the server turned the client voice gate on
+    // Hold-to-talk button state.
+    holding: false,
+    holdAt: 0,
+    holdTimer: 0,
+    // Reconnecting, here or between the server and the model.
+    reconnecting: false,
+    resumeHandle: "",
+    retries: 0,
+    retryTimer: 0,
+    toneTimer: 0,
   };
   session = s;
+  wireSocket(s, ws);
   trace.run();
 
   capture = new MicCapture({
@@ -670,52 +741,214 @@ function start() {
     },
   );
 
+  render();
+}
+
+/**
+ * Make `ws` the session's socket and listen to it. Used for the first
+ * connection and for each reconnect; events from an older socket are ignored.
+ */
+function wireSocket(s, ws) {
+  ws.binaryType = "arraybuffer";
+  s.ws = ws;
+  const current = () => session === s && s.ws === ws;
+
+  window.clearTimeout(s.readyTimer);
   s.readyTimer = window.setTimeout(() => {
-    if (session === s && !s.ready) fail(s, "The agent did not respond. Check your connection and try again.");
+    if (current() && !s.ready) fail(s, "The agent did not respond. Check your connection and try again.");
   }, READY_TIMEOUT_MS);
 
   ws.addEventListener("open", () => {
-    sendJson(s, { type: "start", language: selectedLanguage() });
+    if (!current()) return;
+    const frame = { type: "start", language: s.language };
+    if (s.wantedProfile) frame.profile = s.wantedProfile;
+    if (s.resumeHandle) frame.resume = s.resumeHandle;
+    sendJson(s, frame);
   });
   ws.addEventListener("message", (event) => {
-    if (session !== s) return;
+    if (!current()) return;
     if (typeof event.data === "string") onServerText(s, event.data);
     else if (event.data instanceof ArrayBuffer) {
+      // While the hold-to-talk button is down the user is speaking: whatever the
+      // agent was still saying is not played.
+      if (s.holding) return;
       onAgentAudioStart(s);
       s.player.enqueue(event.data);
     }
   });
   ws.addEventListener("close", () => {
-    if (session !== s || s.stopping) return;
+    if (!current() || s.stopping) return;
+    if (canReconnect(s)) {
+      reconnect(s);
+      return;
+    }
     fail(
       s,
       s.serverError
         ? `${s.serverError} The session ended. Tap the button to start again.`
-        : s.ready
+        : s.ready || s.reconnecting
         ? "The connection to the agent closed. Tap the button to start again."
         : "Could not reach the agent. Check your connection and try again.",
     );
   });
   // A failed socket always fires "close" too; that handler reports it.
+}
 
+// A dropped connection is reopened only when the server gave this session a
+// resumption handle, did not end it on purpose (it says why in an `error`
+// frame first), and there are tries left.
+function canReconnect(s) {
+  return Boolean(s.resumeHandle) && !s.serverError && s.retries < RECONNECT_DELAYS_MS.length;
+}
+
+/** Reopen the connection after a wait and resume the conversation from the handle. */
+function reconnect(s) {
+  const delay = RECONNECT_DELAYS_MS[s.retries];
+  s.retries += 1;
+  s.ready = false;
+  s.reconnecting = true;
+  releaseHold(s);
+  stopHoldingTone(s);
+  s.player.flush();
+  s.agentTurnOpen = false;
+  closeBubble("user");
+  closeBubble("agent");
+  hideTool();
+  // The server's side of a pending confirmation went with the old connection,
+  // so the card must not look as if it could still be confirmed.
+  if (confirmCard) closeConfirm(confirmCard.id, "expired");
   render();
+  window.clearTimeout(s.readyTimer);
+  s.retryTimer = window.setTimeout(() => {
+    if (session !== s) return;
+    let ws;
+    try {
+      ws = new WebSocket(socketUrl());
+    } catch (_) {
+      fail(s, "The connection to the agent closed. Tap the button to start again.");
+      return;
+    }
+    wireSocket(s, ws);
+  }, delay);
 }
 
 function onMicChunk(s, pcm) {
   if (session !== s || !s.ready || s.ws.readyState !== WebSocket.OPEN) return;
   if (s.ws.bufferedAmount > MAX_BUFFERED_BYTES) return;
+  // Hold-to-talk: nothing is heard, shown or sent unless the button is down.
+  if (s.profile === "ptt" && !s.holding) return;
   const peak = pcmPeak(pcm);
   trace.micLevel = Math.min(1, peak * 2.5);
   dom.talk.style.setProperty("--level", trace.micLevel.toFixed(2));
   // Ignore the mic while the agent talks, so its echo is not mistaken for the user.
   if (peak > VOICE_PEAK && !s.agentTurnOpen) s.lastVoiceAt = performance.now();
-  s.ws.send(pcm);
+  if (!s.gate) {
+    s.ws.send(pcm);
+    return;
+  }
+  // Voice gate: send speech (with a little before and after it), not silence.
+  const out = s.gate.push(pcm, peak, s.player.playing);
+  for (const chunk of out.send) s.ws.send(chunk);
+  if (out.ended) sendJson(s, { type: "audio_end" });
+}
+
+// -- hold-to-talk ----------------------------------------------------------
+
+function holdDown() {
+  const s = session;
+  if (!s || !s.ready || s.reconnecting || s.profile !== "ptt" || s.mic !== "on") return;
+  // Pressed again before the tail of the last press ran out: same utterance.
+  window.clearTimeout(s.holdTimer);
+  s.holdTimer = 0;
+  if (s.holding) return;
+  s.holding = true;
+  s.holdAt = performance.now();
+  // Pressing is barge-in: silence the agent here at once. The server interrupts
+  // the model when it sees the activity start.
+  s.player.flush();
+  stopHoldingTone(s);
+  sendJson(s, { type: "activity_start" });
+  render();
+}
+
+function holdUp() {
+  const s = session;
+  if (!s || !s.holding || s.holdTimer) return;
+  const held = performance.now() - s.holdAt;
+  s.holdTimer = window.setTimeout(() => {
+    s.holdTimer = 0;
+    if (session !== s || !s.holding) return;
+    s.holding = false;
+    s.lastVoiceAt = performance.now();
+    sendJson(s, { type: "activity_end" });
+    render();
+  }, Math.max(PTT_TAIL_MS, PTT_MIN_HOLD_MS - held));
+}
+
+/** Forget a press without telling the server (the connection it was made on is gone). */
+function releaseHold(s) {
+  window.clearTimeout(s.holdTimer);
+  s.holdTimer = 0;
+  s.holding = false;
+}
+
+// -- holding tone ----------------------------------------------------------
+
+/** One soft, short tone on the agent's audio output. */
+function playTone(player) {
+  const ctx = player.ctx;
+  if (!ctx || ctx.state === "closed") return;
+  try {
+    const now = ctx.currentTime;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(0.05, now + 0.03);
+    gain.gain.linearRampToValueAtTime(0, now + 0.22);
+    const osc = ctx.createOscillator();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(660, now);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+    };
+    osc.start(now);
+    osc.stop(now + 0.25);
+  } catch (_) {
+    /* the tone is a courtesy; the lookup steps on screen show the same thing */
+  }
+}
+
+/**
+ * The server answered a knowledge lookup the agent started without saying a
+ * holding phrase. Play a quiet tone every so often until the agent speaks, so
+ * the user is not left in silence.
+ */
+function startHoldingTone(s) {
+  if (s.toneTimer || s.agentTurnOpen || s.player.playing) return;
+  let played = 1;
+  playTone(s.player);
+  s.toneTimer = window.setInterval(() => {
+    if (session !== s || played >= HOLDING_TONE_MAX) {
+      stopHoldingTone(s);
+      return;
+    }
+    played += 1;
+    playTone(s.player);
+  }, HOLDING_TONE_EVERY_MS);
+}
+
+function stopHoldingTone(s) {
+  window.clearInterval(s.toneTimer);
+  s.toneTimer = 0;
 }
 
 // Called for every agent audio frame; only the first frame of a turn is timed.
 function onAgentAudioStart(s) {
   if (s.agentTurnOpen) return;
   s.agentTurnOpen = true;
+  stopHoldingTone(s);
   if (!s.lastVoiceAt) return;
   s.latencies.push(performance.now() - s.lastVoiceAt);
   s.lastVoiceAt = 0;
@@ -741,10 +974,38 @@ function onServerText(s, raw) {
   switch (msg.type) {
     case "ready":
       s.ready = true;
+      s.reconnecting = false;
       s.sessionId = str(msg.session_id);
+      // The server decides the profile (its default applies when none was asked
+      // for) and whether this client should gate silence.
+      s.profile = str(msg.profile);
+      s.gate = msg.vad_gate === true ? new VoiceGate() : null;
       window.clearTimeout(s.readyTimer);
       for (const text of s.pendingText.splice(0)) sendText(s, text);
       render();
+      break;
+    case "resumption":
+      // Lets this session carry on over a new connection if this one drops.
+      s.resumeHandle = str(msg.handle);
+      break;
+    case "status":
+      // The server lost its connection to the model and is resuming it.
+      if (msg.state === "reconnecting") {
+        s.reconnecting = true;
+        releaseHold(s);
+        stopHoldingTone(s);
+        s.player.flush();
+        s.agentTurnOpen = false;
+        closeBubble("user");
+        closeBubble("agent");
+        hideTool();
+      } else if (msg.state === "resumed") {
+        s.reconnecting = false;
+      }
+      render();
+      break;
+    case "holding":
+      startHoldingTone(s);
       break;
     case "transcript":
       onTranscript(msg.role, str(msg.text), msg.final === true);
@@ -753,6 +1014,7 @@ function onServerText(s, raw) {
       // Barge-in: drop queued audio before anything else happens.
       s.player.flush();
       s.agentTurnOpen = false;
+      stopHoldingTone(s);
       closeBubble("agent", true);
       closeBubble("user");
       finishTurn();
@@ -760,6 +1022,9 @@ function onServerText(s, raw) {
       break;
     case "turn_complete":
       s.agentTurnOpen = false;
+      // A whole turn went through: the connection works, so retries start over.
+      s.retries = 0;
+      stopHoldingTone(s);
       closeBubble("user");
       closeBubble("agent");
       finishTurn();
@@ -815,6 +1080,9 @@ function sendText(s, text) {
 function teardown(s) {
   s.stopping = true;
   window.clearTimeout(s.readyTimer);
+  window.clearTimeout(s.retryTimer);
+  releaseHold(s);
+  stopHoldingTone(s);
   if (s.capture) s.capture.stop();
   s.player.onPlayingChange = () => {};
   s.player.close();
@@ -853,6 +1121,28 @@ dom.talk.addEventListener("click", () => {
   if (session) stop();
   else start();
 });
+
+// Hold-to-talk: speak while the button is down, by pointer or by keyboard.
+dom.hold.addEventListener("pointerdown", (event) => {
+  try {
+    // Keep getting the pointer's events if the finger slides off the button.
+    dom.hold.setPointerCapture(event.pointerId);
+  } catch (_) {
+    /* pointer already gone */
+  }
+  holdDown();
+});
+for (const name of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) {
+  dom.hold.addEventListener(name, holdUp);
+}
+dom.hold.addEventListener("keydown", (event) => {
+  if ((event.key === " " || event.key === "Enter") && !event.repeat) holdDown();
+});
+dom.hold.addEventListener("keyup", (event) => {
+  if (event.key === " " || event.key === "Enter") holdUp();
+});
+// A long press must not open the browser's context menu on phones.
+dom.hold.addEventListener("contextmenu", (event) => event.preventDefault());
 
 dom.ask.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -935,6 +1225,7 @@ async function checkHealth() {
 }
 
 restoreLanguage();
+restoreProfile();
 syncLanguageLabel();
 render();
 trace.readColors();
