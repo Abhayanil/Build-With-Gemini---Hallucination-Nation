@@ -29,9 +29,15 @@ class LocalKnowledgeBase:
         return len(indexed), self.index.rebuild(indexed)
 
     def search(
-        self, query: str, *, top_k: int = 4, category: str | None = None
+        self,
+        query: str,
+        *,
+        top_k: int = 4,
+        category: str | None = None,
+        whole_entries: bool = False,
     ) -> list[RetrievedChunk]:
-        return self.index.query(query, top_k=top_k, category=category)
+        hits = self.index.query(query, top_k=top_k, category=category)
+        return self.index.whole_entries(hits) if whole_entries else hits
 
     def log_gap(self, question: str, *, language: str, session_id: str | None = None) -> ContentGap:
         gap = ContentGap(

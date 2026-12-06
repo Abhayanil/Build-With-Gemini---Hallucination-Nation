@@ -25,6 +25,9 @@
 - {q: "How many spare patient cables should a service engineer carry on a field visit?", lang: en, source: [wiki-field-visit-checklist], expect: [["2", "two"]]}
 - {q: "How do I protect the device from humidity in the monsoon?", lang: en, source: [chat-monsoon-humidity-care], expect: [["silica"]]}
 - {q: "How should I coil the patient cable for storage?", lang: en, source: [chat-patient-cable-storage], expect: [["15"]]}
+# Broad questions that match an entry's introduction rather than the section with the fact.
+- {q: "What is the return window for a PulseKit P12?", lang: en, source: [return-and-replacement-policy], expect: [["10"]]}
+- {q: "What are the rules for cancelling a service plan?", lang: en, source: [return-and-replacement-policy], expect: [["15"]]}
 
 - {q: "मुख्य डिवाइस की वारंटी कितने महीने की है?", lang: hi, source: [warranty-policy], expect: [["24"]]}
 - {q: "Suraksha Premium plan ka price kya hai?", lang: hi-en, source: [service-plans-2026], expect: [["14999"]]}

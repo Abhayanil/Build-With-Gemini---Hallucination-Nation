@@ -106,8 +106,13 @@ class KnowledgeBase(Protocol):
         *,
         top_k: int = 4,
         category: str | None = None,
+        whole_entries: bool = False,
     ) -> list[RetrievedChunk]:
-        """Return passages from APPROVED entries only, best first."""
+        """Return passages from APPROVED entries only, best first.
+
+        With `whole_entries`, the best `top_k` passages are widened to the full text of
+        the entries they come from: one result per entry, scored by its best passage.
+        """
         ...
 
     def log_gap(

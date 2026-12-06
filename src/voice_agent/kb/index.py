@@ -96,6 +96,39 @@ class VectorIndex:
             for document, meta, distance in rows
         ]
 
+    def whole_entries(self, hits: list[RetrievedChunk]) -> list[RetrievedChunk]:
+        """Widen passages to the full text of their entries, one result per entry.
+
+        A section is indexed on its own, so a broad question ("what is the return
+        window?") can match an entry's introduction while the section holding the fact
+        ranks far lower. Entries are short, so the reader gets the whole entry instead.
+        Order and score come from each entry's best passage.
+        """
+        best: dict[str, RetrievedChunk] = {}
+        for hit in hits:
+            best.setdefault(hit.entry_id, hit)
+        if not best:
+            return []
+        stored = self._open().get(
+            where={"entry_id": {"$in": list(best)}}, include=["documents", "metadatas"]
+        )
+        sections: dict[str, list[tuple[int, str]]] = {entry_id: [] for entry_id in best}
+        rows = zip(stored["ids"], stored["documents"], stored["metadatas"], strict=True)
+        for chunk_id, document, meta in rows:
+            # Every chunk repeats the entry title as its first line; keep it only once.
+            body = document.removeprefix(f"# {meta['title']}\n\n")
+            number = int(chunk_id.rsplit("#", 1)[-1])
+            sections[str(meta["entry_id"])].append((number, body))
+        return [
+            hit.model_copy(
+                update={
+                    "text": f"# {hit.title}\n\n"
+                    + "\n\n".join(body for _, body in sorted(sections[entry_id]))
+                }
+            )
+            for entry_id, hit in best.items()
+        ]
+
     def _open(self) -> Collection:
         if not self.exists():
             raise IndexMismatchError(

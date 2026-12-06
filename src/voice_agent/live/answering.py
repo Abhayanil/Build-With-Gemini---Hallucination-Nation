@@ -138,7 +138,11 @@ class GroundedAnswerer:
         return result
 
     async def _pipeline(self, question: str) -> GroundedAnswer:
-        chunks = await asyncio.to_thread(self._kb.search, question, top_k=self._top_k)
+        # Whole entries, not single sections: the section that matched best is not always
+        # the one that holds the fact.
+        chunks = await asyncio.to_thread(
+            self._kb.search, question, top_k=self._top_k, whole_entries=True
+        )
         relevant = [c for c in chunks if c.score >= self._min_score]
         if not relevant:
             return GroundedAnswer(answered=False, reason="No relevant approved passage found.")

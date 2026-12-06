@@ -294,3 +294,28 @@ def test_sample_knowledge_spans_documents_tickets_wiki_and_chat(sample_kb):
         for hit in sample_kb.search(query, top_k=1)
     }
     assert kinds == {"document", "ticket", "wiki", "chat"}
+
+
+def test_whole_entries_returns_each_matching_entry_once_with_its_full_text(
+    knowledge_dir, write_entry: WriteEntry, tmp_path: Path
+) -> None:
+    write_entry(
+        "returns",
+        body="Rules for wombat returns.\n\n## Window\n\nTen days.\n\n## Fee\n\nFifteen percent.",
+    )
+    write_entry("other", body="Nothing relevant here.\n\n## More\n\nStill nothing.")
+    kb = make_kb(knowledge_dir, tmp_path)
+    kb.rebuild_index()
+
+    # Only the introduction mentions wombats; the facts sit in sections that do not.
+    sections = kb.search("wombat", top_k=1)
+    assert "Ten days" not in sections[0].text
+
+    hits = kb.search("wombat", top_k=4, whole_entries=True)
+    assert [hit.entry_id for hit in hits] == ["returns", "other"]
+    assert hits[0].score == sections[0].score
+    assert hits[0].text == (
+        "# Title of returns\n\nRules for wombat returns.\n\n"
+        "## Window\n\nTen days.\n\n## Fee\n\nFifteen percent."
+    )
+    assert kb.search("   ", whole_entries=True) == []

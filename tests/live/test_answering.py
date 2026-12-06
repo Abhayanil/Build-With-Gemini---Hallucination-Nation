@@ -23,6 +23,7 @@ async def test_verified_answer_carries_deduplicated_sources():
     assert result.sources[0].version == "1.2.0"
     assert result.sources[0].path == "knowledge/entries/policy/returns-policy.md"
     assert kb.gaps == []
+    assert kb.whole_entries is True  # the reader gets full entries, not single sections
     assert len(model.prompts) == 2
     # The verifier sees only the passages the draft cited.
     assert "[P1]" in model.prompts[1] and "[P3]" not in model.prompts[1]

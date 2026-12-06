@@ -39,8 +39,14 @@ class FakeKB:
         self.tips: list[tuple[str, str, str | None]] = []
 
     def search(
-        self, query: str, *, top_k: int = 4, category: str | None = None
+        self,
+        query: str,
+        *,
+        top_k: int = 4,
+        category: str | None = None,
+        whole_entries: bool = False,
     ) -> list[RetrievedChunk]:
+        self.whole_entries = whole_entries
         return self.chunks[:top_k]
 
     def log_gap(self, question: str, *, language: str, session_id: str | None = None) -> ContentGap:
