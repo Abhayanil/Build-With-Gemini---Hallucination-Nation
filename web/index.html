@@ -27,7 +27,10 @@
           </svg>
           <div>
             <h1>Bolo</h1>
-            <p id="conn" class="conn">Not connected</p>
+            <p class="conn-row">
+              <span id="conn" class="conn">Not connected</span>
+              <span id="net" class="net" role="status" hidden></span>
+            </p>
           </div>
         </div>
         <div class="top-tools">
@@ -63,12 +66,22 @@
       </header>
 
       <div class="banners">
+        <div id="demo-banner" class="demo-banner" role="status" hidden>
+          <p><strong id="demo-badge" class="demo-badge" data-i18n="demoTag">demo</strong> <span data-i18n="demoBanner"></span></p>
+          <button id="demo-leave" type="button" data-i18n="demoLeave">Leave demo</button>
+        </div>
         <p id="health" class="health" role="status" data-i18n="health" hidden>
           The server has no Gemini credentials, so Bolo can't answer yet.
         </p>
         <div id="alert" class="alert" role="alert" hidden>
           <p id="alert-text"></p>
           <button id="alert-close" type="button" aria-label="Dismiss">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+        <div id="hint" class="hint" role="status" hidden>
+          <p id="hint-text"></p>
+          <button id="hint-close" type="button" aria-label="Dismiss" data-i18n-aria="hintClose">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>
@@ -93,7 +106,9 @@
               <button type="button" data-i18n-q="ex1"></button>
               <button type="button" data-i18n-q="ex2"></button>
               <button type="button" data-i18n-q="ex3"></button>
+              <button id="demo-example" class="demo-only" type="button" data-i18n-q="demoConfirmEx" hidden></button>
             </div>
+            <button id="demo-start" class="demo-start" type="button" data-i18n="demoStart">Try the offline demo (scripted, no server)</button>
           </div>
           <ol id="transcript" class="transcript" aria-live="polite" aria-relevant="additions"></ol>
         </div>
@@ -127,18 +142,56 @@
           <ul id="actions" class="actions"></ul>
         </section>
 
+        <section id="audit-panel" class="panel">
+          <h3 data-i18n="auditTitle">Plan audit trail</h3>
+          <p class="empty" data-i18n="auditIntro">A read-only record of what was proposed, confirmed and done for a plan.</p>
+          <form id="audit-form" class="audit-form" autocomplete="off">
+            <label class="sr-only" for="audit-id" data-i18n="auditLabel">Plan id</label>
+            <input id="audit-id" type="text" inputmode="text" maxlength="16" autocapitalize="characters" spellcheck="false" data-i18n-placeholder="auditPlaceholder" />
+            <button type="submit" data-i18n="auditShow">Show</button>
+          </form>
+          <div id="audit" class="audit" aria-live="polite"></div>
+        </section>
+
+        <section id="draft-panel" class="panel" hidden>
+          <h3 data-i18n="draftTitle">Fault draft</h3>
+          <p class="empty" data-i18n="draftIntro"></p>
+          <form id="draft-form" class="draft-form" autocomplete="off">
+            <label><span data-i18n="draftDevice">Device serial</span><input name="device_id" type="text" maxlength="64" autocapitalize="characters" spellcheck="false" required /></label>
+            <label><span data-i18n="draftCode">Fault code (optional)</span><input name="fault_code" type="text" maxlength="32" autocapitalize="characters" spellcheck="false" /></label>
+            <label><span data-i18n="draftDesc">What is wrong</span><textarea name="description" rows="3" maxlength="1000" required></textarea></label>
+            <label><span data-i18n="draftLocation">Location (optional)</span><input name="location" type="text" maxlength="200" /></label>
+            <button type="submit" data-i18n="draftSave">Save draft on this device</button>
+          </form>
+          <div id="draft-saved" class="draft-saved" hidden>
+            <dl id="draft-fields" class="draft-fields"></dl>
+            <p id="draft-status" class="action-meta" role="status"></p>
+            <div class="draft-buttons">
+              <button id="draft-send" class="draft-send" type="button" data-i18n="draftSend">Send this fault now</button>
+              <button id="draft-edit" type="button" data-i18n="draftEdit">Edit</button>
+              <button id="draft-delete" type="button" data-i18n="draftDelete">Delete draft</button>
+            </div>
+          </div>
+        </section>
+
         <section class="panel">
           <h3 data-i18n="speed">Speed</h3>
           <dl class="speed">
             <div><dt data-i18n="speedFirst">First audio</dt><dd id="speed-first">–</dd></div>
             <div><dt data-i18n="speedLookup">Lookup</dt><dd id="speed-lookup">–</dd></div>
             <div><dt data-i18n="speedAvg">Avg first audio</dt><dd id="speed-avg">–</dd></div>
+            <div><dt data-i18n="bargeCount">False interruptions</dt><dd id="speed-barge">0</dd></div>
           </dl>
         </section>
       </aside>
 
       <footer class="dock">
         <canvas id="trace" class="trace" aria-hidden="true"></canvas>
+        <div id="mic-check" class="mic-check" hidden>
+          <span data-i18n="micCheck">Checking the microphone</span>
+          <span class="mic-bar" aria-hidden="true"><span id="mic-bar-fill"></span></span>
+          <span id="mic-db" class="mic-db" aria-hidden="true"></span>
+        </div>
         <div class="talk-row">
           <button id="talk" class="talk" type="button" aria-pressed="false" aria-describedby="status">
             <svg class="icon-mic" viewBox="0 0 24 24" aria-hidden="true">

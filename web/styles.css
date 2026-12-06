@@ -1361,3 +1361,404 @@ body[data-state="error"] .status {
   border-color: var(--border);
   opacity: 0.75;
 }
+
+/* ------------------------------------------------------- network indicator */
+
+.conn-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0;
+}
+
+.net {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.net[hidden] {
+  display: none;
+}
+
+.net::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.net[data-level="weak"] {
+  border-color: var(--warn-border);
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.net[data-level="weak"]::before {
+  background: var(--warn-border);
+}
+
+.net[data-level="offline"] {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.net[data-level="offline"]::before {
+  background: var(--danger);
+}
+
+/* ------------------------------------------------------------- hint bar */
+
+.hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--warn-border);
+  border-radius: 12px;
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.hint[hidden] {
+  display: none;
+}
+
+.hint p {
+  flex: 1;
+  margin: 0;
+}
+
+.hint button {
+  flex: none;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.hint svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* ---------------------------------------------------------- offline demo */
+
+.demo-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 12px 14px;
+  border: 2px dashed var(--warn-border);
+  border-radius: 12px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.demo-banner[hidden] {
+  display: none;
+}
+
+.demo-banner p {
+  flex: 1 1 260px;
+  margin: 0;
+}
+
+.demo-badge {
+  display: inline-block;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--warn);
+  color: var(--warn-bg);
+  font-size: 0.8125rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.demo-banner button,
+.demo-start {
+  padding: 8px 14px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.demo-start {
+  margin-top: 14px;
+  border-style: dashed;
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 0.875rem;
+}
+
+body[data-demo="on"] .demo-start {
+  display: none;
+}
+
+.demo-only[hidden] {
+  display: none;
+}
+
+/* While the demo is on, the whole conversation area carries the demo border. */
+body[data-demo="on"] .convo {
+  outline: 2px dashed var(--warn-border);
+  outline-offset: -2px;
+  border-radius: 12px;
+}
+
+.msg--demo {
+  border-style: dashed;
+  border-color: var(--warn-border);
+}
+
+.msg--demo .msg-foot {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.msg--demo .who {
+  color: var(--warn);
+}
+
+.confirm-card--demo {
+  border: 2px dashed var(--warn-border);
+}
+
+.confirm-card--demo .logged-head {
+  color: var(--warn);
+}
+
+/* ------------------------------------------------------ microphone check */
+
+.mic-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.mic-check[hidden] {
+  display: none;
+}
+
+.mic-bar {
+  width: 96px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.mic-bar > span {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--accent);
+}
+
+.mic-db {
+  min-width: 5ch;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ----------------------------------------------------------- audit trail */
+
+.audit-form,
+.draft-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.audit-form {
+  grid-template-columns: 1fr auto;
+}
+
+.audit-form input,
+.draft-form input,
+.draft-form textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.audit-form button,
+.draft-form button,
+.draft-buttons button,
+.audit-open {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.audit-open {
+  margin-top: 8px;
+  padding: 4px 10px;
+  font-size: 0.8125rem;
+}
+
+.audit:not(:empty) {
+  margin-top: 10px;
+}
+
+.audit-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.audit-chain--ok {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.audit-chain--broken {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.audit-list {
+  margin: 8px 0 0;
+  padding: 0 0 0 14px;
+  border-left: 2px solid var(--border);
+  list-style: none;
+}
+
+.audit-event {
+  position: relative;
+  padding: 0 0 12px;
+}
+
+.audit-event::before {
+  content: "";
+  position: absolute;
+  left: -20px;
+  top: 6px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.audit-event--step_failed::before {
+  background: var(--danger);
+}
+
+.audit-event--compensated::before,
+.audit-event--cancelled::before {
+  background: var(--warn-border);
+}
+
+.audit-event--step_attempt::before {
+  background: var(--border);
+}
+
+.audit-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.audit-what {
+  font-weight: 600;
+}
+
+.audit-step,
+.audit-detail,
+.audit-meta {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.audit-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+
+/* ----------------------------------------------------------- fault draft */
+
+.draft-form label {
+  display: grid;
+  gap: 3px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.draft-fields {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 8px 0;
+}
+
+.draft-fields dt {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.draft-fields dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.draft-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.draft-buttons .draft-send {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.panel[hidden],
+.draft-form[hidden],
+.draft-saved[hidden] {
+  display: none;
+}
+
+.draft-buttons button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

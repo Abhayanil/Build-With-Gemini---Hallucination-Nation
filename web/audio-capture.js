@@ -261,6 +261,61 @@ export class VoiceGate {
   }
 }
 
+const SILENCE_DB = -100;
+
+/** RMS level of a PCM16 chunk in dBFS (0 is full scale); -100 for digital silence. */
+export function pcmRmsDb(buffer) {
+  const samples = new Int16Array(buffer);
+  if (!samples.length) return SILENCE_DB;
+  let sum = 0;
+  for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+  const rms = Math.sqrt(sum / samples.length) / 32768;
+  return rms > 0 ? Math.max(SILENCE_DB, 20 * Math.log10(rms)) : SILENCE_DB;
+}
+
+/**
+ * Microphone check: listens to the first `ms` of a session and estimates how loud the
+ * room is when nobody speaks.
+ *
+ * The noise floor is the level that a fifth of the chunks stay under, so a user who
+ * starts talking straight away does not make a quiet room look noisy. The level is
+ * measured after the browser's own noise suppression and gain control, which is what
+ * the agent hears too.
+ *
+ * Pure logic, no browser APIs.
+ */
+export class NoiseCheck {
+  constructor({ ms = 2000, chunkMs = CHUNK_MS } = {}) {
+    this.needed = Math.max(1, Math.round(ms / chunkMs));
+    this.levels = [];
+    this.lastDb = SILENCE_DB;
+  }
+
+  /** Feed one chunk. @returns {boolean} true once enough has been heard */
+  push(pcm) {
+    if (this.done) return true;
+    this.lastDb = pcmRmsDb(pcm);
+    this.levels.push(this.lastDb);
+    return this.done;
+  }
+
+  get done() {
+    return this.levels.length >= this.needed;
+  }
+
+  /** How far through the check, 0 to 1. */
+  get progress() {
+    return Math.min(1, this.levels.length / this.needed);
+  }
+
+  /** Noise floor in dBFS so far. */
+  floorDb() {
+    if (!this.levels.length) return SILENCE_DB;
+    const sorted = [...this.levels].sort((a, b) => a - b);
+    return sorted[Math.floor((sorted.length - 1) * 0.2)];
+  }
+}
+
 /** Peak level of a PCM16 chunk in [0, 1], for the level ring. */
 export function pcmPeak(buffer) {
   const samples = new Int16Array(buffer);
