@@ -87,10 +87,11 @@ Endpoint: `GET /ws/live` (WebSocket).
 | --- | --- |
 | text | `{"type": "start", "language": "hi", "profile": "noisy", "resume": "..."}`. First frame. `language` is a hint: one of the language codes in the web client's menu (`hi`, `kn`, `ta`, `en`, `mr`, `bn`, `ml`, `or`, `kok`, `bho`) or `auto`. `profile` is optional: `quiet`, `noisy` or `ptt` (hold-to-talk); without it the server uses `VOICE_PROFILE`. `resume` is optional: the latest `resumption` handle of a session whose connection dropped, to carry that conversation on. |
 | binary | Microphone audio: raw PCM, 16-bit little-endian, mono, 16 kHz. Any chunk size. In the `ptt` profile, audio outside `activity_start` ... `activity_end` is dropped. |
-| text | `{"type": "audio_end"}`. The client's voice gate closed: no audio follows until someone speaks again. Sent only when `ready` had `"vad_gate": true`. |
+| text | `{"type": "audio_end"}`. No audio follows until someone speaks again: the client's voice gate closed (when `ready` had `"vad_gate": true`), or the client began dropping audio because its uplink is backed up. The server tells the Live API the stream paused. Ignored in the `ptt` profile. |
 | text | `{"type": "activity_start"}` and `{"type": "activity_end"}`. The hold-to-talk button went down or up; the audio between them is one utterance, and `activity_start` interrupts the agent. Ignored outside the `ptt` profile. |
 | text | `{"type": "text", "text": "..."}`. Typed question; a session can be text only, with no audio sent. At most 500 characters; a longer one is dropped and answered with a `notice`. |
 | text | `{"type": "confirm", "id": "...", "accept": true \| false}`. The Confirm or Cancel button for the open proposal with that id. |
+| text | `{"type": "ping", "t": 1234.5}`. Round-trip probe for the client's network indicator. `t` is any number the client chooses. Answered with `pong`; it is not activity and is never passed to the model. |
 | text | `{"type": "end"}`. Close the session. |
 
 ### Server to client
@@ -104,6 +105,8 @@ Endpoint: `GET /ws/live` (WebSocket).
 | binary | Agent audio: raw PCM, 16-bit little-endian, mono, 24 kHz. |
 | text | `{"type": "transcript", "role": "user" \| "agent", "text": "...", "final": false}`. `text` is an incremental chunk: append it to the current utterance for that role until `final` is true. |
 | text | `{"type": "interrupted"}`. User barged in; the client must drop queued audio at once. |
+| text | `{"type": "false_barge_in", "count": 2}`. The last `interrupted` was followed by 1.5 seconds without a word from the user (spoken, typed or a button), so it was probably a noise. `count` is the number of these in the session. After the first one the agent is asked to say "Sorry, go on", once per session (`FALSE_BARGE_IN_REPLY`). Never sent in the `ptt` profile. |
+| text | `{"type": "pong", "t": 1234.5}`. Answer to `ping`, with the same `t` (`null` if it was not a number). |
 | text | `{"type": "turn_complete"}` |
 | text | `{"type": "tool", "name": "...", "status": "started" \| "done" \| "failed"}` |
 | text | `{"type": "sources", "sources": [{"entry_id", "title", "version", "path", "source_type", "source_ref", "effective_from", "effective_to"}]}`. `effective_from` and `effective_to` are ISO dates (`"2026-12-31"`) or `null`; the page shows them as "valid until 31 Dec 2026", or "valid from ..." for an entry that has not started. |
@@ -127,6 +130,22 @@ The profile sets the Live API's turn detection (`RealtimeInputConfig`) for the s
 | `quiet` | high / high | 100 ms | 600 ms | A desk or a headset |
 | `noisy` | low / low | 300 ms | 900 ms | Clinics, workshops, roadsides: a cough does not interrupt, a pause while reading a serial does not end the turn |
 | `ptt` | detection off | n/a | n/a | Hold-to-talk: the client marks each utterance |
+
+### Speech settings
+
+- **Voice locale.** `speech_config.language_code` is the hinted language's Indian locale
+  (`hi-IN`, `kn-IN`, ...). `auto` uses `en-IN` instead of the Live API's `en-US` default;
+  the system instruction still has the agent answer in the language the user speaks.
+  Konkani and Bhojpuri have no locale on the Live API and are left unset.
+- **Transcription hints** (`TRANSCRIPTION_HINTS=true`, off by default). The input
+  `AudioTranscriptionConfig` gets `language_codes` (the hinted locale and `en-IN`; for
+  `auto` and languages without a locale `hi-IN`, `kn-IN`, `ta-IN`, `en-IN`) and
+  `custom_vocabulary`: up to 100 terms from `knowledge/vocabulary.txt`, which
+  `scripts/build_vocabulary.py` generates from the approved entries. Both fields exist in
+  google-genai 3.7 and serialise for the Developer API and Vertex AI. Whether a given Live
+  model accepts them has not been checked against the live service, which is why the
+  setting is off by default: if the connection cannot be set up with them, the server
+  retries once without them and the session carries on with plain transcription.
 
 ### Reconnecting
 

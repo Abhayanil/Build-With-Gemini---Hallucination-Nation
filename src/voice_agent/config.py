@@ -60,6 +60,13 @@ class Settings(BaseSettings):
     # Ask the Live API for resumption handles, and resume after a GoAway or a dropped
     # connection instead of ending the session.
     live_session_resumption: bool = True
+    # Give the Live API's speech recogniser the session's languages and the product names
+    # and codes in knowledge/vocabulary.txt. Off until one live session has shown that the
+    # model in use accepts them; a session whose setup fails with them carries on without.
+    transcription_hints: bool = False
+    # After the agent was cut off and nobody turned out to be speaking (a cough, a door),
+    # ask it once per session to say "Sorry, go on". The count is reported either way.
+    false_barge_in_reply: bool = True
 
     # Where tickets, device faults, unanswered questions and tips are kept.
     # "local": SQLite and files under data_dir and knowledge_dir (development).

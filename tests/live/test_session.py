@@ -6,6 +6,7 @@ import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -20,9 +21,13 @@ from voice_agent.live.session import (
     DEFAULT_LIVE_MODEL,
     DEFAULT_VERTEX_LIVE_MODEL,
     GENERIC_ERROR,
+    GO_ON_INSTRUCTION,
     MAX_TEXT_CHARS,
+    MAX_VOCABULARY_TERMS,
     build_live_config,
     default_live_model,
+    load_vocabulary,
+    transcription_languages,
 )
 
 TURN_END = types.LiveServerMessage(server_content=types.LiveServerContent(turn_complete=True))
@@ -223,14 +228,21 @@ async def test_vertex_ai_uses_its_own_default_model_and_settings_override():
     await finish(task)
 
 
-async def test_auto_language_leaves_speech_locale_unset():
+async def test_auto_language_speaks_with_the_indian_english_locale():
     ws, upstream = FakeWebSocket(), FakeUpstream()
     ws.push_json(type="start", language="auto")
     task = start(ws, upstream)
     await ws.next_of_type("ready")
-    assert upstream.config.speech_config is None
+    assert upstream.config.speech_config.language_code == "en-IN"  # not the en-US default
     ws.disconnect()
     await finish(task)
+
+
+def test_a_language_the_live_api_has_no_voice_for_gets_no_locale():
+    for language in ("kok", "bho", "xx"):
+        assert build_live_config(language).speech_config is None
+    # A start frame without a language is "auto".
+    assert build_live_config("auto").speech_config.language_code == "en-IN"
 
 
 async def test_browser_audio_and_text_are_forwarded_up():
@@ -1193,6 +1205,274 @@ async def test_a_plan_runs_once_even_when_the_user_talks_over_it():
     again = (await asyncio.wait_for(upstream.tool_responses.get(), timeout=2))[0].response
     assert again["status"] == "done" and "TKT-0001" in again["say"]
     assert len(tickets.tickets) == len(tickets.faults) == 1
+
+    ws.push_json(type="end")
+    await finish(task)
+
+
+# -- transcription hints -----------------------------------------------------
+
+
+def test_transcription_is_left_on_the_live_api_defaults_unless_hints_are_given():
+    plain = build_live_config("hi").input_audio_transcription
+    assert plain == types.AudioTranscriptionConfig()
+    assert plain.language_codes is None and plain.custom_vocabulary is None
+
+
+def test_transcription_hints_name_the_languages_and_the_terms():
+    hinted = build_live_config("hi", vocabulary=["Vireo ECG-3", "E-204"])
+    assert hinted.input_audio_transcription.language_codes == ["hi-IN", "en-IN"]
+    assert hinted.input_audio_transcription.custom_vocabulary == ["Vireo ECG-3", "E-204"]
+    # What the agent says is transcribed as before.
+    assert hinted.output_audio_transcription == types.AudioTranscriptionConfig()
+
+    # No terms is still a valid hint: the languages alone.
+    bare = build_live_config("ta", vocabulary=[]).input_audio_transcription
+    assert bare.language_codes == ["ta-IN", "en-IN"] and bare.custom_vocabulary is None
+
+    many = [f"T-{i}" for i in range(MAX_VOCABULARY_TERMS + 20)]
+    capped = build_live_config("en", vocabulary=many).input_audio_transcription
+    assert capped.custom_vocabulary == many[:MAX_VOCABULARY_TERMS]
+
+
+def test_transcription_languages_per_hint():
+    assert transcription_languages("en") == ["en-IN"]
+    assert transcription_languages("kn") == ["kn-IN", "en-IN"]
+    mixed = ["hi-IN", "kn-IN", "ta-IN", "en-IN"]
+    assert transcription_languages("auto") == mixed
+    # No recogniser locale for these: expect the languages the users mix.
+    assert transcription_languages("kok") == mixed and transcription_languages("xx") == mixed
+
+
+def test_vocabulary_file_is_read_without_comments_blanks_or_repeats(tmp_path: Path):
+    assert load_vocabulary(tmp_path) == ()  # no file: no terms, no error
+    lines = ["# Generated.", "", "Vireo ECG-3", "  E-204  ", "Vireo ECG-3"]
+    lines += [f"T-{i}" for i in range(MAX_VOCABULARY_TERMS + 5)]
+    (tmp_path / "vocabulary.txt").write_text("\n".join(lines), encoding="utf-8")
+    terms = load_vocabulary(tmp_path)
+    assert terms[:3] == ("Vireo ECG-3", "E-204", "T-0")
+    assert len(terms) == MAX_VOCABULARY_TERMS
+
+
+def test_the_generated_vocabulary_of_this_repository_loads():
+    terms = load_vocabulary(Path(__file__).resolve().parents[2] / "knowledge")
+    assert "E-204" in terms and not any(term.startswith("#") for term in terms)
+
+
+async def test_hints_reach_the_live_session_only_when_the_setting_is_on(tmp_path: Path):
+    (tmp_path / "vocabulary.txt").write_text("# header\nPulseKit\nE-204\n", encoding="utf-8")
+
+    ws, upstream = FakeWebSocket(), FakeUpstream()
+    ws.push_json(type="start", language="kn")
+    task = start(ws, upstream, settings=settings_with(knowledge_dir=tmp_path))
+    await ws.next_of_type("ready")
+    assert upstream.config.input_audio_transcription == types.AudioTranscriptionConfig()
+    ws.push_json(type="end")
+    await finish(task)
+
+    ws, upstream = FakeWebSocket(), FakeUpstream()
+    ws.push_json(type="start", language="kn")
+    hinted = settings_with(knowledge_dir=tmp_path, transcription_hints=True)
+    task = start(ws, upstream, settings=hinted)
+    await ws.next_of_type("ready")
+    transcription = upstream.config.input_audio_transcription
+    assert transcription.language_codes == ["kn-IN", "en-IN"]
+    assert transcription.custom_vocabulary == ["PulseKit", "E-204"]
+    ws.push_json(type="end")
+    await finish(task)
+
+
+class HintsRefused(FakeUpstream):
+    """A Live model that fails setup when it is sent transcription hints."""
+
+    @asynccontextmanager
+    async def connect(self, model: str, config: types.LiveConnectConfig):
+        if config.input_audio_transcription.language_codes:
+            self.configs.append(config)
+            raise RuntimeError("1007 unknown field in projects/secret-project-123")
+        async with super().connect(model, config) as upstream:
+            yield upstream
+
+
+async def test_setup_that_fails_with_hints_is_retried_without_them(no_backoff, tmp_path: Path):
+    (tmp_path / "vocabulary.txt").write_text("PulseKit\n", encoding="utf-8")
+    ws, upstream = FakeWebSocket(), HintsRefused()
+    ws.push_json(type="start", language="hi")
+    hinted = settings_with(knowledge_dir=tmp_path, transcription_hints=True)
+    task = start(ws, upstream, settings=hinted)
+
+    # The session starts all the same, and the browser is told nothing about the retry.
+    assert (await ws.next())["type"] == "ready"
+    tried = [bool(c.input_audio_transcription.language_codes) for c in upstream.configs]
+    assert tried == [True, False]
+
+    # A later reconnect does not try the hints again.
+    upstream.push(handle_update("h-1"), CLOSED)
+    assert (await ws.next_of_type("status"))["state"] == "reconnecting"
+    assert (await ws.next_of_type("status"))["state"] == "resumed"
+    assert len(upstream.configs) == 3
+    assert not upstream.configs[2].input_audio_transcription.language_codes
+
+    ws.push_json(type="end")
+    await finish(task)
+    assert ws.sent.empty()
+
+
+# -- network probe -----------------------------------------------------------
+
+
+async def test_ping_is_answered_with_the_same_number():
+    ws, upstream = FakeWebSocket(), FakeUpstream()
+    ws.push_json(type="start", language="en")
+    task = start(ws, upstream)
+    await ws.next_of_type("ready")
+
+    ws.push_json(type="ping", t=1234.5)
+    assert await ws.next() == {"type": "pong", "t": 1234.5}
+    # Anything that is not a number is not echoed back.
+    for junk in ("<script>", {"a": 1}, True, None):
+        ws.push_json(type="ping", t=junk)
+        assert await ws.next() == {"type": "pong", "t": None}
+
+    ws.push_json(type="end")
+    await finish(task)
+    assert upstream.texts.empty()  # a probe is never passed to the model
+
+
+async def test_ping_does_not_keep_an_idle_session_open():
+    ws, upstream = FakeWebSocket(), FakeUpstream()
+    ws.push_json(type="start", language="en")
+    task = start(ws, upstream, settings=settings_with(idle_close_seconds=0.3))
+    await ws.next_of_type("ready")
+    for _ in range(4):
+        ws.push_json(type="ping", t=1)
+        await asyncio.sleep(0.05)
+    error = await ws.next_of_type("error")
+    assert "without activity" in error["message"]
+    await finish(task)
+
+
+# -- false barge-in ----------------------------------------------------------
+
+INTERRUPTED = content(interrupted=True)
+
+
+@pytest.fixture
+def quick_barge_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(session_module, "FALSE_BARGE_IN_SECONDS", 0.05)
+    monkeypatch.setattr(session_module, "BARGE_IN_LOOKBACK_SECONDS", 0.05)
+
+
+async def test_an_interruption_nobody_follows_up_gets_one_sorry_go_on(quick_barge_check):
+    ws, upstream = FakeWebSocket(), FakeUpstream()
+    ws.push_json(type="start", language="en", profile="noisy")
+    task = start(ws, upstream)
+    await ws.next_of_type("ready")
+
+    # A cough cuts the agent off and nobody says anything.
+    upstream.push(spoken_audio(), INTERRUPTED)
+    assert await ws.next() == b"\x10\x20"
+    assert await ws.next() == {"type": "interrupted"}
+    assert await ws.next() == {"type": "false_barge_in", "count": 1}
+    assert await asyncio.wait_for(upstream.texts.get(), timeout=2) == GO_ON_INSTRUCTION
+
+    # It happens again: counted, but the agent does not apologise a second time.
+    upstream.push(spoken_audio(), INTERRUPTED)
+    assert await ws.next() == b"\x10\x20"
+    assert await ws.next() == {"type": "interrupted"}
+    assert await ws.next() == {"type": "false_barge_in", "count": 2}
+    await asyncio.sleep(0.1)
+    assert upstream.texts.empty()
+
+    ws.push_json(type="end")
+    await finish(task)
+
+
+async def test_a_real_interruption_is_not_counted(quick_barge_check):
+    ws, upstream = FakeWebSocket(), FakeUpstream()
+    ws.push_json(type="start", language="en")
+    task = start(ws, upstream)
+    await ws.next_of_type("ready")
+
+    # The user talks over the agent: their words arrive after the interruption.
+    upstream.push(spoken_audio(), INTERRUPTED, user_says("wait, which model?"))
+    assert await ws.next() == b"\x10\x20"
+    assert await ws.next() == {"type": "interrupted"}
+    assert (await ws.next())["type"] == "transcript"
+
+    # A typed message interrupts too; it is recorded just before the model reports it.
+    await asyncio.sleep(0.1)
+    ws.push_json(type="text", text="stop")
+    assert await asyncio.wait_for(upstream.texts.get(), timeout=2) == "stop"
+    upstream.push(INTERRUPTED)
+    assert await ws.next() == {"type": "interrupted"}
+
+    await asyncio.sleep(0.15)
+    assert ws.sent.empty() and upstream.texts.empty()
+    ws.push_json(type="end")
+    await finish(task)
+
+
+async def test_no_apology_once_the_agent_has_moved_on_or_when_it_is_turned_off(quick_barge_check):
+    ws, upstream = FakeWebSocket(), FakeUpstream()
+    ws.push_json(type="start", language="en")
+    task = start(ws, upstream)
+    await ws.next_of_type("ready")
+    # The model carried on by itself after the noise: it is not asked to say anything.
+    upstream.push(INTERRUPTED, spoken_audio())
+    assert await ws.next() == {"type": "interrupted"}
+    assert await ws.next() == b"\x10\x20"
+    assert await ws.next() == {"type": "false_barge_in", "count": 1}
+    await asyncio.sleep(0.1)
+    assert upstream.texts.empty()
+    ws.push_json(type="end")
+    await finish(task)
+
+    ws, upstream = FakeWebSocket(), FakeUpstream()
+    ws.push_json(type="start", language="en")
+    task = start(ws, upstream, settings=settings_with(false_barge_in_reply=False))
+    await ws.next_of_type("ready")
+    upstream.push(INTERRUPTED)
+    assert await ws.next() == {"type": "interrupted"}
+    assert await ws.next() == {"type": "false_barge_in", "count": 1}
+    await asyncio.sleep(0.1)
+    assert upstream.texts.empty()
+    ws.push_json(type="end")
+    await finish(task)
+
+
+async def test_hold_to_talk_interruptions_are_never_false(quick_barge_check):
+    ws, upstream = FakeWebSocket(), FakeUpstream()
+    ws.push_json(type="start", language="en", profile="ptt")
+    task = start(ws, upstream)
+    await ws.next_of_type("ready")
+    upstream.push(INTERRUPTED)
+    assert await ws.next() == {"type": "interrupted"}
+    await asyncio.sleep(0.15)
+    assert ws.sent.empty() and upstream.texts.empty()
+    ws.push_json(type="end")
+    await finish(task)
+
+
+async def test_the_go_on_note_is_never_taken_for_the_users_yes(quick_barge_check):
+    ws, upstream, tickets = FakeWebSocket(), FakeUpstream(), FakeTickets()
+    ws.push_json(type="start", language="en")
+    task = start(ws, upstream, tickets=tickets)
+    await ws.next_of_type("ready")
+
+    upstream.push(ticket_call("c1", summary="Printer jam"))
+    await ws.next_of_type("confirm")
+    proposed = (await asyncio.wait_for(upstream.tool_responses.get(), timeout=2))[0].response
+
+    # The read-back is cut off by a noise, and the agent is told to say "Sorry, go on".
+    upstream.push(spoken_audio(), INTERRUPTED)
+    await ws.next_of_type("false_barge_in")
+    assert await asyncio.wait_for(upstream.texts.get(), timeout=2) == GO_ON_INSTRUCTION
+
+    # That note is not a yes: the write is still refused.
+    upstream.push(spoken_audio(), ticket_call("c2", confirmation_id=proposed["confirmation_id"]))
+    refused = (await asyncio.wait_for(upstream.tool_responses.get(), timeout=2))[0].response
+    assert refused["status"] == "not_confirmed" and tickets.tickets == []
 
     ws.push_json(type="end")
     await finish(task)
