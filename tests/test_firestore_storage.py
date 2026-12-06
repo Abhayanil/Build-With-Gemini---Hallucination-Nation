@@ -85,3 +85,17 @@ def test_gaps_and_tips_go_to_firestore_not_to_disk(tmp_path: Path) -> None:
     assert tip.path == f"firestore:tips/{tip.id}"
     assert not (tmp_path / "data" / "gaps.jsonl").exists()
     assert not (tmp_path / "knowledge" / "drafts").exists()
+
+
+def test_a_ticket_can_be_cancelled_and_noted() -> None:
+    store = FirestoreTicketStore(FakeFirestore())
+    created = store.create_ticket(TicketCreate(summary="s", asset_serial="P12-483901"))
+
+    store.update_ticket(created.id, note="visit not booked")
+    updated = store.update_ticket(created.id, status="cancelled", note="plan failed")
+
+    assert updated == store.get_ticket(created.id)
+    assert (updated.status, updated.notes) == ("cancelled", ["visit not booked", "plan failed"])
+    assert updated.asset_serial == "P12-483901" and updated.created_at == created.created_at
+    assert store.create_ticket(TicketCreate(summary="next")).id == "TKT-0002"  # seq is kept
+    assert store.update_ticket("TKT-9999", note="x") is None

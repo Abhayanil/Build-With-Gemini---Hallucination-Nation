@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 from datetime import UTC, datetime
@@ -38,6 +39,16 @@ CREATE TABLE IF NOT EXISTS faults (
     created_at  TEXT NOT NULL
 );
 """
+
+# Columns added after the first release. A database created before them gets each one
+# with ALTER TABLE when the store opens, so existing tickets are kept.
+_ADDED_TICKET_COLUMNS = {
+    "asset_serial": "TEXT",
+    "fault_id": "TEXT",
+    "plan_id": "TEXT",
+    "chargeable_inr": "INTEGER",
+    "notes": "TEXT NOT NULL DEFAULT '[]'",
+}
 
 TICKET_PREFIX = "TKT"
 FAULT_PREFIX = "FLT"
@@ -78,6 +89,10 @@ class SqliteTicketStore:
         self._conn.row_factory = sqlite3.Row
         with self._lock, self._conn:
             self._conn.executescript(_SCHEMA)
+            present = {row["name"] for row in self._conn.execute("PRAGMA table_info(tickets)")}
+            for column, kind in _ADDED_TICKET_COLUMNS.items():
+                if column not in present:
+                    self._conn.execute(f"ALTER TABLE tickets ADD COLUMN {column} {kind}")
 
     def close(self) -> None:
         with self._lock:
@@ -90,8 +105,9 @@ class SqliteTicketStore:
         with self._lock, self._conn:
             cursor = self._conn.execute(
                 "INSERT INTO tickets"
-                " (summary, description, customer, priority, session_id, status, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                " (summary, description, customer, priority, session_id, status, created_at,"
+                " asset_serial, fault_id, plan_id, chargeable_inr, notes)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     ticket.summary,
                     ticket.description,
@@ -100,6 +116,11 @@ class SqliteTicketStore:
                     ticket.session_id,
                     ticket.status,
                     ticket.created_at.isoformat(),
+                    ticket.asset_serial,
+                    ticket.fault_id,
+                    ticket.plan_id,
+                    ticket.chargeable_inr,
+                    json.dumps(ticket.notes),
                 ),
             )
         assert cursor.lastrowid is not None
@@ -118,6 +139,28 @@ class SqliteTicketStore:
         with self._lock:
             rows = self._conn.execute("SELECT * FROM tickets ORDER BY seq DESC").fetchall()
         return [_ticket_from_row(row) for row in rows]
+
+    def update_ticket(
+        self, ticket_id: str, *, status: str | None = None, note: str | None = None
+    ) -> Ticket | None:
+        seq = parse_id(TICKET_PREFIX, ticket_id)
+        if seq is None:
+            return None
+        # One lock for the read and the write, so two notes added at once are both kept.
+        with self._lock, self._conn:
+            row = self._conn.execute("SELECT * FROM tickets WHERE seq = ?", (seq,)).fetchone()
+            if row is None:
+                return None
+            ticket = _ticket_from_row(row)
+            if status:
+                ticket.status = status
+            if note:
+                ticket.notes.append(note)
+            self._conn.execute(
+                "UPDATE tickets SET status = ?, notes = ? WHERE seq = ?",
+                (ticket.status, json.dumps(ticket.notes), seq),
+            )
+        return ticket
 
     # -- device faults -----------------------------------------------------
 
@@ -158,6 +201,7 @@ class SqliteTicketStore:
 
 def _ticket_from_row(row: sqlite3.Row) -> Ticket:
     fields = dict(row)
+    fields["notes"] = json.loads(fields.get("notes") or "[]")
     return Ticket(id=format_id(TICKET_PREFIX, fields.pop("seq")), **fields)
 
 

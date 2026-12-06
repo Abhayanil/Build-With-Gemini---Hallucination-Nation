@@ -103,3 +103,20 @@ def test_get_missing_fault_is_404(client: TestClient) -> None:
 def test_invalid_fault_is_422(client: TestClient, body: dict[str, str]) -> None:
     assert client.post("/api/faults", json=body).status_code == 422
     assert client.get("/api/faults").json() == []
+
+
+def test_patch_cancels_a_ticket_and_adds_a_note(client: TestClient) -> None:
+    created = client.post("/api/tickets", json={"summary": "s"}).json()
+
+    response = client.patch(
+        f"/api/tickets/{created['id']}", json={"status": "cancelled", "note": "raised twice"}
+    )
+
+    assert response.status_code == 200
+    ticket = Ticket(**response.json())
+    assert (ticket.status, ticket.notes) == ("cancelled", ["raised twice"])
+    assert client.get(f"/api/tickets/{created['id']}").json()["status"] == "cancelled"
+    assert client.patch("/api/tickets/TKT-9999", json={"note": "x"}).status_code == 404
+    assert (
+        client.patch(f"/api/tickets/{created['id']}", json={"status": "deleted"}).status_code == 422
+    )
