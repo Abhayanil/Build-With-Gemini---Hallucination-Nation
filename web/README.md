@@ -14,6 +14,62 @@ The wire format is the "Browser WebSocket protocol" in
 | `audio-capture.js` | Microphone and worklet lifecycle |
 | `pcm-capture-worklet.js` | AudioWorklet: resample to 16 kHz, emit PCM16 chunks |
 | `audio-player.js` | Gapless 24 kHz playback and barge-in flush |
+| `audit.js` | Read-only plan audit timeline (`GET /api/plans/{id}`, `GET /api/audit`) |
+| `fault-draft.js` | Offline fault draft kept in `localStorage` |
+| `demo.js` | Offline demo: a scripted stand-in for the server socket |
+| `sw.js` | Service worker: keeps the page's own files, network first |
+
+## Offline demo
+
+"Try the offline demo" on the empty screen, or `?demo=1` in the address, replaces the
+server with `DemoSocket` (`demo.js`). It is for showing the page with no server or network.
+
+- While it is on, a banner that cannot be dismissed says so, the header reads "Demo, not
+  live", the page title starts with `[DEMO]`, and the conversation has a dashed border.
+- Every scripted reply is labelled "demo" and ends with "Scripted sample. Not a live answer
+  and not verified." It never gets the "Verified" line, source chips or timing badges, and
+  the label stays on it after the demo is left. The replies describe what a live session
+  does; they contain no product facts.
+- Nothing is fetched or saved: no WebSocket, no microphone, no request. The sample
+  confirmation card answers Confirm and Cancel with "Demo only: nothing was saved or sent".
+  The page also ignores any `sources`, `gap` or `action` frame in a demo session.
+- The audit trail and the fault draft are hidden in the demo, so real records and demo
+  content are never side by side in those panels.
+
+## Network, offline and the fault draft
+
+- **Network chip** (next to the connection state): "Network good" or "Network weak" during
+  a session, from a `ping`/`pong` round trip every 5 seconds (weak above 800 ms, or when a
+  probe goes unanswered), the socket's send backlog, and reconnects. "Offline" whenever the
+  browser reports no connection.
+- **Backed-up uplink.** Past 64 kB of unsent audio the page drops microphone chunks, shows
+  "Weak network: switch to typing or Hold to talk", and sends one `audio_end`.
+- **Offline.** Starting a session without a connection fails at once with a message; no
+  socket is opened. The Fault draft panel appears under Evidence: device serial, fault
+  code, description and location are kept in `localStorage`. Nothing is sent by itself.
+  Back online the panel shows the draft and a "Send this fault now" button; pressing it
+  posts to `POST /api/faults`. A draft sent this way is not checked against the device
+  records the way a fault logged by voice is.
+- **Service worker.** `sw.js` stores the page's files and serves them only when the network
+  fails; with a network the server's copy always wins. `/api` and `/ws` are never cached.
+
+## Microphone check and false interruptions
+
+- For the first 2 seconds of capture a small meter shows the microphone level. If the
+  quiet parts of that sample are above -40 dBFS the page suggests a headset or Hold to
+  talk. The check runs alongside the session and delays nothing. The level is measured
+  after the browser's noise suppression and gain control.
+- A `false_barge_in` frame (the agent was cut off and nobody spoke) is counted under Speed
+  as "False interruptions"; from the second one the page suggests the Noisy room or Hold
+  to talk.
+
+## Plan audit trail
+
+Plan cards carry an "Audit trail" button, and Evidence has a box for any plan id. Both read
+`GET /api/plans/{id}` and `GET /api/audit?plan_id=` and show the plan's status, whether the
+hash chain is intact, and each event with its step, reference, time and hash. It is
+read-only: the only control that can run a plan is still Confirm on a pending card.
+Workflow, step and status names the page has no words for are shown as the server sent them.
 
 ## Audio pipeline
 
@@ -104,7 +160,8 @@ and the worklet.
 5. Ask something that is not in the knowledge base. Expect the amber "Not in
    the approved knowledge base" notice and no sources.
 6. Ask it to raise a ticket or log a device fault and confirm by voice. The
-   record appears at the top of Actions. Reload: it is still there (REST).
+   record appears at the top of Actions (this session only; `GET /api/tickets` and
+   `GET /api/faults` list what is stored).
 7. Reload, then type a question and press Send without touching the talk
    button. Expect no microphone prompt, "Live, text only" in the header, a
    spoken and written answer, and an "End session" button. Tap the talk button:

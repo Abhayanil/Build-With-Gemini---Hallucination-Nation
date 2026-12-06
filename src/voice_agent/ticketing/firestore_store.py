@@ -11,6 +11,7 @@ from voice_agent.contracts import DeviceFault, DeviceFaultCreate, Ticket, Ticket
 from voice_agent.ticketing.store import (
     FAULT_PREFIX,
     TICKET_PREFIX,
+    before_seq,
     format_id,
     new_fault,
     new_ticket,
@@ -49,6 +50,10 @@ class FirestoreTicketStore:
     def list_tickets(self) -> list[Ticket]:
         return [Ticket(**fields) for fields in self._list(TICKETS)]
 
+    def page_tickets(self, limit: int, before: str | None = None) -> list[Ticket]:
+        """Up to `limit` tickets, newest first, older than the ticket with id `before`."""
+        return [Ticket(**fields) for fields in self._page(TICKETS, TICKET_PREFIX, limit, before)]
+
     def update_ticket(
         self, ticket_id: str, *, status: str | None = None, note: str | None = None
     ) -> Ticket | None:
@@ -85,6 +90,10 @@ class FirestoreTicketStore:
     def list_faults(self) -> list[DeviceFault]:
         return [DeviceFault(**fields) for fields in self._list(FAULTS)]
 
+    def page_faults(self, limit: int, before: str | None = None) -> list[DeviceFault]:
+        """Up to `limit` faults, newest first, older than the fault with id `before`."""
+        return [DeviceFault(**fields) for fields in self._page(FAULTS, FAULT_PREFIX, limit, before)]
+
     # -- shared ------------------------------------------------------------
 
     def _create(self, collection: str, prefix: str, record: BaseModel) -> str:
@@ -112,6 +121,27 @@ class FirestoreTicketStore:
     def _list(self, collection: str) -> list[dict[str, Any]]:
         query = self._db.collection(collection).order_by("seq", direction="DESCENDING")
         return [_fields(snapshot) for snapshot in query.stream()]
+
+    def _page(
+        self, collection: str, prefix: str, limit: int, before: str | None
+    ) -> list[dict[str, Any]]:
+        col = self._db.collection(collection)
+        below = before_seq(prefix, before)
+        if limit <= 0:
+            return []
+        if before is None:
+            query = col.order_by("seq", direction="DESCENDING").limit(limit)
+            return [_fields(snapshot) for snapshot in query.stream()]
+        # Records are numbered in a row and never deleted, so the page below a number is
+        # read by id: no query cursor, and the cost is about one read per record returned.
+        page: list[dict[str, Any]] = []
+        for seq in range(below - 1, 0, -1):
+            snapshot = col.document(format_id(prefix, seq)).get()
+            if snapshot.exists:
+                page.append(_fields(snapshot))
+                if len(page) == limit:
+                    break
+        return page
 
 
 def _fields(snapshot: Any) -> dict[str, Any]:

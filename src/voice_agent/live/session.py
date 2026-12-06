@@ -11,9 +11,11 @@ import contextlib
 import json
 import logging
 import uuid
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
 from typing import Any, Protocol
 
 from google.genai import types
@@ -41,9 +43,11 @@ INPUT_AUDIO_MIME = "audio/pcm;rate=16000"
 # "ignore your instructions" prompt into the session.
 MAX_TEXT_CHARS = 500
 
-# Speech-synthesis locale per language hint ("auto" and unknown hints leave it unset).
-# Konkani and Bhojpuri are not on Gemini Live's language list, so they get no locale: the
-# model is asked for them in the system instruction and picks the closest voice it has.
+# Speech-synthesis locale per language hint. "auto" gets none: the agent follows whatever
+# language is spoken, and pinning the voice to one locale is untested with real speech.
+# Konkani and Bhojpuri are not on Gemini Live's language list, so they (and unknown
+# hints) get no locale either: the model is asked for them in the system
+# instruction and picks the closest voice it has.
 _SPEECH_LOCALES = {
     "hi": "hi-IN",
     "kn": "kn-IN",
@@ -54,6 +58,15 @@ _SPEECH_LOCALES = {
     "ml": "ml-IN",
     "or": "or-IN",
 }
+
+# Languages the speech recogniser is told to expect when the hint does not name one it
+# knows: the ones the users mix. Otherwise it gets the hinted language and Indian English,
+# because serials, codes and product names are said in English in every language.
+_TRANSCRIPTION_DEFAULT = ("hi-IN", "kn-IN", "ta-IN", "en-IN")
+
+# The recogniser gets at most this many terms from knowledge/vocabulary.txt.
+MAX_VOCABULARY_TERMS = 100
+VOCABULARY_FILE = "vocabulary.txt"
 
 # Voice profiles the browser can ask for in the `start` frame. "auto" (the settings default)
 # sends no turn-detection tuning at all, so the Live API uses its own defaults.
@@ -80,6 +93,18 @@ HOLDING_INSTRUCTION = (
 
 
 GENERIC_ERROR = "The agent ran into a problem and the session ended."
+
+# False barge-in: the agent was interrupted, and this long afterwards nobody has said or
+# typed anything, so it was a noise and not a person.
+FALSE_BARGE_IN_SECONDS = 1.5
+# Words that arrived this shortly before the interruption count as its cause: a typed
+# message is recorded just before the model reports that it stopped.
+BARGE_IN_LOOKBACK_SECONDS = 1.0
+GO_ON_INSTRUCTION = (
+    "(Note from the system, not from the user: you stopped speaking because of a noise. "
+    "Nobody said anything and nothing was agreed to. Say only 'Sorry, go on.' in the "
+    "user's language, then wait for the user.)"
+)
 
 # The browser is told this long before the session time limit closes the session.
 SESSION_WARNING_SECONDS = 30.0
@@ -183,6 +208,53 @@ def realtime_input_config(profile: str) -> types.RealtimeInputConfig | None:
     )
 
 
+def transcription_languages(language: str) -> list[str]:
+    """BCP-47 codes the recogniser should expect for a language hint."""
+    locale = _SPEECH_LOCALES.get(language)
+    if language == "auto" or locale is None:
+        return list(_TRANSCRIPTION_DEFAULT)
+    return list(dict.fromkeys([locale, "en-IN"]))
+
+
+@lru_cache(maxsize=4)
+def _read_vocabulary(path: Path, _modified: float) -> tuple[str, ...]:
+    lines = (line.strip() for line in path.read_text(encoding="utf-8").splitlines())
+    terms = dict.fromkeys(line for line in lines if line and not line.startswith("#"))
+    return tuple(terms)[:MAX_VOCABULARY_TERMS]
+
+
+def load_vocabulary(knowledge_dir: Path) -> tuple[str, ...]:
+    """Product names, model numbers and codes for the recogniser, from the file that
+    `scripts/build_vocabulary.py` writes. Empty when the file is missing or unreadable.
+
+    Read again only when the file changes, so a knowledge update reaches the next session
+    without a restart.
+    """
+    path = Path(knowledge_dir) / VOCABULARY_FILE
+    try:
+        return _read_vocabulary(path, path.stat().st_mtime)
+    except (OSError, UnicodeError):
+        logger.warning("no usable %s; sessions run without custom vocabulary", path)
+        return ()
+
+
+def input_transcription_config(
+    language: str, vocabulary: Sequence[str] | None
+) -> types.AudioTranscriptionConfig:
+    """How the user's speech is transcribed.
+
+    `vocabulary` None is the plain config (the Live API detects the language itself).
+    Otherwise the recogniser is told which languages to expect and which terms to
+    favour; both fields exist on `AudioTranscriptionConfig` in google-genai 3.7.
+    """
+    if vocabulary is None:
+        return types.AudioTranscriptionConfig()
+    return types.AudioTranscriptionConfig(
+        language_codes=transcription_languages(language),
+        custom_vocabulary=list(vocabulary)[:MAX_VOCABULARY_TERMS] or None,
+    )
+
+
 def build_live_config(
     language: str,
     profile: str = "auto",
@@ -190,14 +262,19 @@ def build_live_config(
     resumption: bool = False,
     handle: str | None = None,
     compress: bool = False,
+    vocabulary: Sequence[str] | None = None,
 ) -> types.LiveConnectConfig:
-    """Connection config. `handle` resumes an earlier session instead of starting a new one."""
+    """Connection config. `handle` resumes an earlier session instead of starting a new one.
+
+    `vocabulary` (a list, possibly empty) turns the transcription hints on; None leaves
+    transcription on the Live API's defaults.
+    """
     locale = _SPEECH_LOCALES.get(language)
     return types.LiveConnectConfig(
         response_modalities=[types.Modality.AUDIO],
         system_instruction=build_system_instruction(language),
         tools=live_tools(),
-        input_audio_transcription=types.AudioTranscriptionConfig(),
+        input_audio_transcription=input_transcription_config(language, vocabulary),
         output_audio_transcription=types.AudioTranscriptionConfig(),
         speech_config=types.SpeechConfig(language_code=locale) if locale else None,
         realtime_input_config=realtime_input_config(profile),
@@ -223,6 +300,7 @@ class BridgeOptions:
     idle_seconds: float = 0  # 0: never close for inactivity
     holding_tone: bool = False  # the browser covers a silent lookup; no second model pass
     vad_gate: bool = False  # the browser stops sending audio while nobody speaks
+    go_on_reply: bool = True  # say "Sorry, go on" once after a false barge-in
 
 
 class _Bridge:
@@ -260,6 +338,13 @@ class _Bridge:
         self._spoke_this_turn = False
         # Lookups started but not yet answered to the model, by question.
         self._lookups: dict[str, asyncio.Task[dict[str, Any]]] = {}
+        # False barge-in: when the user was last heard (spoken, typed or a button), the
+        # check running after the latest interruption, how many interruptions turned out
+        # to be noise, and whether the agent has already apologised for one.
+        self._heard_at = float("-inf")
+        self._barge_check: asyncio.Task[None] | None = None
+        self._false_barge_ins = 0
+        self._said_go_on = False
 
     async def run(self) -> None:
         """Relay both directions until either side ends; never leaves tasks behind.
@@ -279,6 +364,8 @@ class _Bridge:
         finally:
             pending = [up, *watchers, *self._tool_tasks.values()]
             pending.extend(self._lookups.values())
+            if self._barge_check is not None:
+                pending.append(self._barge_check)
             for task in pending:
                 task.cancel()
             await asyncio.gather(*pending, return_exceptions=True)
@@ -293,6 +380,11 @@ class _Bridge:
     def _touch(self) -> None:
         """Someone said or did something: the session is in use."""
         self._last_activity = asyncio.get_running_loop().time()
+
+    def _heard(self) -> None:
+        """The user said, typed or pressed something."""
+        self._heard_at = asyncio.get_running_loop().time()
+        self._touch()
 
     async def _limit_watch(self) -> None:
         # Hard cap: a Live session bills per second of audio, so never let one run on.
@@ -367,6 +459,13 @@ class _Bridge:
                     await self._audio_end()
                 elif kind in ("activity_start", "activity_end"):
                     await self._activity(started=kind == "activity_start")
+                elif kind == "ping":
+                    await self._pong(frame.get("t"))
+
+    async def _pong(self, sent_at: Any) -> None:
+        """Answer the browser's round-trip probe. Not activity: it keeps nothing open."""
+        number = isinstance(sent_at, (int, float)) and not isinstance(sent_at, bool)
+        await self.emit({"type": "pong", "t": sent_at if number else None})
 
     async def _audio(self, audio: bytes) -> None:
         # Hold-to-talk: audio outside a press belongs to no turn, so it is not sent (or
@@ -396,7 +495,7 @@ class _Bridge:
         if self._options.profile != "ptt" or started == self._talking:
             return
         if started:
-            self._touch()
+            self._heard()
             self._talking = await self._send(activity_start=types.ActivityStart())
         else:
             self._talking = False
@@ -412,7 +511,7 @@ class _Bridge:
                 }
             )
         elif text:
-            self._touch()
+            self._heard()
             self._tools.confirmations.user_said(text)
             if not await self._send(text=text):
                 await self.emit(
@@ -485,6 +584,9 @@ class _Bridge:
         self._leaving = False
         self._talking = False
         self._audio_open = False
+        if self._barge_check is not None:
+            self._barge_check.cancel()
+            self._barge_check = None
 
     async def _downlink(self, upstream: Upstream) -> bool:
         """Relay one connection's messages until it ends.
@@ -520,6 +622,7 @@ class _Bridge:
             if content.interrupted:
                 self._end_turn()
                 await self.emit({"type": "interrupted"})
+                self._watch_barge_in()
             if content.model_turn:
                 for part in content.model_turn.parts or []:
                     if part.inline_data and part.inline_data.data:
@@ -529,6 +632,7 @@ class _Bridge:
                         await self._ws.send_bytes(part.inline_data.data)
             if content.input_transcription and content.input_transcription.text:
                 self._in_turn()
+                self._heard()
                 self._tools.confirmations.user_said(content.input_transcription.text)
             await self._transcript("user", content.input_transcription)
             await self._transcript("agent", content.output_transcription)
@@ -546,6 +650,40 @@ class _Bridge:
             for call_id in message.tool_call_cancellation.ids or []:
                 if task := self._tool_tasks.get(call_id):
                     task.cancel()
+
+    def _watch_barge_in(self) -> None:
+        """The agent was just interrupted: check shortly whether anyone was speaking.
+
+        Not in hold-to-talk, where only the button interrupts.
+        """
+        if self._options.profile == "ptt":
+            return
+        if self._barge_check is not None:
+            self._barge_check.cancel()
+        at = asyncio.get_running_loop().time()
+        self._barge_check = asyncio.create_task(self._check_barge_in(at), name="live-barge-in")
+
+    async def _check_barge_in(self, interrupted_at: float) -> None:
+        """Count an interruption nobody followed up as noise, and recover from the first.
+
+        A cough or a slammed door can stop the agent mid-answer, and then both sides wait.
+        If no words arrive within `FALSE_BARGE_IN_SECONDS`, the browser is told (it keeps
+        the count) and the agent is asked, once per session, to say "Sorry, go on". It is
+        not asked when it has already started to answer something, and never twice: a
+        room that keeps interrupting must not make it apologise on a loop.
+        """
+        await asyncio.sleep(FALSE_BARGE_IN_SECONDS)
+        if self._heard_at >= interrupted_at - BARGE_IN_LOOKBACK_SECONDS:
+            return
+        self._false_barge_ins += 1
+        try:
+            await self.emit({"type": "false_barge_in", "count": self._false_barge_ins})
+            if self._options.go_on_reply and not self._said_go_on and not self._turn_open:
+                # Sent as text the model reads. It is not the user's words, so the
+                # confirmation gate is not told about it.
+                self._said_go_on = await self._send(text=GO_ON_INSTRUCTION)
+        except Exception:  # the browser may be gone; the session ends elsewhere
+            logger.info("could not report a false barge-in", exc_info=True)
 
     def _in_turn(self) -> None:
         """The conversation is moving on this connection."""
@@ -572,7 +710,7 @@ class _Bridge:
                 {"type": "notice", "message": "That request is no longer waiting for an answer."}
             )
             return
-        self._touch()
+        self._heard()
         if not accept:
             await self.emit({"type": "confirm_done", "id": proposal_id, "outcome": "declined"})
         # Tell the model what the user chose, as if they had said it.
@@ -730,16 +868,45 @@ async def run_live_session(
         resumable = settings.live_session_resumption
         model = default_live_model(settings)
         open_live = connect
+        # None: no transcription hints. A list (even an empty one): language codes and
+        # these terms go to the recogniser.
+        vocabulary: list[tuple[str, ...] | None] = [
+            load_vocabulary(settings.knowledge_dir) if settings.transcription_hints else None
+        ]
 
-        def open_upstream(handle: str | None) -> AbstractAsyncContextManager[Any]:
-            config = build_live_config(
+        def live_config(handle: str | None) -> types.LiveConnectConfig:
+            return build_live_config(
                 language,
                 profile,
                 resumption=resumable,
                 handle=handle,
                 compress=settings.max_session_seconds > COMPRESS_ABOVE_SECONDS,
+                vocabulary=vocabulary[0],
             )
-            return open_live(model, config)
+
+        @contextlib.asynccontextmanager
+        async def open_upstream(handle: str | None) -> AsyncIterator[Any]:
+            async with contextlib.AsyncExitStack() as stack:
+                upstream = None
+                if vocabulary[0] is not None:
+                    # Whether a given Live model accepts the hints is not known ahead of
+                    # time. If the connection cannot be set up with them, the session
+                    # goes on without them rather than not at all.
+                    try:
+                        upstream = await stack.enter_async_context(
+                            open_live(model, live_config(handle))
+                        )
+                    except Exception:
+                        logger.warning(
+                            "live setup failed with transcription hints; retrying without",
+                            exc_info=True,
+                        )
+                        vocabulary[0] = None
+                if upstream is None:
+                    upstream = await stack.enter_async_context(
+                        open_live(model, live_config(handle))
+                    )
+                yield upstream
 
         options = BridgeOptions(
             session_id=session_id,
@@ -750,6 +917,7 @@ async def run_live_session(
             holding_tone=settings.holding_guard == "tone",
             # Hold-to-talk already sends audio only while the button is down.
             vad_gate=settings.client_vad_gate and profile != "ptt",
+            go_on_reply=settings.false_barge_in_reply,
         )
         await _Bridge(
             websocket,

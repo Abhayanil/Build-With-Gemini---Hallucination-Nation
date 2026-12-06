@@ -4,8 +4,11 @@
 // Every string that comes from the server is written with textContent. Nothing
 // from the network is ever parsed as HTML.
 
-import { MicCapture, MicError, VoiceGate, pcmPeak } from "./audio-capture.js";
+import { MicCapture, MicError, NoiseCheck, VoiceGate, pcmPeak } from "./audio-capture.js";
 import { PcmPlayer } from "./audio-player.js";
+import { drawAudit, fetchAudit, plainName, planId } from "./audit.js";
+import { DemoSocket } from "./demo.js";
+import { clearDraft, draftBody, draftComplete, loadDraft, normaliseDraft, saveDraft } from "./fault-draft.js";
 import { translate } from "./i18n.js";
 
 const READY_TIMEOUT_MS = 15000;
@@ -28,6 +31,12 @@ const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000];
 // Tone that covers a knowledge lookup the agent started without speaking.
 const HOLDING_TONE_EVERY_MS = 1500;
 const HOLDING_TONE_MAX = 8;
+// Network indicator: a round-trip probe this often; slower than this reads as weak.
+const PING_EVERY_MS = 5000;
+const WEAK_RTT_MS = 800;
+// Microphone check: listen this long, and call the room noisy above this floor (dBFS).
+const MIC_CHECK_MS = 2000;
+const NOISY_FLOOR_DB = -40;
 
 const $ = (id) => document.getElementById(id);
 const dom = {
@@ -75,6 +84,30 @@ const dom = {
   speedFirst: $("speed-first"),
   speedAvg: $("speed-avg"),
   speedLookup: $("speed-lookup"),
+  speedBarge: $("speed-barge"),
+  net: $("net"),
+  hint: $("hint"),
+  hintText: $("hint-text"),
+  hintClose: $("hint-close"),
+  micCheck: $("mic-check"),
+  micBarFill: $("mic-bar-fill"),
+  micDb: $("mic-db"),
+  demoBanner: $("demo-banner"),
+  demoLeave: $("demo-leave"),
+  demoStart: $("demo-start"),
+  demoExample: $("demo-example"),
+  auditPanel: $("audit-panel"),
+  auditForm: $("audit-form"),
+  auditId: $("audit-id"),
+  audit: $("audit"),
+  draftPanel: $("draft-panel"),
+  draftForm: $("draft-form"),
+  draftSaved: $("draft-saved"),
+  draftFields: $("draft-fields"),
+  draftStatus: $("draft-status"),
+  draftSend: $("draft-send"),
+  draftEdit: $("draft-edit"),
+  draftDelete: $("draft-delete"),
 };
 
 function el(tag, className, text) {
@@ -139,6 +172,23 @@ const UI = {
 let uiLanguage = "auto";
 const t = (key, vars) => translate(uiLanguage, key, vars);
 
+/**
+ * Words for a name the server sent (a step, a status, an audit event), looked up as
+ * "<prefix>_<name>". A name with no entry is shown as it came, so a workflow or status
+ * added on the server still reads sensibly here.
+ */
+function labelFor(prefix, name) {
+  const key = `${prefix}_${name}`;
+  const text = t(key);
+  return text === key ? plainName(name) : text;
+}
+
+// Offline demo: scripted samples from demo.js instead of a server. While it is on the
+// page says so in a banner that cannot be dismissed, in the header, in the title and on
+// every sample, and nothing is fetched, verified or saved.
+const demo = { on: false };
+const offline = () => navigator.onLine === false;
+
 function currentState() {
   const s = session;
   if (!s) return failed ? "error" : "idle";
@@ -154,6 +204,7 @@ function currentState() {
 function talkAction() {
   const s = session;
   if (!s) return "start";
+  if (s.demo) return "stop"; // the demo never uses the microphone
   if (s.ready && (s.mic === "idle" || s.mic === "off")) return "mic";
   return "stop";
 }
@@ -176,10 +227,14 @@ function render() {
   if (s && state === "micoff" && s.micIssue) {
     status = `${s.micIssue} ${t("typeInstead")}`;
   }
+  if (demo.on) status = s ? t(s.ready ? "demoLive" : "connecting") : t("demoIdle");
+  else if (s && s.dropping) status = t("weakNet");
   dom.body.dataset.state = state;
   dom.body.dataset.talk = action === "stop" ? "stop" : "mic";
   if (dom.status.textContent !== status) dom.status.textContent = status;
-  dom.conn.textContent = t(ui.conn);
+  // In the demo the header never says "Live".
+  dom.conn.textContent = demo.on ? t("demoConn") : t(ui.conn);
+  renderNet();
   dom.talkLabel.textContent = action === "mic" ? t("micOn") : t(ui.label);
   dom.talk.setAttribute("aria-pressed", action === "stop" ? "true" : "false");
   // Without the microphone the talk button turns it on, so ending needs its own button.
@@ -190,6 +245,60 @@ function render() {
   dom.hold.hidden = !(s && s.ready && s.profile === "ptt" && s.mic === "on");
   dom.hold.classList.toggle("is-held", Boolean(s && s.holding));
   if (state !== "listening") dom.talk.style.removeProperty("--level");
+}
+
+// -- network indicator -------------------------------------------------------
+
+const NET_TEXT = { good: "netGood", weak: "netWeak", offline: "netOffline" };
+
+/** "offline", "weak", "good", or "" when there is nothing to say (no live session). */
+function netLevel() {
+  if (offline()) return "offline";
+  const s = session;
+  if (!s || s.demo) return "";
+  if (s.reconnecting) return "weak";
+  if (!s.ready) return "";
+  const backedUp = s.ws.bufferedAmount > MAX_BUFFERED_BYTES / 2;
+  return s.dropping || backedUp || s.pingLate || s.rtt > WEAK_RTT_MS ? "weak" : "good";
+}
+
+function renderNet() {
+  const level = netLevel();
+  dom.net.hidden = !level;
+  if (!level) return;
+  dom.net.dataset.level = level;
+  const text = t(NET_TEXT[level]);
+  if (dom.net.textContent !== text) dom.net.textContent = text;
+  const s = session;
+  dom.net.title = s && s.rtt ? t("netRtt", { ms: Math.round(s.rtt) }) : "";
+}
+
+/** Send a round-trip probe; an unanswered one from last time means the link is slow. */
+function probe(s) {
+  if (session !== s || s.demo || !s.ready || s.ws.readyState !== WebSocket.OPEN) return;
+  if (s.pingSentAt) s.pingLate = true;
+  s.pingSentAt = performance.now();
+  sendJson(s, { type: "ping", t: s.pingSentAt });
+  renderNet();
+}
+
+// -- hint bar: advice that is not an error -----------------------------------
+
+let hint = null; // { key, vars }
+
+function renderHint() {
+  dom.hint.hidden = !hint;
+  dom.hintText.textContent = hint ? t(hint.key, hint.vars) : "";
+}
+
+function showHint(key, vars) {
+  hint = { key, vars };
+  renderHint();
+}
+
+function hideHint() {
+  hint = null;
+  renderHint();
 }
 
 function showError(message) {
@@ -205,6 +314,8 @@ function clearError() {
 // --------------------------------------------------------------------------
 // Language
 // --------------------------------------------------------------------------
+
+const PAGE_TITLE = document.title;
 
 function selectedLanguage() {
   const checked = dom.langs.querySelector("input[name=lang]:checked");
@@ -245,6 +356,9 @@ function applyLanguage() {
     node.textContent = node.dataset.q = t(node.dataset.i18nQ);
   }
   dom.langs.dataset.hint = t("langHint");
+  document.title = demo.on ? `[${t("demoTag").toUpperCase()}] ${PAGE_TITLE}` : PAGE_TITLE;
+  renderHint();
+  renderDraft();
   render();
 }
 
@@ -323,8 +437,12 @@ function onTranscript(role, text, final) {
   let bubble = openBubble[role];
   if (!bubble) {
     if (!text) return;
-    const item = el("li", `msg msg--${role} msg--interim`);
-    item.append(el("span", "who", role === "user" ? t("you") : "Bolo"));
+    // A scripted demo reply is marked as one for good: the mark stays on it after
+    // the demo is left.
+    const scripted = role === "agent" && Boolean(session && session.demo);
+    const item = el("li", `msg msg--${role} msg--interim${scripted ? " msg--demo" : ""}`);
+    const who = scripted ? `Bolo · ${t("demoTag")}` : "Bolo";
+    item.append(el("span", "who", role === "user" ? t("you") : who));
     const body = el("p", "text");
     body.dir = "auto";
     item.append(body);
@@ -364,7 +482,11 @@ function finishTurn() {
   const stick = nearBottom();
   if (item && !item.querySelector(".msg-foot")) {
     const foot = el("div", "msg-foot");
-    if (turn.gap) {
+    const scripted = item.classList.contains("msg--demo");
+    if (scripted) {
+      // Never "verified", never a source chip, never a timing: nothing was looked up.
+      foot.append(icon(ICON_ALERT), el("span", "", t("demoFoot")));
+    } else if (turn.gap) {
       item.classList.add("msg--refused");
       foot.append(icon(ICON_ALERT), el("span", "", t("refused")));
     } else if (turn.sources.length) {
@@ -389,7 +511,7 @@ function finishTurn() {
         foot.append(chip);
       });
     }
-    if (turn.firstAudioMs || turn.lookupMs) {
+    if (!scripted && (turn.firstAudioMs || turn.lookupMs)) {
       const times = el("span", "times");
       if (turn.firstAudioMs) {
         const badge = el("span", "badge badge--time", `${t("speedFirst")} ${seconds(turn.firstAudioMs)}`);
@@ -452,7 +574,9 @@ function clearStepTimers() {
 }
 
 function onTool(name, status) {
-  const label = TOOL_LABELS[name] ? t(TOOL_LABELS[name]) : t("working", { name });
+  const scripted = Boolean(session && session.demo);
+  const known = TOOL_LABELS[name] ? t(TOOL_LABELS[name]) : t("working", { name });
+  const label = scripted ? t("demoLookup") : known;
   const isLookup = name === LOOKUP_TOOL;
   clearStepTimers();
   dom.tool.classList.toggle("tool--failed", status === "failed");
@@ -471,8 +595,10 @@ function onTool(name, status) {
     dom.tool.hidden = false;
   } else {
     if (isLookup && lookupStartedAt) {
-      turn.lookupMs = performance.now() - lookupStartedAt;
-      dom.speedLookup.textContent = seconds(turn.lookupMs);
+      if (!scripted) {
+        turn.lookupMs = performance.now() - lookupStartedAt;
+        dom.speedLookup.textContent = seconds(turn.lookupMs);
+      }
       lookupStartedAt = 0;
       setStep(dom.steps.children.length); // all three done; shown briefly
       stepTimers = [window.setTimeout(hideTool, 600)];
@@ -590,10 +716,10 @@ const STEP_LABELS = {
   notify_clinic: "stepNotify",
 };
 const STEP_STATUS = { done: "stDone", failed: "stNotDone", skipped: "stSkipped", compensated: "stUndone" };
-const stepStatus = (status) => (status === "started" ? "…" : STEP_STATUS[status] ? t(STEP_STATUS[status]) : str(status));
+const stepStatus = (status) => (status === "started" ? "…" : STEP_STATUS[status] ? t(STEP_STATUS[status]) : labelFor("status", str(status)));
 // Record and plan statuses the server sends as plain words.
 const RECORD_STATUS = { open: "stOpen", logged: "stLogged", done: "stDone", partial: "stPartial", failed: "stFailed", closed: "stClosed", cancelled: "stCancelled" };
-const recordStatus = (status) => (RECORD_STATUS[status] ? t(RECORD_STATUS[status]) : str(status));
+const recordStatus = (status) => (RECORD_STATUS[status] ? t(RECORD_STATUS[status]) : labelFor("status", str(status)));
 const PRIORITY = { low: "prLow", medium: "prMedium", high: "prHigh" };
 
 const MIC_ERRORS = { denied: "micDenied", unavailable: "micUnavailable", insecure: "micInsecure", unsupported: "micUnsupported", failed: "micFail" };
@@ -627,7 +753,7 @@ function stepList(steps) {
     const name = str(step.name || step.step);
     const line = el("li", `plan-step plan-step--${str(step.status) || "planned"}`);
     line.dataset.step = name;
-    line.append(el("span", "plan-step-name", str(step.summary) || (STEP_LABELS[name] ? t(STEP_LABELS[name]) : name)));
+    line.append(el("span", "plan-step-name", str(step.summary) || (STEP_LABELS[name] ? t(STEP_LABELS[name]) : labelFor("step", name))));
     if (step.chargeable) line.append(el("span", "badge badge--high", t("chargeable")));
     if (step.ref) line.append(el("span", "action-id", str(step.ref)));
     if (step.status) line.append(el("span", "badge", stepStatus(step.status)));
@@ -670,7 +796,35 @@ function planNode(plan) {
   if (ran && plan.say) item.append(el("p", "action-desc", str(plan.say)));
   const when = formatTime(plan.created_at);
   if (when) item.append(el("p", "action-meta", when));
+  const id = planId(plan.id || plan.plan_id);
+  if (id) item.append(auditButton(id));
   return item;
+}
+
+/** Opens the plan's read-only audit trail under Evidence. It runs nothing. */
+function auditButton(id) {
+  const button = el("button", "audit-open", t("auditOpen"));
+  button.type = "button";
+  button.dataset.audit = id;
+  return button;
+}
+
+let auditSeq = 0; // only the latest lookup may draw
+
+async function showAudit(id) {
+  if (demo.on) return; // the demo shows no real records
+  dom.auditId.value = id;
+  dom.audit.replaceChildren(el("p", "empty", t("auditLoading")));
+  setSheet(true);
+  dom.auditPanel.scrollIntoView({ block: "nearest" });
+  const seq = ++auditSeq;
+  try {
+    const data = await fetchAudit(id);
+    if (seq !== auditSeq) return;
+    drawAudit(dom.audit, id, data, { el, t, label: labelFor, formatTime });
+  } catch (_) {
+    if (seq === auditSeq) dom.audit.replaceChildren(el("p", "empty", t("auditFail")));
+  }
 }
 
 function actionNode(kind, record) {
@@ -711,7 +865,12 @@ function actionNode(kind, record) {
 let confirmCard = null; // { id, item, buttons }
 const CONFIRM_TITLES = { fault: "confirmFault", ticket: "confirmTicket", plan: "confirmPlan" };
 const CONFIRM_KINDS = { fault: "fault", ticket: "ticket" }; // anything else is a workflow plan
-const CONFIRM_OUTCOMES = { declined: "outCancelled", expired: "outExpired", replaced: "outReplaced" };
+const CONFIRM_OUTCOMES = {
+  declined: "outCancelled",
+  expired: "outExpired",
+  replaced: "outReplaced",
+  demo: "demoNothingSaved", // only the offline demo answers with this
+};
 
 function showConfirm(s, msg) {
   const id = str(msg.id);
@@ -721,7 +880,9 @@ function showConfirm(s, msg) {
   const details = msg.say_as ? { ...msg.details, say_as: msg.say_as } : msg.details;
   const item = actionNode(kind, details);
   item.classList.add("logged", "confirm-card");
-  item.prepend(el("div", "logged-head", t(CONFIRM_TITLES[kind])));
+  const scripted = Boolean(s.demo);
+  if (scripted) item.classList.add("confirm-card--demo");
+  item.prepend(el("div", "logged-head", t(scripted ? "demoConfirmTitle" : CONFIRM_TITLES[kind])));
   const buttons = el("div", "confirm-buttons");
   const yes = el("button", "confirm-yes", t("confirm"));
   const no = el("button", "confirm-no", t("cancel"));
@@ -733,7 +894,7 @@ function showConfirm(s, msg) {
   yes.addEventListener("click", () => press(true));
   no.addEventListener("click", () => press(false));
   buttons.append(yes, no);
-  item.append(buttons, el("p", "action-meta", t("confirmHint")));
+  item.append(buttons, el("p", "action-meta", t(scripted ? "demoConfirmHint" : "confirmHint")));
   confirmCard = { id, item, buttons };
   appendTranscriptItem(item);
 }
@@ -761,6 +922,11 @@ let planProgress = null;
 
 function onPlanStep(msg) {
   const line = planProgress && planProgress.querySelector(`[data-step="${CSS.escape(str(msg.step))}"]`);
+  // The first step frame names the plan, so its audit trail can be opened from the card.
+  const id = planId(msg.plan_id);
+  if (planProgress && id && !planProgress.querySelector("[data-audit]")) {
+    planProgress.lastElementChild.before(auditButton(id));
+  }
   if (!line) return;
   line.className = `plan-step plan-step--${str(msg.status)}`;
   line.querySelectorAll(".badge:not(.badge--high), .action-id, .plan-step-detail").forEach((node) => node.remove());
@@ -905,6 +1071,17 @@ function start(withMic) {
   failed = false;
   clearError();
   hideLimit();
+  hideHint();
+  dom.speedBarge.textContent = "0";
+  if (!demo.on && offline()) {
+    // Fail fast instead of waiting for a socket that cannot open. The fault draft
+    // (under Evidence) works without a connection.
+    failed = true;
+    showError(t("offlineStart"));
+    renderDraft();
+    render();
+    return;
+  }
 
   // Audio contexts are created here, synchronously inside the tap, so mobile
   // browsers allow them to run.
@@ -913,7 +1090,7 @@ function start(withMic) {
   try {
     player.init();
     trace.attach(player);
-    ws = new WebSocket(socketUrl());
+    ws = demo.on ? new DemoSocket(demoScript()) : new WebSocket(socketUrl());
   } catch (err) {
     player.close();
     failed = true;
@@ -960,12 +1137,26 @@ function start(withMic) {
     retries: 0,
     retryTimer: 0,
     toneTimer: 0,
+    // True for a scripted demo session: no server, no microphone, nothing saved.
+    demo: demo.on,
+    // Network indicator.
+    pingTimer: 0,
+    pingSentAt: 0,
+    pingLate: false,
+    rtt: 0,
+    dropping: false, // microphone audio is being dropped because the uplink is backed up
+    // Microphone check for the first seconds of capture, then the room's noise floor.
+    micCheck: null,
+    micCheckDrawn: 0,
+    noiseDb: null,
+    falseBargeIns: 0,
   };
   session = s;
   wireSocket(s, ws);
   trace.run();
+  if (!s.demo) s.pingTimer = window.setInterval(() => probe(s), PING_EVERY_MS);
 
-  if (withMic) startMic(s);
+  if (withMic && !s.demo) startMic(s);
 
   render();
 }
@@ -1068,12 +1259,16 @@ function reconnect(s) {
  * on as text, and the status line says why.
  */
 function startMic(s) {
+  if (s.demo) return;
   if (s.capture) s.capture.stop();
   s.mic = "pending";
   s.micIssue = "";
+  s.micCheck = new NoiseCheck({ ms: MIC_CHECK_MS });
   const capture = new MicCapture({
     onChunk: (pcm) => {
-      if (s.capture === capture) onMicChunk(s, pcm);
+      if (s.capture !== capture) return;
+      checkMic(s, pcm);
+      onMicChunk(s, pcm);
     },
     onEnded: () => {
       if (session !== s || s.capture !== capture) return;
@@ -1108,9 +1303,48 @@ function startMic(s) {
   render();
 }
 
+/**
+ * Microphone check: a level meter for the first two seconds of capture, then advice if
+ * the room is loud. It runs alongside the session and holds nothing back, so a user who
+ * speaks at once is still heard.
+ */
+function checkMic(s, pcm) {
+  const check = s.micCheck;
+  if (!check || session !== s) return;
+  const done = check.push(pcm);
+  const now = performance.now();
+  if (now - s.micCheckDrawn > 100) {
+    s.micCheckDrawn = now;
+    // -70 dBFS (a silent room) to -10 dBFS (loud) across the bar.
+    const fill = Math.max(0, Math.min(1, (check.lastDb + 70) / 60));
+    dom.micBarFill.style.width = `${Math.round(fill * 100)}%`;
+    dom.micDb.textContent = `${Math.round(check.lastDb)} dB`;
+    dom.micCheck.hidden = false;
+  }
+  if (!done) return;
+  s.micCheck = null;
+  s.noiseDb = check.floorDb();
+  dom.micCheck.hidden = true;
+  const holdToTalk = (s.profile || s.wantedProfile) === "ptt";
+  if (s.noiseDb > NOISY_FLOOR_DB && !holdToTalk) showHint("micNoisy", { db: Math.round(s.noiseDb) });
+}
+
 function onMicChunk(s, pcm) {
   if (session !== s || !s.ready || s.ws.readyState !== WebSocket.OPEN) return;
-  if (s.ws.bufferedAmount > MAX_BUFFERED_BYTES) return;
+  if (s.ws.bufferedAmount > MAX_BUFFERED_BYTES) {
+    // The uplink is more than two seconds behind: drop audio rather than lag. Say so
+    // once, and tell the server the audio paused so the model does not wait for more.
+    if (!s.dropping) {
+      s.dropping = true;
+      if (s.profile !== "ptt") sendJson(s, { type: "audio_end" });
+      render();
+    }
+    return;
+  }
+  if (s.dropping) {
+    s.dropping = false;
+    render();
+  }
   // Hold-to-talk: nothing is heard, shown or sent unless the button is down.
   if (s.profile === "ptt" && !s.holding) return;
   const peak = pcmPeak(pcm);
@@ -1312,8 +1546,27 @@ function onServerText(s, raw) {
     return;
   }
   if (!msg || typeof msg !== "object") return;
+  // A demo session never shows evidence, a logged action or a content gap, whatever
+  // the script sends: those would read as real.
+  if (s.demo && (msg.type === "sources" || msg.type === "action" || msg.type === "gap")) return;
 
   switch (msg.type) {
+    case "pong":
+      if (msg.t === s.pingSentAt && s.pingSentAt) {
+        s.rtt = performance.now() - s.pingSentAt;
+        s.pingSentAt = 0;
+        s.pingLate = false;
+        renderNet();
+      }
+      break;
+    case "false_barge_in":
+      // The server heard nobody after the last interruption: probably a noise.
+      if (Number.isFinite(msg.count) && msg.count >= 0) {
+        s.falseBargeIns = msg.count;
+        dom.speedBarge.textContent = String(msg.count);
+        if (msg.count >= 2) showHint("bargeHint");
+      }
+      break;
     case "ready":
       s.ready = true;
       s.reconnecting = false;
@@ -1328,6 +1581,9 @@ function onServerText(s, raw) {
         armLimit(s, s.maxSeconds);
       }
       for (const text of s.pendingText.splice(0)) sendText(s, text);
+      s.pingSentAt = 0;
+      s.pingLate = false;
+      probe(s);
       render();
       break;
     case "resumption":
@@ -1392,7 +1648,7 @@ function onServerText(s, raw) {
         const card = actionNode(kind, msg.record);
         card.classList.add("logged");
         const head = el("div", "logged-head");
-        const done = { fault: t("loggedFault"), ticket: t("loggedTicket"), plan: `${t("planOutcome")} ${str(msg.record.status)}` };
+        const done = { fault: t("loggedFault"), ticket: t("loggedTicket"), plan: `${t("planOutcome")}: ${labelFor("status", str(msg.record.status))}` };
         head.append(icon(ICON_CHECK), done[kind]);
         card.prepend(head);
         appendTranscriptItem(card);
@@ -1446,6 +1702,9 @@ function teardown(s) {
   window.clearTimeout(s.limitTimer);
   window.clearInterval(s.limitTick);
   window.clearTimeout(s.retryTimer);
+  window.clearInterval(s.pingTimer);
+  s.micCheck = null;
+  dom.micCheck.hidden = true;
   releaseHold(s);
   stopHoldingTone(s);
   if (s.capture) s.capture.stop();
@@ -1486,7 +1745,7 @@ function fail(s, message) {
 
 dom.talk.addEventListener("click", () => {
   const action = talkAction();
-  if (action === "start") start(true);
+  if (action === "start") start(!demo.on);
   else if (action === "mic") startMic(session);
   else stop();
 });
@@ -1541,6 +1800,177 @@ dom.ask.addEventListener("submit", (event) => {
 });
 
 dom.alertClose.addEventListener("click", clearError);
+dom.hintClose.addEventListener("click", hideHint);
+
+// --------------------------------------------------------------------------
+// Offline demo
+// --------------------------------------------------------------------------
+
+/** The demo's lines, in the page's language. */
+function demoScript() {
+  return {
+    answer: t("demoAnswer"),
+    confirmQuestion: t("demoConfirmEx"),
+    confirmSay: t("demoConfirmSay"),
+    faultDescription: t("demoFaultDesc"),
+  };
+}
+
+function setDemo(on) {
+  if (demo.on === on) return;
+  if (session) stop();
+  demo.on = on;
+  failed = false;
+  clearError();
+  hideHint();
+  if (on) dom.body.dataset.demo = "on";
+  else delete dom.body.dataset.demo;
+  dom.demoBanner.hidden = !on;
+  dom.demoExample.hidden = !on;
+  // Real records are not mixed into a demo.
+  dom.auditPanel.hidden = on;
+  dom.audit.replaceChildren();
+  if (!on && dom.transcript.children.length) addNote(t("demoEnded"));
+  applyLanguage(); // title, status line and the draft panel
+}
+
+dom.demoStart.addEventListener("click", () => setDemo(true));
+dom.demoLeave.addEventListener("click", () => {
+  setDemo(false);
+  // A reload must not drop the user back into the demo.
+  if (location.search.includes("demo=1")) history.replaceState(null, "", location.pathname);
+  dom.talk.focus(); // the Leave button has just been hidden
+});
+
+// --------------------------------------------------------------------------
+// Plan audit trail (read-only)
+// --------------------------------------------------------------------------
+
+dom.auditForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const id = planId(dom.auditId.value);
+  if (id) showAudit(id);
+  else dom.audit.replaceChildren(el("p", "empty", t("auditBadId")));
+});
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-audit]");
+  if (button) showAudit(button.dataset.audit);
+});
+
+// --------------------------------------------------------------------------
+// Offline fault draft: written without a connection, sent only on a tap
+// --------------------------------------------------------------------------
+
+const DRAFT_FIELDS = [
+  ["device_id", "draftDevice"],
+  ["fault_code", "draftCode"],
+  ["description", "draftDesc"],
+  ["location", "draftLocation"],
+];
+let draftEditing = false;
+let draftSending = false;
+let draftNote = ""; // text key for the result of the last save or send
+
+function renderDraft() {
+  const draft = loadDraft();
+  // Offered when there is no connection, and kept on screen while a draft is waiting.
+  const show = !demo.on && (offline() || Boolean(draft) || draftEditing);
+  dom.draftPanel.hidden = !show;
+  if (!show) return;
+  const saved = Boolean(draft) && !draftEditing;
+  dom.draftForm.hidden = saved;
+  dom.draftSaved.hidden = !saved;
+  if (!saved) return;
+  dom.draftFields.replaceChildren();
+  for (const [name, key] of DRAFT_FIELDS) {
+    if (draft[name]) dom.draftFields.append(el("dt", "", t(key)), el("dd", "", draft[name]));
+  }
+  dom.draftSend.disabled = offline() || draftSending;
+  dom.draftEdit.disabled = dom.draftDelete.disabled = draftSending;
+  const status = draftSending ? "draftSending" : draftNote || (offline() ? "draftWaiting" : "draftReady");
+  dom.draftStatus.textContent = t(status);
+}
+
+function draftFromForm() {
+  const fields = {};
+  for (const [name] of DRAFT_FIELDS) fields[name] = dom.draftForm.elements[name].value;
+  return normaliseDraft(fields);
+}
+
+dom.draftForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const draft = draftFromForm();
+  if (!draftComplete(draft)) {
+    showHint("draftNeed");
+    return;
+  }
+  if (!saveDraft(draft)) {
+    showHint("draftNoStore");
+    return;
+  }
+  hideHint();
+  draftEditing = false;
+  draftNote = "";
+  renderDraft();
+});
+
+dom.draftEdit.addEventListener("click", () => {
+  const draft = loadDraft();
+  if (!draft) return;
+  for (const [name] of DRAFT_FIELDS) dom.draftForm.elements[name].value = draft[name];
+  draftEditing = true;
+  renderDraft();
+});
+
+dom.draftDelete.addEventListener("click", () => {
+  clearDraft();
+  dom.draftForm.reset();
+  draftNote = "";
+  renderDraft();
+});
+
+/** The Send tap: post the saved draft as a device fault. Never called without that tap. */
+async function sendDraft() {
+  const draft = loadDraft();
+  if (!draft || demo.on || offline() || draftSending) return;
+  draftSending = true;
+  draftNote = "";
+  renderDraft();
+  let record = null;
+  let problem = "draftFail";
+  try {
+    const response = await fetch("/api/faults", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(draftBody(draft)),
+    });
+    if (response.status === 201) record = await response.json();
+    else if (response.status >= 400 && response.status < 500) problem = "draftRefused";
+  } catch (_) {
+    /* no connection after all: the draft stays */
+  }
+  draftSending = false;
+  if (record && typeof record === "object" && record.id) {
+    clearDraft();
+    dom.draftForm.reset();
+    addAction("fault", record, { prepend: true });
+    addNote(t("draftSent", { id: str(record.id) }));
+  } else {
+    draftNote = problem;
+  }
+  renderDraft();
+}
+
+dom.draftSend.addEventListener("click", sendDraft);
+
+for (const name of ["online", "offline"]) {
+  window.addEventListener(name, () => {
+    draftNote = "";
+    renderDraft();
+    render();
+  });
+}
 
 // Release the microphone and tell the server when the page goes away.
 window.addEventListener("pagehide", () => {
@@ -1614,3 +2044,9 @@ applyLanguage();
 trace.readColors();
 trace.draw("idle");
 checkHealth();
+// "?demo=1" opens the page straight in the offline demo.
+if (new URLSearchParams(location.search).get("demo") === "1") setDemo(true);
+// Keeps the page's own files so it opens without a connection (see sw.js).
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
