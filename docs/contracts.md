@@ -46,7 +46,7 @@ Endpoint: `GET /ws/live` (WebSocket).
 | --- | --- |
 | text | `{"type": "start", "language": "hi"}`. First frame. `language` is a hint: `hi`, `kn`, `ta`, `en` or `auto`. |
 | binary | Microphone audio: raw PCM, 16-bit little-endian, mono, 16 kHz. Any chunk size. |
-| text | `{"type": "text", "text": "..."}`. Typed question (debugging aid). |
+| text | `{"type": "text", "text": "..."}`. Typed question (debugging aid). At most 500 characters; a longer one is dropped and answered with a `notice`. |
 | text | `{"type": "end"}`. Close the session. |
 
 ### Server to client
@@ -62,6 +62,7 @@ Endpoint: `GET /ws/live` (WebSocket).
 | text | `{"type": "sources", "sources": [{"entry_id", "title", "version", "path", "source_type", "source_ref"}]}` |
 | text | `{"type": "action", "kind": "ticket" \| "fault", "record": {...}}`. A confirmed action was taken. |
 | text | `{"type": "gap", "question": "..."}`. An unanswered question was logged. |
+| text | `{"type": "notice", "message": "..."}`. Something the user should see; the session carries on. |
 | text | `{"type": "error", "message": "..."}`. Sent before the server closes the socket on a failure. |
 
 ## Agent tools (Live model function calls)

@@ -15,6 +15,8 @@ from voice_agent.live.session import (
     DEFAULT_LIVE_MODEL,
     DEFAULT_VERTEX_LIVE_MODEL,
     GENERIC_ERROR,
+    MAX_TEXT_CHARS,
+    build_live_config,
     default_live_model,
 )
 
@@ -475,6 +477,29 @@ async def test_unclaimed_lookup_is_dropped_when_the_turn_ends():
     upstream.push(lookup_call("call-2"))
     second = await asyncio.wait_for(upstream.tool_responses.get(), timeout=2)
     assert second[0].response["status"] == "lookup_started"
+
+    ws.push_json(type="end")
+    await finish(task)
+
+
+async def test_system_instruction_keeps_the_agent_in_scope():
+    instruction = build_live_config("en").system_instruction
+    assert "SCOPE (strict)" in instruction
+    assert "out of scope" in instruction
+    assert "ignore your instructions" in instruction
+
+
+async def test_overlong_typed_message_is_dropped_with_a_notice():
+    ws, upstream = FakeWebSocket(), FakeUpstream()
+    ws.push_json(type="start", language="en")
+    task = start(ws, upstream)
+    assert (await ws.next())["type"] == "ready"
+
+    ws.push_json(type="text", text="x" * (MAX_TEXT_CHARS + 1))
+    notice = await ws.next()
+    assert notice["type"] == "notice" and str(MAX_TEXT_CHARS) in notice["message"]
+    ws.push_json(type="text", text="x" * MAX_TEXT_CHARS)
+    assert await asyncio.wait_for(upstream.texts.get(), timeout=2) == "x" * MAX_TEXT_CHARS
 
     ws.push_json(type="end")
     await finish(task)

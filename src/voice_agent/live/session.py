@@ -33,6 +33,11 @@ DEFAULT_VERTEX_LIVE_MODEL = "gemini-3.8-live"
 
 INPUT_AUDIO_MIME = "audio/pcm;rate=16000"
 
+# Typed messages are short questions. The browser input stops at this length too; anything
+# longer comes from another client and is dropped, so nobody can paste a document or a long
+# "ignore your instructions" prompt into the session.
+MAX_TEXT_CHARS = 500
+
 # Speech-synthesis locale per language hint ("auto" and unknown hints leave it unset).
 _SPEECH_LOCALES = {"hi": "hi-IN", "kn": "kn-IN", "ta": "ta-IN", "en": "en-IN"}
 
@@ -158,8 +163,18 @@ class _Bridge:
                 kind = frame.get("type")
                 if kind == "end":
                     return
-                if kind == "text" and isinstance(frame.get("text"), str) and frame["text"]:
-                    await self._upstream.send_realtime_input(text=frame["text"])
+                if kind == "text" and isinstance(frame.get("text"), str):
+                    text = frame["text"].strip()
+                    if len(text) > MAX_TEXT_CHARS:
+                        await self.emit(
+                            {
+                                "type": "notice",
+                                "message": "That message is too long. Keep it under "
+                                f"{MAX_TEXT_CHARS} characters.",
+                            }
+                        )
+                    elif text:
+                        await self._upstream.send_realtime_input(text=text)
 
     # -- Gemini -> browser ---------------------------------------------------
 

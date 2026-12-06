@@ -551,6 +551,9 @@ function onServerText(s, raw) {
     case "gap":
       onGap(str(msg.question));
       break;
+    case "notice":
+      showError(str(msg.message));
+      break;
     case "error":
       // The server closes the socket after a fatal error; the close handler
       // keeps this message on screen instead of a generic one.

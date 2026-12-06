@@ -31,7 +31,9 @@ DEFAULT_TEXT_MODEL = "gemini-3.8-flash"
 DEFAULT_VERTEX_TEXT_MODEL = "gemini-3.5-flash"
 
 # Retrieval scores are similarities in [0, 1]; passages below this are treated as irrelevant.
-DEFAULT_MIN_SCORE = 0.62  # Gemini embeddings: relevant passages score 0.72+, unrelated ones under 0.6
+DEFAULT_MIN_SCORE = (
+    0.62  # Gemini embeddings: relevant passages score 0.72+, unrelated ones under 0.6
+)
 
 DRAFT_SCHEMA: dict[str, Any] = {
     "type": "object",
