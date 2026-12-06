@@ -1,0 +1,12 @@
+node_modules
+dist
+.DS_Store
+.env
+
+# Ignore the output video from Git but not videos you import into src/.
+out
+
+# Copied in by `npm run assets`
+public/voiceover
+public/*.png
+src/durations.json
