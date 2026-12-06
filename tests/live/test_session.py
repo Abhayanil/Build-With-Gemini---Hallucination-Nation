@@ -115,6 +115,18 @@ def content(**kwargs: Any) -> types.LiveServerMessage:
     return types.LiveServerMessage(server_content=types.LiveServerContent(**kwargs))
 
 
+def spoken_audio() -> types.LiveServerMessage:
+    audio = types.Part(inline_data=types.Blob(data=b"\x10\x20", mime_type="audio/pcm"))
+    return content(model_turn=types.Content(parts=[audio]))
+
+
+def lookup_call(call_id: str) -> types.LiveServerMessage:
+    call = types.FunctionCall(
+        id=call_id, name="answer_from_knowledge", args={"question": "Return window?"}
+    )
+    return types.LiveServerMessage(tool_call=types.LiveServerToolCall(function_calls=[call]))
+
+
 def start(
     ws: FakeWebSocket,
     upstream: FakeUpstream | None,
@@ -263,9 +275,11 @@ async def test_tool_call_round_trip():
         id="call-1", name="answer_from_knowledge", args={"question": "Return window?"}
     )
     upstream.push(
-        types.LiveServerMessage(tool_call=types.LiveServerToolCall(function_calls=[call]))
+        spoken_audio(),  # the agent said its holding phrase, so the lookup answers directly
+        types.LiveServerMessage(tool_call=types.LiveServerToolCall(function_calls=[call])),
     )
 
+    assert await ws.next() == b"\x10\x20"
     responses = await asyncio.wait_for(upstream.tool_responses.get(), timeout=2)
     assert len(responses) == 1
     assert responses[0].id == "call-1" and responses[0].name == "answer_from_knowledge"
@@ -316,7 +330,8 @@ async def test_cancelled_tool_call_sends_no_response():
 
     call = types.FunctionCall(id="c3", name="answer_from_knowledge", args={"question": "q"})
     upstream.push(
-        types.LiveServerMessage(tool_call=types.LiveServerToolCall(function_calls=[call]))
+        spoken_audio(),  # holding phrase already said, so the call waits for the lookup
+        types.LiveServerMessage(tool_call=types.LiveServerToolCall(function_calls=[call])),
     )
     await ws.next_of_type("tool")
     upstream.push(
@@ -407,3 +422,57 @@ async def test_session_time_limit_closes_the_session():
     assert "time limit" in error["message"]
     await finish(task)
     assert ws.closed and upstream.exited
+
+
+async def test_silent_lookup_is_told_to_speak_first_then_gets_the_same_result():
+    ws, upstream = FakeWebSocket(), FakeUpstream()
+    kb, text_model = FakeKB([chunk()]), FakeTextModel(DRAFT_OK, VERIFIED)
+    ws.push_json(type="start", language="en")
+    task = start(ws, upstream, kb=kb, text_model=text_model)
+    await ws.next_of_type("ready")
+
+    # The model calls the lookup without having said anything in this turn.
+    upstream.push(lookup_call("call-1"))
+    first = await asyncio.wait_for(upstream.tool_responses.get(), timeout=2)
+    assert first[0].id == "call-1"
+    assert first[0].response["status"] == "lookup_started"
+    assert "holding phrase" in first[0].response["instruction"]
+
+    # It speaks, then calls again: it gets the answer from the lookup already running.
+    upstream.push(spoken_audio(), lookup_call("call-2"))
+    second = await asyncio.wait_for(upstream.tool_responses.get(), timeout=2)
+    assert second[0].id == "call-2"
+    assert second[0].response["answered"] is True
+
+    # The knowledge base was searched once, not twice.
+    started = 0
+    while not ws.sent.empty():
+        frame = ws.sent.get_nowait()
+        if isinstance(frame, dict) and frame.get("type") == "tool" and frame["status"] == "started":
+            started += 1
+    assert started == 1
+
+    ws.push_json(type="end")
+    await finish(task)
+
+
+async def test_unclaimed_lookup_is_dropped_when_the_turn_ends():
+    ws, upstream = FakeWebSocket(), FakeUpstream()
+    kb, text_model = FakeKB([chunk()]), FakeTextModel(DRAFT_OK, VERIFIED, DRAFT_OK, VERIFIED)
+    ws.push_json(type="start", language="en")
+    task = start(ws, upstream, kb=kb, text_model=text_model)
+    await ws.next_of_type("ready")
+
+    upstream.push(lookup_call("call-1"))
+    first = await asyncio.wait_for(upstream.tool_responses.get(), timeout=2)
+    assert first[0].response["status"] == "lookup_started"
+    upstream.push(content(turn_complete=True))
+    await ws.next_of_type("turn_complete")
+
+    # A new turn starts clean: a silent lookup is bounced again, not answered from the old one.
+    upstream.push(lookup_call("call-2"))
+    second = await asyncio.wait_for(upstream.tool_responses.get(), timeout=2)
+    assert second[0].response["status"] == "lookup_started"
+
+    ws.push_json(type="end")
+    await finish(task)

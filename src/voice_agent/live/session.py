@@ -37,6 +37,15 @@ INPUT_AUDIO_MIME = "audio/pcm;rate=16000"
 _SPEECH_LOCALES = {"hi": "hi-IN", "kn": "kn-IN", "ta": "ta-IN", "en": "en-IN"}
 
 
+LOOKUP_TOOL = "answer_from_knowledge"
+HOLDING_INSTRUCTION = (
+    "The lookup is running and takes a few seconds. Right now, say one very short holding "
+    "phrase aloud in the user's language, such as 'One moment, let me check.' Say nothing "
+    "about the answer. Then immediately call answer_from_knowledge again with the same "
+    "question to get the result."
+)
+
+
 class BrowserSocket(Protocol):
     """The part of `fastapi.WebSocket` the bridge uses."""
 
@@ -101,6 +110,10 @@ class _Bridge:
         self._upstream = upstream
         self._tools = tools
         self._tool_tasks: dict[str, asyncio.Task[None]] = {}
+        # Holding-phrase guard: has the agent said anything aloud in the current turn, and
+        # is a knowledge lookup already running for it?
+        self._spoke_this_turn = False
+        self._lookup: asyncio.Task[dict[str, Any]] | None = None
 
     async def run(self) -> None:
         """Relay both directions until either side ends; never leaves tasks behind."""
@@ -110,6 +123,8 @@ class _Bridge:
             await asyncio.wait({up, down}, return_when=asyncio.FIRST_COMPLETED)
         finally:
             pending = [up, down, *self._tool_tasks.values()]
+            if self._lookup is not None:
+                pending.append(self._lookup)
             for task in pending:
                 task.cancel()
             await asyncio.gather(*pending, return_exceptions=True)
@@ -155,14 +170,17 @@ class _Bridge:
     async def _handle(self, message: types.LiveServerMessage) -> None:
         if content := message.server_content:
             if content.interrupted:
+                self._end_turn()
                 await self.emit({"type": "interrupted"})
             if content.model_turn:
                 for part in content.model_turn.parts or []:
                     if part.inline_data and part.inline_data.data:
+                        self._spoke_this_turn = True
                         await self._ws.send_bytes(part.inline_data.data)
             await self._transcript("user", content.input_transcription)
             await self._transcript("agent", content.output_transcription)
             if content.turn_complete:
+                self._end_turn()
                 await self.emit({"type": "turn_complete"})
         if message.tool_call:
             for call in message.tool_call.function_calls or []:
@@ -187,10 +205,33 @@ class _Bridge:
             }
         )
 
+    def _end_turn(self) -> None:
+        self._spoke_this_turn = False
+        if self._lookup is not None:
+            self._lookup.cancel()
+            self._lookup = None
+
+    async def _dispatch(self, call: types.FunctionCall) -> dict[str, Any]:
+        """Run a tool call, making sure the user never waits for a lookup in silence.
+
+        The prompt asks for a holding phrase before a knowledge lookup, but the model does
+        not always say one. If it calls the lookup without having spoken in this turn, the
+        lookup starts in the background and the model is told to speak first and call
+        again; the second call returns the same lookup's result, so no time is lost.
+        """
+        if call.name != LOOKUP_TOOL:
+            return await self._tools.dispatch(call.name or "", call.args)
+        if self._lookup is None:
+            self._lookup = asyncio.create_task(self._tools.dispatch(LOOKUP_TOOL, call.args))
+            if not self._spoke_this_turn:
+                return {"status": "lookup_started", "instruction": HOLDING_INSTRUCTION}
+        lookup, self._lookup = self._lookup, None
+        return await lookup
+
     async def _run_tool(self, call: types.FunctionCall) -> None:
         # Runs as its own task so audio, transcripts and barge-in keep flowing meanwhile.
         try:
-            result = await self._tools.dispatch(call.name or "", call.args)
+            result = await self._dispatch(call)
             await self._upstream.send_tool_response(
                 function_responses=[
                     types.FunctionResponse(id=call.id, name=call.name, response=result)
