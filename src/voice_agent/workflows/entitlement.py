@@ -241,20 +241,50 @@ def _unique(sources: list[SourceRef]) -> list[SourceRef]:
     return list(seen.values())
 
 
+RETURN_REASONS = ("doa", "faulty", "unwanted")
+
+
 class ReturnDecision(BaseModel):
     """What may be done with a device the customer wants to send back."""
 
     replace_allowed: bool
     refund_allowed: bool
+    decision: str | None = Field(
+        default=None, description="'replace' or 'refund' once everything needed is known"
+    )
+    needs: str | None = Field(
+        default=None, description="The one answer still needed before it can be decided"
+    )
+    restocking_fee_percent: int = 0
+    dispatch_working_days: int | None = Field(
+        default=None, description="Replacement leaves this many working days after pickup"
+    )
+    refund_working_days: int | None = None
     reasons: list[str] = Field(default_factory=list)
     sources: list[SourceRef] = Field(default_factory=list)
 
+    @property
+    def refused(self) -> bool:
+        return not (self.replace_allowed or self.refund_allowed)
 
-def check_return(asset: Asset, facts: FactBook, *, reason: str, today: date) -> ReturnDecision:
+
+def check_return(
+    asset: Asset,
+    facts: FactBook,
+    *,
+    reason: str,
+    today: date,
+    box_kept: bool | None = None,
+    sealed: bool | None = None,
+) -> ReturnDecision:
     """Dead-on-arrival and return rules, counted in days from delivery.
 
-    `reason` is "doa" (does not work on delivery) or "unwanted". This is the entitlement
-    half of the RMA workflow in the design; the workflow itself is not built yet.
+    `reason` is "doa" (does not work on delivery), "faulty" (stopped working) or
+    "unwanted". The policy has one rule for a device that does not work, the
+    dead-on-arrival window, so "faulty" is judged by it too: past that window a fault is a
+    warranty repair, not a replacement. `box_kept` (for a replacement) and `sealed` (for a
+    refund) are what the customer says about the box; while one that matters is unknown,
+    `needs` names it and `decision` stays None.
     """
     terms = facts.terms("returns", asset.model, asset.delivery_date)
     if terms is None:
@@ -263,29 +293,63 @@ def check_return(asset: Asset, facts: FactBook, *, reason: str, today: date) -> 
             refund_allowed=False,
             reasons=["no return terms are on record for this product"],
         )
+    out = ReturnDecision(replace_allowed=False, refund_allowed=False, sources=[terms.source])
     days = (today - asset.delivery_date).days
-    reasons: list[str] = []
-    replace = refund = False
-    if reason == "doa":
+    if days < 0:
+        out.reasons.append("the register shows this device as not delivered yet")
+        return out
+    ago = f"delivered {days} days ago"
+    if reason in ("doa", "faulty"):
         limit = int(terms.facts["doa_days"])
-        replace = days <= limit
-        reasons.append(
-            f"delivered {days} days ago, within the {limit}-day dead-on-arrival window"
-            if replace
-            else f"delivered {days} days ago, past the {limit}-day dead-on-arrival window"
+        if days > limit:
+            out.reasons.append(f"{ago}, past the {limit}-day dead-on-arrival window")
+            if reason == "faulty":
+                out.reasons.append("a later fault is repaired under warranty, not replaced")
+            return out
+        out.reasons.append(f"{ago}, within the {limit}-day dead-on-arrival window")
+        if box_kept is False:
+            out.reasons.append(
+                "the original box and all accessories must be kept for a replacement"
+            )
+            return out
+        out.replace_allowed = True
+        if box_kept is None:
+            out.needs = "box_and_accessories_kept"
+        else:
+            out.decision = "replace"
+        if terms.facts.get("replacement_dispatch_working_days") is not None:
+            out.dispatch_working_days = int(terms.facts["replacement_dispatch_working_days"])
+        return out
+
+    limit = int(terms.facts["return_days"])
+    within = days <= limit
+    out.reasons.append(
+        f"{ago}, within the {limit}-day return window"
+        if within
+        else f"{ago}, past the {limit}-day return window"
+    )
+    if asset.subsidy and not terms.facts.get("subsidy_refund_allowed", True):
+        out.reasons.append("subsidy devices can be replaced if faulty, not refunded")
+        return out
+    if not within:
+        return out
+    out.refund_allowed = True
+    if sealed is None:
+        out.needs = "sealed_box"
+        return out
+    out.decision = "refund"
+    if not sealed:
+        # An opened device comes back with the fee the policy states; no fee is assumed
+        # if the policy does not give one.
+        out.restocking_fee_percent = int(terms.facts.get("restocking_fee_percent", 0))
+        out.reasons.append(
+            f"an opened device is refunded less a {out.restocking_fee_percent} percent "
+            "restocking fee"
+            if out.restocking_fee_percent
+            else "the restocking fee for an opened device is not on record"
         )
     else:
-        limit = int(terms.facts["return_days"])
-        refund = days <= limit
-        reasons.append(
-            f"delivered {days} days ago, within the {limit}-day return window"
-            if refund
-            else f"delivered {days} days ago, past the {limit}-day return window"
-        )
-    if asset.subsidy and not terms.facts.get("subsidy_refund_allowed", True):
-        if refund:
-            reasons.append("subsidy devices can be replaced if faulty, not refunded")
-        refund = False
-    return ReturnDecision(
-        replace_allowed=replace, refund_allowed=refund, reasons=reasons, sources=[terms.source]
-    )
+        out.reasons.append("an unused device in its sealed box is refunded in full")
+    if terms.facts.get("refund_working_days") is not None:
+        out.refund_working_days = int(terms.facts["refund_working_days"])
+    return out

@@ -8,10 +8,10 @@ A workflow has two halves, both plain Python:
 - its steps do the writes, one record each. A step may have an `undo`, which the engine
   calls if a later critical step fails.
 
-Workflows here: `fault_to_visit` (log the fault, raise a ticket, reserve the part, book an
-engineer, tell the clinic) and the two single-record ones the agent has always had,
-`ticket` and `fault`. The `rma` and `consumables_reorder` workflows of the design are not
-built yet.
+This module holds the shared pieces, `fault_to_visit` (log the fault, raise a ticket,
+reserve the part, book an engineer, tell the clinic) and the two single-record workflows
+the agent has always had, `ticket` and `fault`. Returns are in rma.py and consumable
+orders in reorder.py; catalog.py lists every workflow.
 """
 
 from __future__ import annotations
@@ -25,7 +25,13 @@ from pydantic import BaseModel, Field
 
 from voice_agent.contracts import DeviceFaultCreate, Priority, TicketCreate, TicketStore
 from voice_agent.workflows.backends import DEFAULT_HORIZON_DAYS, OpsBackends, Slot
-from voice_agent.workflows.entitlement import DEVICE, Entitlement, check_entitlement, rupees
+from voice_agent.workflows.entitlement import (
+    DEVICE,
+    Asset,
+    Entitlement,
+    check_entitlement,
+    rupees,
+)
 from voice_agent.workflows.facts import FactBook, SourceRef, compact
 from voice_agent.workflows.slots import (
     SERIAL_HINT,
@@ -37,6 +43,9 @@ from voice_agent.workflows.slots import (
 )
 
 READBACK_MAX_WORDS = 45
+# A plan that needs sign-off says so in one more sentence (engine.APPROVAL_NOTE), so a
+# workflow whose plans can need sign-off keeps its own read-back this much shorter.
+READBACK_ROOM_FOR_APPROVAL = 6
 SAY_MAX_WORDS = 35
 SUPPORT_PHONE = "1800-555-0142"  # the support line given in the warranty policy entry
 
@@ -71,13 +80,20 @@ class Prepared(BaseModel):
     invalid: list[dict[str, Any]] = Field(default_factory=list)
     steps: list[PlannedStep] = Field(default_factory=list)
     entitlement: Entitlement | None = None
+    eligibility: dict[str, Any] | None = Field(
+        default=None, description="For a return: what the policy allows and why"
+    )
+    refused: list[str] = Field(
+        default_factory=list,
+        description="Why the request cannot be done as asked. Not empty means no plan.",
+    )
     readback: str = ""
     sources: list[SourceRef] = Field(default_factory=list)
     card: dict[str, Any] = Field(default_factory=dict, description="For the browser")
 
     @property
     def ready(self) -> bool:
-        return not self.missing and not self.invalid
+        return not self.missing and not self.invalid and not self.refused
 
 
 @dataclass
@@ -118,10 +134,15 @@ def missing(name: str, ask: str, repeat_style: str = "plain") -> dict[str, Any]:
     return {"name": name, "ask": ask, "repeat_style": repeat_style}
 
 
-def invalid(name: str, heard: Any, candidates: list[str], hint: str = "") -> dict[str, Any]:
-    """A slot that did not match the records, with the closest records and how to say them."""
+def invalid(
+    name: str, heard: Any, candidates: list[str], hint: str = "", *, codes: bool = True
+) -> dict[str, Any]:
+    """A slot that did not match the records, with the closest records and how to say them.
+
+    `codes` false is for candidates that are names, which are said as they are written.
+    """
     item: dict[str, Any] = {"name": name, "heard": str(heard), "candidates": candidates}
-    item["say_as"] = [say_grouped(candidate) for candidate in candidates]
+    item["say_as"] = [say_grouped(c) if codes else c for c in candidates]
     if hint:
         item["hint"] = hint
     return item
@@ -130,6 +151,37 @@ def invalid(name: str, heard: Any, candidates: list[str], hint: str = "") -> dic
 def limit_words(text: str, most: int) -> str:
     words = text.split()
     return text if len(words) <= most else " ".join(words[:most]).rstrip(",;:") + "."
+
+
+def first_that_fits(candidates: list[str], most: int) -> str:
+    """The first wording within the word limit; the last one, cut short, if none is."""
+    for text in candidates:
+        if len(text.split()) <= most:
+            return text
+    return limit_words(candidates[-1], most)
+
+
+def check_window(raw: dict[str, Any], name: str, out: Prepared, today: date) -> None:
+    """Keep a preferred day or half-day if it can be read; otherwise mark it invalid."""
+    if not raw.get(name):
+        return
+    if parse_window(str(raw[name]), today=today) is None:
+        out.invalid.append(invalid(name, raw[name], WINDOW_HINT))
+    else:
+        out.slots[name] = str(raw[name])
+
+
+def registered_asset(raw: dict[str, Any], deps: Deps, out: Prepared, ask: str) -> Asset | None:
+    """The device a serial names, if it is on the register. Fills `out` either way."""
+    if not raw.get("serial"):
+        out.missing.append(missing("serial", ask, "digits_grouped"))
+        return None
+    check = check_serial(str(raw["serial"]), deps.ops.serials(), must_be_registered=True)
+    if not check.ok:
+        out.invalid.append(invalid("serial", raw["serial"], check.candidates, SERIAL_HINT))
+        return None
+    out.slots["serial"] = check.value
+    return deps.ops.asset(check.value or "")
 
 
 # --------------------------------------------------------------------------
@@ -175,18 +227,7 @@ def _prepare_visit(
 ) -> Prepared:
     out = Prepared(slots={})
     slots = out.slots
-    asset = None
-    if raw.get("serial"):
-        check = check_serial(str(raw["serial"]), deps.ops.serials(), must_be_registered=True)
-        if check.ok:
-            slots["serial"] = check.value
-            asset = deps.ops.asset(check.value or "")
-        else:
-            out.invalid.append(invalid("serial", raw["serial"], check.candidates, SERIAL_HINT))
-    else:
-        out.missing.append(
-            missing("serial", "What is the serial number of the device?", "digits_grouped")
-        )
+    asset = registered_asset(raw, deps, out, "What is the serial number of the device?")
 
     codes = deps.facts.fault_codes(today)
     fault_facts: dict[str, Any] = {}
@@ -213,11 +254,7 @@ def _prepare_visit(
         else:
             out.invalid.append(invalid("part", part, sorted(parts)))
 
-    if raw.get("preferred_window"):
-        if parse_window(str(raw["preferred_window"]), today=today) is None:
-            out.invalid.append(invalid("preferred_window", raw["preferred_window"], WINDOW_HINT))
-        else:
-            slots["preferred_window"] = str(raw["preferred_window"])
+    check_window(raw, "preferred_window", out, today)
     if raw.get("customer_consent") is True:
         slots["customer_consent"] = True
     if asset is None or not out.ready:
@@ -394,7 +431,7 @@ def _create_visit_ticket(ctx: StepContext) -> StepResult:
     return {"ref": ticket.id}
 
 
-def _cancel_ticket(ctx: StepContext, ticket_id: str) -> None:
+def cancel_ticket(ctx: StepContext, ticket_id: str) -> None:
     # A ticket is cancelled with the reason, never deleted: the attempt stays on record.
     ctx.deps.tickets.update_ticket(
         ticket_id, status="cancelled", note=f"Cancelled: plan {ctx.plan_id} could not be completed."
@@ -403,7 +440,10 @@ def _cancel_ticket(ctx: StepContext, ticket_id: str) -> None:
 
 def _reserve_part(ctx: StepContext) -> StepResult:
     record = ctx.deps.ops.reserve_part(
-        ctx.slots["part"], ctx.refs["create_ticket"], near=ctx.slots["_region"]
+        ctx.slots["part"],
+        ctx.refs["create_ticket"],
+        near=ctx.slots["_region"],
+        plan_id=ctx.plan_id,
     )
     if record["status"] == "backorder":
         detail = f"{ctx.slots['part']} is out of stock at every depot and is on backorder"
@@ -426,6 +466,7 @@ def _notify_clinic(ctx: StepContext) -> StepResult:
         ctx.slots["_phone"],
         "visit_booked" if booked else "visit_time_to_follow",
         {"clinic": ctx.slots["_clinic"], **ctx.refs},
+        plan_id=ctx.plan_id,
     )
     return {"ref": message["id"]}
 
@@ -463,7 +504,7 @@ FAULT_TO_VISIT = Workflow(
     steps={
         "log_fault": StepDef(_log_fault),  # no undo: a fault that happened is a fact
         "check_entitlement": StepDef(_check_entitlement),
-        "create_ticket": StepDef(_create_visit_ticket, undo=_cancel_ticket),
+        "create_ticket": StepDef(_create_visit_ticket, undo=cancel_ticket),
         "reserve_part": StepDef(
             _reserve_part,
             critical=False,
@@ -534,7 +575,7 @@ def _summarise_single(slots: dict[str, Any], results: list[dict[str, Any]], stat
 TICKET = Workflow(
     name="ticket",
     prepare=_prepare_ticket,
-    steps={"create_ticket": StepDef(_create_plain_ticket, undo=_cancel_ticket)},
+    steps={"create_ticket": StepDef(_create_plain_ticket, undo=cancel_ticket)},
     summarise=_summarise_single,
 )
 FAULT = Workflow(
@@ -543,8 +584,3 @@ FAULT = Workflow(
     steps={"log_fault": StepDef(_log_fault)},
     summarise=_summarise_single,
 )
-
-WORKFLOWS: dict[str, Workflow] = {w.name: w for w in (FAULT_TO_VISIT, TICKET, FAULT)}
-# The workflows the Live model may start with propose_plan. Tickets and plain fault logs
-# keep their own two tools, so there is one way to ask for each thing.
-MODEL_WORKFLOWS = ("fault_to_visit",)

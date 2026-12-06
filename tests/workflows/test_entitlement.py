@@ -185,3 +185,78 @@ def test_a_subsidy_device_is_never_refunded() -> None:
     assert not check_return(
         plain, FACTS, reason="unwanted", today=date(2026, 12, 12)
     ).refund_allowed
+
+
+def test_a_replacement_is_decided_only_once_the_box_is_known_to_be_kept() -> None:
+    device = asset(delivery_date=date(2026, 12, 1))
+
+    def check(**said):
+        return check_return(device, FACTS, reason="doa", today=date(2026, 12, 6), **said)
+
+    unknown, kept, lost = check(), check(box_kept=True), check(box_kept=False)
+
+    assert (unknown.decision, unknown.needs) == (None, "box_and_accessories_kept")
+    assert (kept.decision, kept.needs, kept.dispatch_working_days) == ("replace", None, 3)
+    assert lost.refused and "original box and all accessories must be kept" in lost.reasons[-1]
+
+
+def test_a_fault_after_the_dead_on_arrival_window_is_a_repair_not_a_replacement() -> None:
+    device = asset(delivery_date=date(2026, 11, 1))
+
+    early = check_return(
+        asset(delivery_date=date(2026, 12, 1)),
+        FACTS,
+        reason="faulty",
+        today=date(2026, 12, 6),
+        box_kept=True,
+    )
+    late = check_return(device, FACTS, reason="faulty", today=date(2026, 12, 6))
+
+    assert early.decision == "replace"
+    assert late.refused and late.reasons[-1] == (
+        "a later fault is repaired under warranty, not replaced"
+    )
+
+
+@pytest.mark.parametrize(("sealed", "fee"), [(True, 0), (False, 15)])
+def test_the_restocking_fee_applies_only_to_an_opened_device(sealed: bool, fee: int) -> None:
+    device = asset(delivery_date=date(2026, 12, 1))
+
+    decision = check_return(
+        device, FACTS, reason="unwanted", today=date(2026, 12, 6), sealed=sealed
+    )
+
+    assert (decision.decision, decision.restocking_fee_percent) == ("refund", fee)
+    assert decision.refund_working_days == 10
+    unknown = check_return(device, FACTS, reason="unwanted", today=date(2026, 12, 6))
+    assert (unknown.decision, unknown.needs) == (None, "sealed_box")
+
+
+@pytest.mark.parametrize(
+    ("reason", "day", "allowed"),
+    [
+        ("doa", date(2026, 12, 8), True),  # day 7: the last day
+        ("doa", date(2026, 12, 9), False),
+        ("unwanted", date(2026, 12, 11), True),  # day 10: the last day
+        ("unwanted", date(2026, 12, 12), False),
+        ("doa", date(2026, 11, 30), False),  # before the delivery on record
+    ],
+)
+def test_return_windows_are_counted_in_days_from_delivery(
+    reason: str, day: date, allowed: bool
+) -> None:
+    decision = check_return(asset(delivery_date=date(2026, 12, 1)), FACTS, reason=reason, today=day)
+
+    assert decision.refused is not allowed
+
+
+def test_a_product_with_no_return_terms_on_record_is_refused_not_guessed() -> None:
+    decision = check_return(
+        asset(model="vireo-ecg-3", delivery_date=date(2026, 12, 1)),
+        FACTS,
+        reason="doa",
+        today=date(2026, 12, 6),
+    )
+
+    assert decision.refused and decision.sources == []
+    assert decision.reasons == ["no return terms are on record for this product"]

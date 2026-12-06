@@ -135,10 +135,11 @@ Endpoint: `GET /ws/live` (WebSocket).
 | text | `{"type": "turn_complete"}` |
 | text | `{"type": "tool", "name": "...", "status": "started" \| "done" \| "failed"}` |
 | text | `{"type": "sources", "sources": [{"entry_id", "title", "version", "path", "source_type", "source_ref", "effective_from", "effective_to"}]}`. `effective_from` and `effective_to` are ISO dates (`"2026-12-31"`) or `null`; the page shows them as "valid until 31 Dec 2026", or "valid from ..." for an entry that has not started. |
-| text | `{"type": "confirm", "id": "...", "kind": "ticket" \| "fault" \| "fault_to_visit", "details": {...}, "say_as": {...}, "expires_in": 120}`. The agent proposes a write. Nothing is saved until the user says yes or the browser answers with a `confirm` frame. A new `confirm` replaces the previous one. For a ticket or fault, `details` is the record to be saved; `say_as` (faults only) gives `device_id` and `fault_code` in the short groups the agent reads back, e.g. `"P12, 48, 39, 01"`. Any other `kind` is a workflow plan and `details` is the plan card below. |
-| text | `{"type": "confirm_done", "id": "...", "outcome": "confirmed" \| "declined" \| "expired" \| "replaced"}`. That proposal is closed. `replaced`: the plan changed and no longer matches the card. |
-| text | `{"type": "plan_step", "plan_id": "PLN-0001", "step": "create_ticket", "status": "started" \| "done" \| "failed" \| "compensated", "ref": "TKT-0001", "detail": "..."}`. Progress of a confirmed plan, one frame as each step starts and one as it ends. `compensated`: a step that was done and then undone because a later one failed. `ref` and `detail` are present when there is something to show. |
-| text | `{"type": "action", "kind": "ticket" \| "fault" \| "plan", "record": {...}}`. A confirmed action was taken. For `plan`, `record` is `{id, workflow, title, status: "done" \| "partial" \| "failed", results: [{step, status, ref, detail}], say, created_at}`. |
+| text | `{"type": "confirm", "id": "...", "kind": "ticket" \| "fault" \| "fault_to_visit" \| "rma" \| "consumables_reorder", "details": {...}, "say_as": {...}, "expires_in": 120}`. The agent proposes a write. Nothing is saved until the user says yes or the browser answers with a `confirm` frame. A new `confirm` replaces the previous one. For a ticket or fault, `details` is the record to be saved; `say_as` (faults only) gives `device_id` and `fault_code` in the short groups the agent reads back, e.g. `"P12, 48, 39, 01"`. Any other `kind` is a workflow plan and `details` is the plan card below. |
+| text | `{"type": "confirm_done", "id": "...", "outcome": "confirmed" \| "declined" \| "expired" \| "replaced"}`. That proposal is closed. `replaced`: the plan changed and no longer matches the card, or it can no longer be done at all (a `plan_refused` frame follows). |
+| text | `{"type": "plan_refused", "plan_id": "PLN-0001", "workflow": "rma", "reasons": ["delivered 629 days ago, past the 10-day return window"], "sources": [{"entry_id", "version", "title"}]}`. The request cannot be done as asked, for the reasons given; nothing was saved and there is no card to confirm. Sent each time `propose_plan` returns `rejected`. |
+| text | `{"type": "plan_step", "plan_id": "PLN-0001", "step": "create_ticket", "status": "started" \| "done" \| "failed" \| "compensated", "ref": "TKT-0001", "detail": "..."}`. Progress of a confirmed plan, one frame as each step starts and one as it ends. `compensated`: a step that was done and then undone because a later one failed. `ref` and `detail` are present when there is something to show. No `plan_step` frames are sent for a plan that goes to `pending_approval`: its steps run later, on the server, when it is approved. |
+| text | `{"type": "action", "kind": "ticket" \| "fault" \| "plan", "record": {...}}`. A confirmed action was taken. For `plan`, `record` is `{id, workflow, title, status: "done" \| "partial" \| "failed" \| "pending_approval", results: [{step, status, ref, detail}], say, created_at}`. With `pending_approval` nothing has been done yet: `results` is empty and `record.approval` is `{reason, approver_role, requested_at}`. The outcome can be read later from `GET /api/plans/{id}`. |
 | text | `{"type": "gap", "question": "..."}`. An unanswered question was logged. |
 | text | `{"type": "notice", "message": "..."}`. Something the user should see; the session carries on. |
 | text | `{"type": "notice", "code": "session_ending", "seconds_left": 30, "message": "..."}`. Sent once, 30 seconds before the time limit (not sent if the limit is 30 seconds or less). |
@@ -201,6 +202,17 @@ Plan card (`details` of a `confirm` frame for a workflow):
 }
 ```
 
+Every card has `title`, `fields`, `steps`, `charges`, `chargeable_inr`, `reasons`, `sources`
+and `readback`. Fields that only some cards have:
+
+| Field | On | Meaning |
+| --- | --- | --- |
+| `labour_quote_needed` | `fault_to_visit` | Labour is chargeable and no rate is on record, so it will be quoted. |
+| `amount_to_be_quoted` | `rma` | True for a refund: the amount is not on record. The card never shows a refund figure; a field labelled "Refund" says "To be quoted" and gives the restocking fee percentage if one applies. |
+| `lines` | `consumables_reorder` | `[{part, name, qty, unit_inr, line_inr, say_as, stock: "in stock" \| "backorder likely"}]`. Prices are from the knowledge base. |
+| `total_excludes` | `consumables_reorder` | `["delivery", "taxes"]`: `chargeable_inr` is the items only; the knowledge base has no delivery or tax figure, so those are to be quoted. |
+| `approval` | any plan that needs sign-off | `{required: true, reason, approver_role: "supervisor"}`. Show it before the user confirms: after their yes the plan waits for an approver and nothing is done until then. |
+
 ## Agent tools (Live model function calls)
 
 | Tool | Purpose |
@@ -208,13 +220,122 @@ Plan card (`details` of a `confirm` frame for a workflow):
 | `answer_from_knowledge(question, as_of?)` | Retrieve, synthesise and verify. Returns a `GroundedAnswer`. The model speaks only this answer, in the user's language, or says it does not know. `as_of` (`YYYY-MM-DD`, optional) is the date the answer must be valid for; left out, it is today in India. The system prompt states today's date so the model can turn "from January" into a date. A value that is not a date fails the call instead of being answered for today. |
 | `create_ticket(summary, description, customer, priority)` | Only after a spoken read-back and an explicit yes. |
 | `log_device_fault(device_id, fault_code, description, location)` | Only after a spoken read-back and an explicit yes. The serial and fault code are checked against the records first; a mismatch returns `{"status": "invalid_details", "invalid_slots": [{name, heard, candidates, say_as}]}` and proposes nothing. |
-| `propose_plan(workflow, slots, plan_id?)` | Plan a multi-step job (`fault_to_visit`). Saves nothing. Returns `{plan_id, status: "collecting" \| "awaiting_confirmation", missing_slots, invalid_slots, steps, entitlement, readback, sources}`. Called again with the same `plan_id` as slots are learned. |
-| `execute_plan(plan_id)` | Run the plan. Refused with `{"status": "not_confirmed"}` unless the server saw the read-back and then the user's yes to exactly this plan. Returns `{status: "done" \| "partial" \| "failed", results, say}`. |
-| `cancel_plan(plan_id)` | Drop a plan that has not run. |
-| `get_status(ref)` | `{kind, ref, status, summary}` for a `TKT-`, `FLT-`, `PLN-`, `RSV-`, `VIS-` or `NTF-` id. |
+| `propose_plan(workflow, slots, plan_id?)` | Plan a multi-step job: `fault_to_visit`, `rma` or `consumables_reorder` (see [Workflows](#workflows)). Saves nothing. Returns `{plan_id, status: "collecting" \| "awaiting_confirmation" \| "rejected", missing_slots, invalid_slots, steps, readback, sources}`, plus `entitlement` (visits), `eligibility` (returns), `refused_reasons` (when `rejected`) and `approval` (when the plan needs sign-off). Called again with the same `plan_id` as slots are learned. For a plan that has already run or is with an approver it returns that plan's outcome instead. |
+| `execute_plan(plan_id)` | Run the plan. Refused with `{"status": "not_confirmed"}` unless the server saw the read-back and then the user's yes to exactly this plan. Returns `{status: "done" \| "partial" \| "failed" \| "pending_approval", results, say}`. `pending_approval`: the yes was recorded, nothing has been done, and the plan waits for an approver (see [Sign-off](#sign-off)). |
+| `cancel_plan(plan_id)` | Drop a plan that has not run, including one waiting for approval. |
+| `get_status(ref)` | `{kind, ref, status, summary}` for a `TKT-`, `FLT-`, `PLN-`, `RSV-`, `VIS-`, `NTF-`, `RMA-`, `PCK-` or `ORD-` id. A reservation whose hold has run out reads `expired`. |
 | `capture_tip(text)` | Save a spoken tip as a draft entry for review. |
 
 Unanswered questions are logged as content gaps inside `answer_from_knowledge`, not by a separate tool.
+The model has no tool that approves a plan.
+
+## Workflows
+
+Code: `src/voice_agent/workflows/` (`registry.py`, `rma.py`, `reorder.py`, listed in
+`catalog.py`). The model fills slots; the server checks them, decides, and writes the
+read-back. Derived values (clinic, charges, decision, totals) cannot be sent by the model:
+unknown slots and anything starting with `_` are dropped.
+
+| Workflow | Slots from the model | Steps, in order |
+| --- | --- | --- |
+| `fault_to_visit` | `serial`, `fault_code`, `symptom`, `part`, `preferred_window`, `customer_consent` | `log_fault`, `check_entitlement`, `create_ticket`, `reserve_part`\*, `book_visit`\*, `notify_clinic` |
+| `rma` | `serial`, `reason` (`doa` \| `faulty` \| `unwanted`), `box_and_accessories_kept`, `sealed_box`, `pickup_window` | `check_entitlement`, `create_ticket`, `create_rma`, `reserve_replacement`\* (replacements only), `schedule_pickup`\*, `notify_clinic` |
+| `consumables_reorder` | `clinic_id` (id or name) or `serial`, `items: [{part_number, qty}]`, `delivery_address` | `price_lookup`, `check_stock`\*, `create_order`, `notify_clinic` |
+
+\* not critical: if it fails the plan carries on and ends `partial`, with a note on the
+ticket. If any other step fails, the completed steps are undone newest first (ticket
+cancelled, return voided, order cancelled, holds and bookings released) and the plan ends
+`failed`. `notify_clinic` is always last, so a clinic is never told about something that was
+then undone.
+
+Where the numbers come from:
+
+- **Returns.** `entitlement.check_return` reads the return policy's facts and the delivery
+  date on the asset register (the model cannot supply a date): replacement within `doa_days`
+  if the box and accessories were kept; refund within `return_days`, in full if still sealed,
+  less `restocking_fee_percent` if opened; no refund on a subsidy device. `faulty` is judged
+  by the dead-on-arrival rule, because the policy has no other rule for replacing a device.
+  A request the policy does not allow comes back `rejected` with the reasons. A device with
+  a return already open is refused too. Eligibility is judged on the day the request is
+  confirmed, so a plan is not refused because the window closed while it waited for approval.
+- **Refund amount.** Not on record (the register does not hold what was paid), so it is never
+  stated: the read-back says "amount to be quoted" and gives only the fee percentage.
+- **Order prices.** From the consumables facts, as of today. `price_lookup` prices the order
+  again when it runs; if the total differs from the one read back, nothing is ordered.
+- **Delivery and tax on an order.** Not in the knowledge base. The total is given "before
+  delivery and taxes" and those are said to be quoted.
+- **Engine settings, not knowledge:** at most 50 of one part per order, the 72-hour part
+  hold, the ticket priority of a return (medium), and the sign-off limits below.
+
+Plan statuses: `collecting`, `rejected` (cannot be done as asked; the slots can still be
+corrected), `awaiting_confirmation`, `pending_approval`, `executing`, then one of `done`,
+`partial`, `failed`, `cancelled`, `declined`.
+
+### Sign-off
+
+Some plans need a second person. From the role table of the design:
+
+| Plan | Needs a supervisor's approval when the requester is |
+| --- | --- |
+| `rma` ending in a refund | anyone but a supervisor |
+| `consumables_reorder` above Rs 20,000 | a field engineer |
+| everything else | nobody |
+
+Such a plan says so in its read-back and on its card. After the user's yes, `execute_plan`
+records the yes and parks the plan as `pending_approval`; no step runs. An approver then
+approves it (the steps run) or declines it (the plan ends `declined`).
+
+**There is no sign-in, so this is not access control.** Every session acts as one
+placeholder requester, `demo-user`, in the role set by `DEMO_ACTOR_ROLE` (default
+`field_engineer`); every decision is recorded under one placeholder approver,
+`demo-supervisor`. Both are stored with `verified: false`, and approval events in the audit
+log carry `identity_verified: false`.
+
+Enforced in code, whoever is asking:
+
+- a plan that needs sign-off never runs without a recorded approval, and can only become
+  `pending_approval` through the confirmation gate (the user's yes to exactly that plan);
+- only a plan in `pending_approval` can be approved or declined; it cannot be changed while
+  it waits;
+- the approver's role must be `supervisor` and the approver's id must differ from the
+  requester's;
+- a plan gets one decision, even if two are attempted at once.
+
+Not enforced: that the requester or the approver is who the record says, or that the role
+in `DEMO_ACTOR_ROLE` is true of the person speaking.
+
+The approver's interface is a command run on the server, not a web route:
+
+```bash
+uv run python -m voice_agent.workflows.approvals list
+uv run python -m voice_agent.workflows.approvals approve PLN-0007 --note "ok"
+uv run python -m voice_agent.workflows.approvals decline PLN-0007 --reason "too many"
+```
+
+It is not a route because an approval makes a plan run, and without sign-in a route would
+let anyone who can open the site run it. Approving therefore takes access to the server and
+its database. `GET /api/approvals` shows what is waiting, read-only. A plan has no approval
+deadline: it waits until someone decides or the requester cancels it.
+
+### Later work: part holds and the outbox
+
+`PlanEngine.sweep()` does two things, both timed by the engine's clock:
+
+- **Part holds.** A part reserved for an engineer visit is held for 72 hours
+  (`reservations.expires_at`). After that the sweep sets the reservation to `expired`, puts
+  the unit back in stock, adds a note to the ticket and a `hold_expired` event to the plan's
+  audit log. The same check runs whenever a part is reserved, so stock whose hold has run out
+  is never refused to the next request, and `get_status` reports `expired` from the moment
+  the hold runs out. Stock allocated to an order or a replacement device does not expire.
+- **Outbox.** `notify_clinic` only queues a row. The sweep sends each queued row once: a try
+  is claimed first, so two workers do not both make it. A failed try leaves the row `queued`
+  with `next_attempt_at` (60 s, doubling); after 5 tries it is `failed`. A sent row has
+  `sent_at` and `sent_via`. The sender in this repo is a demo sender: **no message leaves the
+  server**, and the row says `sent_via: "demo (nothing left the server)"`.
+
+The app runs the sweep every `OPS_SWEEP_SECONDS` (default 60; 0 turns it off).
+`uv run python -m voice_agent.workflows.worker` does one pass, for a scheduler to call where
+the app only gets CPU while it serves a request.
 
 ## Facts for decisions
 
@@ -254,9 +375,22 @@ newest 50.
 
 | Route | Returns |
 | --- | --- |
-| `GET /api/plans/{plan_id}` | The stored plan: slots, steps, status, results. |
-| `GET /api/audit?plan_id=PLN-0001` | `{plan_id, intact, events}`: the plan's audit events, oldest first, and whether the hash chain is unbroken. Each event has `event_id, ts, plan_id, event, prev_hash, hash` and, where they apply, `step, idempotency_key, request_hash, outcome_ref, kb_sources, confirm_utterance, session_id, detail`. |
+| `GET /api/plans/{plan_id}` | The stored plan: `workflow, slots, steps, status, hash, readback, sources, results, say, session_id, created_at, confirmed_at, finished_at`, plus `actor: {id, role, verified}` (who asked), `approval` (`null`, or `{required, reason, approver_role, state: "not_requested" \| "pending" \| "approved" \| "declined", requested_at, decided_by, decided_at, note}`) and `refused` (the reasons, for a `rejected` plan). |
+| `GET /api/audit?plan_id=PLN-0001` | `{plan_id, intact, events}`: the plan's audit events, oldest first, and whether the hash chain is unbroken. Each event has `event_id, ts, plan_id, event, prev_hash, hash` and, where they apply, `step, idempotency_key, request_hash, outcome_ref, kb_sources, confirm_utterance, session_id, detail, actor, role, approval_needed, identity_verified`. |
 | `GET /api/status/{ref}` | The same lookup as the `get_status` tool. |
+| `GET /api/approvals` | `{identity_verified: false, note, approver: {id, role, verified}, pending: [{plan_id, workflow, readback, reason, requested_by, requested_at, steps, sources}]}`: the plans waiting for sign-off, oldest first. It shows them; it cannot decide them. |
+| `GET /api/outbox` | `{messages: [{id, channel, to, template, payload, plan_id, status: "queued" \| "sent" \| "failed", attempts, created_at, sent_at, sent_via, next_attempt_at, last_error}]}`. `to` is masked to its last two digits. |
+| `GET /api/workflows` | `{workflows: [{workflow, model_may_start, slots, steps: [{name, critical, can_be_undone}]}]}`. |
 | `PATCH /api/tickets/{ticket_id}` | Body `{"status": "open" \| "cancelled", "note": "..."}`. Tickets are cancelled, never deleted. |
 
-No route executes a plan: that needs the voice session's confirmation gate.
+Audit events, in the order a plan can produce them: `refused` (a request the rules do not
+allow, with the reasons and sources), `proposed`, `confirmed`, `approval_requested`,
+`approved` or `declined`, then per step `step_attempt` and `step_done` or `step_failed`
+(`notified` instead of `step_done` for `notify_clinic`), `compensated` for each step undone,
+`cancelled`, and later `message_sent` or `message_failed` and `hold_expired`. A plan that
+needed sign-off always shows `confirmed`, `approval_requested`, `approved` before its first
+`step_attempt`.
+
+No route executes a plan, and none approves one. A plan runs only after the voice session's
+confirmation gate has seen the user's yes; one that needs sign-off also needs the approver's
+decision, which is given on the server (see [Sign-off](#sign-off)).

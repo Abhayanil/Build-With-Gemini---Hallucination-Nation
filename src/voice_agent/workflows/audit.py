@@ -1,7 +1,8 @@
 """Create-only audit log for workflow plans.
 
-Every event of a plan (proposed, confirmed, each step attempted, done, failed or undone)
-is one document. This class has no way to change or delete an event, and each event
+Every event of a plan (proposed or refused, confirmed, sent for approval, approved or
+declined, each step attempted, done, failed or undone, and later a part hold running out
+or the clinic's message being sent) is one document. This class has no way to change or delete an event, and each event
 carries a hash of the one before it, so an edited or removed event breaks the chain and
 `verify` reports it.
 """
@@ -10,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -26,8 +28,11 @@ def digest(value: Any) -> str:
 
 
 class AuditLog:
-    def __init__(self, store: DocStore) -> None:
+    def __init__(
+        self, store: DocStore, clock: Callable[[], datetime] = lambda: datetime.now(UTC)
+    ) -> None:
         self._store = store
+        self._clock = clock
 
     def record(self, plan_id: str, event: str, **fields: Any) -> dict[str, Any]:
         """Append an event to the plan's chain and return it.
@@ -40,7 +45,7 @@ class AuditLog:
         for _ in range(_MAX_EVENTS):
             entry = {
                 "event_id": f"{plan_id}-{len(chain) + 1:03d}",
-                "ts": datetime.now(UTC).isoformat(),
+                "ts": self._clock().isoformat(),
                 "plan_id": plan_id,
                 "event": event,
                 **{key: value for key, value in fields.items() if value is not None},

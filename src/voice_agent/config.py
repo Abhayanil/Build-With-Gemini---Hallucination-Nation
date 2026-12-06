@@ -77,6 +77,15 @@ class Settings(BaseSettings):
     knowledge_dir: Path = Path("knowledge")
     data_dir: Path = Path("data")
 
+    # Workflows. There is no sign-in yet, so every session acts as one demo requester in
+    # this role. It decides which plans need a supervisor's approval; it is not access control.
+    demo_actor_role: Literal["field_engineer", "support_agent", "dispatcher", "supervisor"] = (
+        "field_engineer"
+    )
+    # Seconds between passes of the worker that releases part holds that have run out and
+    # sends queued messages. 0 turns it off.
+    ops_sweep_seconds: float = Field(default=60, ge=0)
+
     host: str = "127.0.0.1"
     port: int = 8000
 

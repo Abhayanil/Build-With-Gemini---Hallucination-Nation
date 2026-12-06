@@ -20,8 +20,9 @@ from voice_agent.contracts import (
     TicketStore,
 )
 from voice_agent.live.confirmation import ConfirmationGate, Proposal
-from voice_agent.workflows.engine import AWAITING, FINISHED, PlanEngine
-from voice_agent.workflows.registry import MODEL_WORKFLOWS, WORKFLOWS
+from voice_agent.workflows.catalog import MODEL_WORKFLOWS, WORKFLOWS
+from voice_agent.workflows.engine import AWAITING, FINISHED, PENDING, REFUSED, PlanEngine
+from voice_agent.workflows.entitlement import RETURN_REASONS
 from voice_agent.workflows.slots import say_grouped
 
 logger = logging.getLogger(__name__)
@@ -70,6 +71,19 @@ _PLAN_STALE = (
 _PLAN_DONE = (
     "Say the `say` text in the user's language. Mention at most two reference ids. Do not "
     "claim anything that `say` does not."
+)
+_PLAN_REFUSED = (
+    "Nothing has been saved and this cannot be done as asked. Tell the user so and give "
+    "the refused_reasons in their language, without softening them or adding to them. Do "
+    "not promise an exception. If the user corrects a detail, call propose_plan again with "
+    "the same plan_id. Otherwise offer what you can do instead, such as an engineer visit "
+    "or a support ticket."
+)
+_PLAN_PENDING = (
+    "Nothing has been done yet: this plan is waiting for a supervisor's approval. Say the "
+    "`say` text in the user's language, including the reference. Do not say it is booked, "
+    "ordered or approved. Do not call execute_plan for it again; the user can ask for its "
+    "status later with the reference."
 )
 TOOL_FAILED = "The tool failed. Tell the user it did not work and offer to try again."
 
@@ -199,36 +213,91 @@ FUNCTION_DECLARATIONS: list[types.FunctionDeclaration] = [
     ),
     _declaration(
         "propose_plan",
-        "Plan a multi-step job: a device fault that needs an engineer visit. Saves nothing. "
-        "Call it as soon as the user asks, with whatever you know; call it again with the "
-        "same plan_id as you learn more. Returns {plan_id, status, missing_slots, "
-        "invalid_slots, steps, entitlement, readback}. When status is "
-        "awaiting_confirmation, read the readback to the user.",
+        "Plan a multi-step job: an engineer visit for a faulty device, sending a device "
+        "back for a replacement or refund, or an order of consumables. Saves nothing. Call "
+        "it as soon as the user asks, with whatever you know; call it again with the same "
+        "plan_id as you learn more. Returns {plan_id, status, missing_slots, "
+        "invalid_slots, steps, readback, refused_reasons}. When status is "
+        "awaiting_confirmation, read the readback to the user. Eligibility, prices and "
+        "totals come only from the result: never send or state your own.",
         {
             "workflow": {
                 "type": "string",
                 "enum": list(MODEL_WORKFLOWS),
                 "description": "fault_to_visit: log the fault, raise a ticket, reserve the "
-                "part, book an engineer and message the clinic.",
+                "part, book an engineer and message the clinic. rma: return a device that "
+                "was dead on arrival, is faulty or is not wanted, for a replacement or a "
+                "refund, with a courier pickup. consumables_reorder: order electrodes, "
+                "paper rolls, cables and other parts for a clinic.",
             },
             "plan_id": _string("The plan_id from an earlier propose_plan call, to add to it."),
             "slots": {
                 "type": "object",
-                "description": "What you know so far. Send only what the user has said.",
+                "description": "What you know so far. Send only what the user has said, "
+                "and only the slots of the chosen workflow.",
                 "properties": {
-                    "serial": _string("Device serial number, as heard, e.g. P12-483901."),
-                    "fault_code": _string("Fault code shown on the device, e.g. E-204."),
-                    "symptom": _string("What is wrong, in English."),
-                    "part": _string("Part number to fit, only if the user names one."),
+                    "serial": _string(
+                        "Device serial number, as heard, e.g. P12-483901. For "
+                        "consumables_reorder it identifies the clinic."
+                    ),
+                    "fault_code": _string(
+                        "fault_to_visit: fault code shown on the device, e.g. E-204."
+                    ),
+                    "symptom": _string("fault_to_visit: what is wrong, in English."),
+                    "part": _string(
+                        "fault_to_visit: part number to fit, only if the user names one."
+                    ),
                     "preferred_window": _string(
-                        "When the user wants the visit: today, tomorrow, a date as "
-                        "YYYY-MM-DD, and/or morning or afternoon."
+                        "fault_to_visit: when the user wants the visit: today, tomorrow, a "
+                        "date as YYYY-MM-DD, and/or morning or afternoon."
                     ),
                     "customer_consent": {
                         "type": "boolean",
-                        "description": "True only after the user says the customer agrees "
-                        "to pay the charges you told them.",
+                        "description": "fault_to_visit: true only after the user says the "
+                        "customer agrees to pay the charges you told them.",
                     },
+                    "reason": {
+                        "type": "string",
+                        "enum": list(RETURN_REASONS),
+                        "description": "rma: doa if it did not work on delivery, faulty if "
+                        "it stopped working later, unwanted if it works but the customer "
+                        "does not want it.",
+                    },
+                    "box_and_accessories_kept": {
+                        "type": "boolean",
+                        "description": "rma: whether the customer still has the original "
+                        "box and all accessories. Send only what the user said.",
+                    },
+                    "sealed_box": {
+                        "type": "boolean",
+                        "description": "rma: true if the device is unused and still in its "
+                        "sealed box, false if it was opened. Send only what the user said.",
+                    },
+                    "pickup_window": _string(
+                        "rma: when the user wants the courier pickup: tomorrow, a date as "
+                        "YYYY-MM-DD, and/or morning or afternoon."
+                    ),
+                    "clinic_id": _string(
+                        "consumables_reorder: the clinic's name or id, e.g. Sharma Clinic "
+                        "or CLN-001."
+                    ),
+                    "items": {
+                        "type": "array",
+                        "description": "consumables_reorder: every item wanted. Send the "
+                        "whole list each time; it replaces the earlier list.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "part_number": _string("Part number, e.g. EL-50 or TP-80."),
+                                "qty": {"type": "integer", "description": "How many."},
+                            },
+                            "required": ["part_number", "qty"],
+                        },
+                    },
+                    "delivery_address": _string(
+                        "consumables_reorder: only if the user gives an address other than "
+                        "the clinic's own."
+                    ),
                 },
             },
         },
@@ -237,7 +306,8 @@ FUNCTION_DECLARATIONS: list[types.FunctionDeclaration] = [
     _declaration(
         "execute_plan",
         "Carry out a plan. Call it only after you read the plan back and the user clearly "
-        "said yes. Returns {status, results, say}; speak `say`.",
+        "said yes. Returns {status, results, say}; speak `say`. Status pending_approval "
+        "means nothing was done yet: a supervisor must approve it first.",
         {"plan_id": _string("The plan_id from propose_plan.")},
         ["plan_id"],
     ),
@@ -249,8 +319,9 @@ FUNCTION_DECLARATIONS: list[types.FunctionDeclaration] = [
     ),
     _declaration(
         "get_status",
-        "Look up the status of a ticket, fault, visit, reservation or plan by its id.",
-        {"ref": _string("The id, for example TKT-0042, VIS-0011 or PLN-0031.")},
+        "Look up the status of a ticket, fault, visit, reservation, return, pickup, order "
+        "or plan by its id.",
+        {"ref": _string("The id, for example TKT-0042, VIS-0011, RMA-0003 or PLN-0031.")},
         ["ref"],
     ),
     _declaration(
@@ -466,7 +537,21 @@ class ToolDispatcher:
         plan_hash = view.pop("hash", None)
         if view["status"] in FINISHED:
             return {**view, "instruction": _PLAN_DONE}
+        if view["status"] == PENDING:
+            return {**view, "instruction": _PLAN_PENDING}
         self._open_plan = view["plan_id"]
+        if view["status"] == REFUSED:
+            await self._withdraw_plan_proposal(view["plan_id"])
+            await self._emit(
+                {
+                    "type": "plan_refused",
+                    "plan_id": view["plan_id"],
+                    "workflow": call.workflow,
+                    "reasons": view["refused_reasons"],
+                    "sources": view["sources"],
+                }
+            )
+            return {**view, "instruction": _PLAN_REFUSED}
         if view["status"] != AWAITING:
             await self._withdraw_plan_proposal(view["plan_id"])
             return {**view, "instruction": _PLAN_COLLECTING}
@@ -504,6 +589,9 @@ class ToolDispatcher:
         if plan["status"] in FINISHED:
             # A repeated call never runs the steps twice: it gets the stored outcome.
             return {**self._plans.outcome(plan), "instruction": _PLAN_DONE}
+        if plan["status"] == PENDING:
+            # Already confirmed and with an approver. Nothing here can make it run.
+            return {**self._plans.outcome(plan), "instruction": _PLAN_PENDING}
         gate = self.confirmations
         pending = gate.pending
         expected = {"plan_id": plan_id, "hash": plan.get("hash")}
@@ -543,10 +631,16 @@ class ToolDispatcher:
             "id": plan_id,
             "workflow": plan.get("workflow"),
             "title": WORKFLOWS[plan["workflow"]].name.replace("_", " ") if plan else "",
-            "created_at": plan.get("finished_at"),
+            "created_at": plan.get("finished_at") or plan.get("confirmed_at"),
         }
+        waiting = outcome["status"] == PENDING
+        if waiting:
+            record["approval"] = {
+                key: (plan.get("approval") or {}).get(key)
+                for key in ("reason", "approver_role", "requested_at")
+            }
         await self._emit_quietly({"type": "action", "kind": "plan", "record": record})
-        return {**outcome, "instruction": _PLAN_DONE}
+        return {**outcome, "instruction": _PLAN_PENDING if waiting else _PLAN_DONE}
 
     async def _emit_quietly(self, event: dict[str, Any]) -> None:
         with contextlib.suppress(Exception):  # the browser may be gone by now

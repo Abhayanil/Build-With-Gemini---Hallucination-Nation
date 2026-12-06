@@ -29,6 +29,8 @@
       "doa_days": 7,
       "return_days": 10,
       "restocking_fee_percent": 15,
+      "replacement_dispatch_working_days": 3,
+      "refund_working_days": 10,
       "subsidy_refund_allowed": false
     }
   },
