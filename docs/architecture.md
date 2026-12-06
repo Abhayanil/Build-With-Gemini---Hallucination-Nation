@@ -64,7 +64,7 @@ GitHub issue named next to it. Setup commands are in [deploy.md](deploy.md); cos
 
 ### Diagram
 
-Solid lines exist today. The dashed line is planned.
+Solid lines exist today. The dashed line is written but has never run: it needs the repository variables described in [deploy.md](deploy.md).
 
 ```mermaid
 flowchart LR
@@ -83,7 +83,7 @@ flowchart LR
     fs[(Firestore<br/>tickets, faults, gaps, tips)]
     live[Vertex AI Live model<br/>LIVE_REGION default us-central1]
     text[Vertex AI text model<br/>TEXT_REGION default asia-south1]
-    emb[Vertex AI embeddings<br/>same region as the Live model]
+    emb[Vertex AI embeddings<br/>EMBEDDING_REGION default asia-south1]
     build[Cloud Build<br/>builds the image on deploy]
     logs[Cloud Logging<br/>usage lines]
   end
@@ -107,7 +107,7 @@ flowchart LR
   entries --> laptop
   laptop -- embeds chunks, builds index --> emb
   laptop -->|gcloud run deploy from source| build --> run
-  entries -. planned: reindex and deploy on merge .-> build
+  entries -. reindex and deploy on merge and nightly, not yet run .-> build
 ```
 
 ### What runs where today
@@ -118,7 +118,7 @@ flowchart LR
 | Container image | Built by Cloud Build from the `Dockerfile` when `gcloud run deploy --source .` runs. Python 3.12, dependencies from `uv.lock` | `Dockerfile` |
 | Live voice model | Vertex AI, model `gemini-3.8-live` unless `LIVE_MODEL` is set, in `LIVE_REGION` (default `us-central1`). Reached through the google-genai SDK's Live connection | `live/session.py`, `GOOGLE_CLOUD_LOCATION` |
 | Text model (draft and verify) | Vertex AI, model `gemini-3.5-flash` unless `TEXT_MODEL` is set, in `TEXT_REGION` (default `asia-south1`) | `live/answering.py`, `TEXT_LOCATION` |
-| Embedding model | Vertex AI, `gemini-embedding-001` unless `EMBEDDING_MODEL` is set, 768 dimensions. The embedder's client takes no region override, so it uses `GOOGLE_CLOUD_LOCATION`, which the deploy script sets to the Live region | `kb/embedders.py`, `genai_client.py` |
+| Embedding model | Vertex AI, `gemini-embedding-001` unless `EMBEDDING_MODEL` is set, 768 dimensions. In `EMBEDDING_REGION` (default `asia-south1`); an empty `EMBEDDING_LOCATION` falls back to `GOOGLE_CLOUD_LOCATION`. That the model is served from `asia-south1` has not been checked against the live service | `kb/embedders.py`, `EMBEDDING_LOCATION` |
 | Knowledge entries and search index | Files inside the image: `knowledge/` and the Chroma index under `data/index`. Read-only while serving. If the index is missing the app builds it at start | `Dockerfile`, `kb/knowledge_base.py` |
 | Tickets and device faults | Firestore (Native mode) collections `tickets` and `faults` | `ticketing/firestore_store.py` |
 | Unanswered questions and captured tips | Firestore collections `gaps` and `tips` | `kb/knowledge_base.py` |
@@ -126,12 +126,11 @@ flowchart LR
 | Usage logs | JSON lines on stdout: one per text call, per Live usage message and per session | `live/usage.py` |
 
 Three places are involved in a default deployment: the service, its Firestore database and
-the text model in `asia-south1`, and the Live model and query embeddings in `us-central1`.
+the text model and query embeddings in `asia-south1`, and the Live model in `us-central1`.
 The code comments record why the text model has its own region: on Vertex AI the newer
 Flash model was served only from the global endpoint and timed out in testing, while
 `gemini-3.5-flash` answered in about a second from `asia-south1`. Whether the Live model is
-available in `asia-south1` has not been checked. Moving the query embedding to the text
-region is a small change that has not been made.
+available in `asia-south1` has not been checked.
 
 `STORAGE_BACKEND` selects the stores. The image sets `firestore`; local development uses
 `local`, which keeps tickets in SQLite, gaps in a JSON-lines file and tips as draft files.
@@ -179,14 +178,14 @@ What exists:
    copied into the image. It records which embedding model built it, and the app refuses
    to query an index built by a different one.
 
-So today a merged knowledge change reaches the running service only when someone runs
+`.github/workflows/reindex-deploy.yml` runs the same script on a push to `main` that touches
+`okf-poc/kb` or `knowledge/`, and nightly so that effective-date windows roll over. It skips
+itself until the Google Cloud repository variables are set, and it has never run. Until it
+has, a merged knowledge change reaches the running service only when someone runs
 `scripts/deploy.sh`.
 
 What is planned (not in this repository):
 
-- **Reindex on merge.** A workflow triggered by a push to `main` that touches `okf-poc/kb`
-  or `knowledge/`: validate, sync, build the index with the service's embedding model,
-  deploy. If any step fails the old revision keeps serving. Design in issues #4 and #8.
 - **An approval step in the pull request** that sets `approved` and `approved_by`, instead
   of editing them by hand (issue #4).
 - **Index outside the image.** Publishing the index to Cloud Storage keyed by commit, and
