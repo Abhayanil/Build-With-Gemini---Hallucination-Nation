@@ -99,7 +99,25 @@ gcloud services enable orgpolicy.googleapis.com --project "$PROJECT"
 printf 'name: projects/%s/policies/iam.allowedPolicyMemberDomains\nspec:\n  rules:\n  - allowAll: true\n' "$PROJECT" > domain-policy.yaml && gcloud org-policies set-policy domain-policy.yaml
 ```
 
-The change takes a minute or two to apply. People without Gmail can create a free Google
+The change takes a minute or two to apply.
+
+IAP's default (Google-managed) OAuth client also signs in only members of the organisation,
+so outside accounts still see "You don't have access" until IAP uses your own OAuth client.
+gcloud cannot set one for Cloud Run, so do this once in the Cloud Console:
+
+1. **Google Auth Platform** (APIs & Services, OAuth consent screen): click Get started, name
+   the app, set the audience to **External**, and finish. Under Audience, publish the app
+   (In production). With only the sign-in scopes no Google verification is needed, and IAP
+   still decides who gets in. Left in Testing, only the test users listed there can sign in.
+2. **Clients**: create an OAuth client of type **Web application**. Copy its client ID and
+   secret, then add this authorised redirect URI, with your client ID:
+   `https://iap.googleapis.com/v1/oauth/clientIds/CLIENT_ID:handleRedirect`
+3. **Security, Identity-Aware Proxy**: open the settings of the `voice-agent` Cloud Run
+   resource, choose a custom OAuth client, enter the client ID and secret, and save.
+
+Then open the service URL in a private window and sign in again.
+
+People without Gmail can create a free Google
 account for their existing email at accounts.google.com/signup. For contractors, grant
 access to a Google Group once and manage its members, so removing someone is one change.
 
