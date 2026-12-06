@@ -1405,6 +1405,10 @@ function checkMic(s, pcm) {
   if (s.noiseDb > NOISY_FLOOR_DB && !holdToTalk) showHint("micNoisy", { db: Math.round(s.noiseDb) });
 }
 
+// How long after the agent's voice stops the microphone stays shut when there is no echo
+// cancellation: the room is still ringing with it.
+const ECHO_TAIL_MS = 400;
+
 function onMicChunk(s, pcm) {
   if (session !== s || !s.ready || s.ws.readyState !== WebSocket.OPEN) return;
   if (s.ws.bufferedAmount > MAX_BUFFERED_BYTES) {
@@ -1423,6 +1427,14 @@ function onMicChunk(s, pcm) {
   }
   // Hold-to-talk: nothing is heard, shown or sent unless the button is down.
   if (s.profile === "ptt" && !s.holding) return;
+  // No echo cancellation (Android, see audio-capture.js): the microphone hears the agent
+  // on the loudspeaker, so nothing is sent while it speaks or just after. To cut in,
+  // the user types, or uses Hold to talk (the default room setting).
+  if (s.capture && s.capture.openSpeaker && s.profile !== "ptt") {
+    const now = performance.now();
+    if (s.player.playing) s.echoUntil = now + ECHO_TAIL_MS;
+    if (now < (s.echoUntil || 0)) return;
+  }
   const peak = pcmPeak(pcm);
   trace.micLevel = Math.min(1, peak * 2.5);
   dom.talk.style.setProperty("--level", trace.micLevel.toFixed(2));
@@ -1912,6 +1924,22 @@ dom.hold.addEventListener("keyup", (event) => {
 });
 // A long press must not open the browser's context menu on phones.
 dom.hold.addEventListener("contextmenu", (event) => event.preventDefault());
+
+// A browser may leave the audio output paused when the session was started by something
+// it does not count as a tap (the "Go" key of a phone keyboard, for one). Any later touch
+// or key press starts it, so a typed question is still answered aloud.
+for (const kind of ["pointerdown", "touchend", "keydown"]) {
+  document.addEventListener(
+    kind,
+    () => {
+      const player = session && session.player;
+      if (!player || !player.ctx) return;
+      if (player.ctx.state === "suspended") player.ctx.resume().catch(() => {});
+      if (player.element && player.element.paused) player.element.play().catch(() => {});
+    },
+    { capture: true, passive: true },
+  );
+}
 
 dom.ask.addEventListener("submit", (event) => {
   event.preventDefault();

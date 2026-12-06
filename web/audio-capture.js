@@ -48,6 +48,12 @@ export class MicCapture {
     this.node = null;
     this.sink = null;
     this.stopped = false;
+    // Chrome on Android puts the phone in call mode when a page asks for echo
+    // cancellation, and call mode plays everything on the earpiece. So on Android the
+    // microphone is opened without it and the agent's voice stays on the loudspeaker.
+    // The page then has to keep the agent's own voice out of the microphone itself:
+    // see `openSpeaker` in app.js.
+    this.openSpeaker = /Android/.test(navigator.userAgent || "");
   }
 
   /**
@@ -82,7 +88,7 @@ export class MicCapture {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           channelCount: 1,
-          echoCancellation: true,
+          echoCancellation: !this.openSpeaker,
           noiseSuppression: true,
           autoGainControl: true,
           // Stronger suppression of background voices where the browser has it;
