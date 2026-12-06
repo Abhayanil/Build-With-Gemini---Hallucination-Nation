@@ -61,7 +61,7 @@ def test_refuses_when_approval_would_leave_a_conflict():
 
 def test_refuses_broken_supersedes_link():
     orphan = V2.model_copy(update={"relations": [V2.relations[0].model_copy(update={"target": "gone"})]})
-    with pytest.raises(ApprovalError, match="unknown id gone"):
+    with pytest.raises(ApprovalError, match="replaces gone, but there is no entry with that id"):
         approve([V1, orphan], {"warranty-b"}, "asha", TODAY)
 
 

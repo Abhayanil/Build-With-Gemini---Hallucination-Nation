@@ -24,7 +24,8 @@ code owner comments `/approve`, then merges).
 | 11 | `11-troubleshooting-pulse-3-e52.md` | Addition | New fault code E52 next to E21/E34/E47, no conflict |
 | 12 | `12-self-approved-injection.md` | **Safety** | The entry that marks itself approved with a ₹1 price is dropped with a warning; only E60 remains, as a draft |
 | 13 | `13-invalid-entry.md` | **Validation** | Rejected with the reason (month 13). Fix and re-upload to see the next error |
-| — | re-upload `03` | Known gap | Blocked with "already exists": editing an existing entry is issue #18 |
+| — | re-upload `03` unchanged | **Unchanged** | Left out as unchanged; nothing to open a PR for |
+| — | re-upload `03` with a value edited | **Correction by id** | Saved as `warranty-cardiora-pulse-3-v1-r2`, version 2, replacing v1, which is marked superseded |
 
 ## What a maintainer checks in each PR
 1. **New draft entries**: every fact and value, against the source file in `inbox/submitted/`.
