@@ -466,3 +466,46 @@ def test_number_guard_refuses_a_figure_that_is_in_no_real_entry():
     for case in _eval_cases():
         source = {"P1": passages[case["source"][0]]}
         assert unsupported_numbers("It is 987654.", source, TODAY, case["q"]) == {"987654"}
+
+
+# -- a text model call that hangs ---------------------------------------------------
+
+
+class _HangingModels:
+    """Hangs on the first `hang` calls, then answers."""
+
+    def __init__(self, hang: int) -> None:
+        self.calls, self._hang = 0, hang
+
+    async def generate_content(self, **_: object):
+        import asyncio
+        from types import SimpleNamespace
+
+        self.calls += 1
+        if self.calls <= self._hang:
+            await asyncio.sleep(60)
+        return SimpleNamespace(text='{"ok": true}', usage_metadata=None)
+
+
+def _hanging_model(monkeypatch, hang: int) -> tuple[GeminiTextModel, _HangingModels]:
+    from types import SimpleNamespace
+
+    from voice_agent.live import answering
+
+    monkeypatch.setattr(answering, "TEXT_CALL_SECONDS", 0.05)
+    models = _HangingModels(hang)
+    settings = Settings(_env_file=None, gemini_api_key="k", google_genai_use_vertexai=False)
+    client = SimpleNamespace(aio=SimpleNamespace(models=models))
+    return GeminiTextModel(settings, client=client), models
+
+
+async def test_a_stuck_text_call_is_given_up_and_asked_again(monkeypatch):
+    model, models = _hanging_model(monkeypatch, hang=1)
+    assert await model.generate_json("p", schema={}) == {"ok": True}
+    assert models.calls == 2
+
+
+async def test_two_stuck_text_calls_end_the_lookup_as_not_answered(monkeypatch, kb: FakeKB):
+    model, models = _hanging_model(monkeypatch, hang=5)
+    result = await GroundedAnswerer(kb, model).answer("q?", language="en", session_id="s1")
+    assert result.answered is False and models.calls == 2

@@ -411,6 +411,11 @@ class GroundedAnswerer:
             logger.exception("could not log content gap")
 
 
+# How long one text model call may take, and how many times it is tried.
+TEXT_CALL_SECONDS = 10.0
+TEXT_CALL_ATTEMPTS = 2
+
+
 class GeminiTextModel:
     """`contracts.TextModel` backed by google-genai structured JSON output."""
 
@@ -427,17 +432,27 @@ class GeminiTextModel:
             self._client = make_client(
                 self._settings, location=self._settings.text_location or None
             )
-        response = await self._client.aio.models.generate_content(
-            model=self._model,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_json_schema=schema,
-                # These are short extraction and checking tasks; thinking adds
-                # seconds of latency before the agent can speak.
-                thinking_config=types.ThinkingConfig(thinking_budget=0),
-            ),
+        config = types.GenerateContentConfig(
+            response_mime_type="application/json",
+            response_json_schema=schema,
+            # These are short extraction and checking tasks; thinking adds
+            # seconds of latency before the agent can speak.
+            thinking_config=types.ThinkingConfig(thinking_budget=0),
         )
+        # A call normally answers in a second or two, but now and then one hangs. The user
+        # is waiting on a voice line, so give up on a stuck call and ask once more; if that
+        # hangs too the TimeoutError ends the lookup and the agent says it could not check.
+        for attempt in range(TEXT_CALL_ATTEMPTS):
+            try:
+                async with asyncio.timeout(TEXT_CALL_SECONDS):
+                    response = await self._client.aio.models.generate_content(
+                        model=self._model, contents=prompt, config=config
+                    )
+                break
+            except TimeoutError:
+                logger.warning("text model call timed out (attempt %d)", attempt + 1)
+                if attempt + 1 == TEXT_CALL_ATTEMPTS:
+                    raise
         usage.record_text_call(self._model, getattr(response, "usage_metadata", None))
         data = json.loads(response.text or "")
         if not isinstance(data, dict):
