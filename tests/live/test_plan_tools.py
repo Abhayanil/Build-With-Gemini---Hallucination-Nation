@@ -8,8 +8,8 @@ import threading
 from typing import Any
 
 import pytest
-from conftest import FakeKB, FakeTickets
 
+from conftest import FakeKB, FakeTickets
 from voice_agent.contracts import GroundedAnswer
 from voice_agent.live import ToolDispatcher
 from voice_agent.live.tools import TOOL_FAILED

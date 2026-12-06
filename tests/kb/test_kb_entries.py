@@ -3,7 +3,6 @@ from __future__ import annotations
 from pathlib import Path
 
 from conftest import REPO_KNOWLEDGE, SAMPLE_KNOWLEDGE, WriteEntry
-
 from voice_agent.contracts import EntryStatus
 from voice_agent.kb import chunk_entry, load_entries
 

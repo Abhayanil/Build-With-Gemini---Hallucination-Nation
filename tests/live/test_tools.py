@@ -7,8 +7,8 @@ from datetime import date
 from typing import Any
 
 import pytest
-from conftest import FakeKB, FakeTickets
 
+from conftest import FakeKB, FakeTickets
 from voice_agent.contracts import GroundedAnswer, Source
 from voice_agent.live import ToolDispatcher
 from voice_agent.live.confirmation import said_yes

@@ -10,9 +10,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import DRAFT_OK, VERIFIED, FakeKB, FakeTextModel, FakeTickets, chunk
 from google.genai import types
 
+from conftest import DRAFT_OK, VERIFIED, FakeKB, FakeTextModel, FakeTickets, chunk
 from voice_agent.config import Settings
 from voice_agent.live import run_live_session
 from voice_agent.live import session as session_module

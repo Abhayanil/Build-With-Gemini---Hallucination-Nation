@@ -5,10 +5,10 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-from conftest import REPO_KNOWLEDGE, WriteEntry
 from google.genai import errors as genai_errors
 from google.genai import types
 
+from conftest import REPO_KNOWLEDGE, WriteEntry
 from voice_agent.config import Settings
 from voice_agent.contracts import EntryStatus, KnowledgeBase
 from voice_agent.kb import (

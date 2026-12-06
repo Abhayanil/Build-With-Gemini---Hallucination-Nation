@@ -3,7 +3,6 @@ from __future__ import annotations
 from datetime import date
 
 from conftest import DRAFT_OK, VERIFIED, FakeKB, FakeTextModel, chunk
-
 from voice_agent.config import Settings
 from voice_agent.live import GeminiTextModel, GroundedAnswerer
 from voice_agent.live.answering import (

@@ -10,9 +10,9 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from conftest import DRAFT_OK, VERIFIED, FakeKB, FakeTickets, chunk
 from google.genai import types
 
+from conftest import DRAFT_OK, VERIFIED, FakeKB, FakeTickets, chunk
 from voice_agent.config import Settings
 from voice_agent.live import GeminiTextModel, run_live_session, usage
 
