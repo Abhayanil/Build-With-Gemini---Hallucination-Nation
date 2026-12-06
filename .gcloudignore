@@ -1,0 +1,18 @@
+# What `gcloud run deploy --source .` uploads. Without this file gcloud falls back to
+# .gitignore, which would leave out the search index in data/index.
+.git
+.venv
+.env
+.claude
+__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+.DS_Store
+tests
+evals
+docs
+# Local runtime records stay on this machine; only the search index ships.
+data/ticketing.db
+data/gaps.jsonl
+knowledge/drafts

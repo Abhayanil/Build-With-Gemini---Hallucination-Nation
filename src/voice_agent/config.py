@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -32,6 +33,12 @@ class Settings(BaseSettings):
 
     # Cost guard: a voice session is closed after this many seconds.
     max_session_seconds: int = 180
+
+    # Where tickets, device faults, unanswered questions and tips are kept.
+    # "local": SQLite and files under data_dir and knowledge_dir (development).
+    # "firestore": Firestore in google_cloud_project (hosting, where local disk is wiped).
+    storage_backend: Literal["local", "firestore"] = "local"
+    firestore_database: str = "(default)"
 
     knowledge_dir: Path = Path("knowledge")
     data_dir: Path = Path("data")

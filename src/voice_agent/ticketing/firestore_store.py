@@ -1,0 +1,98 @@
+"""Firestore-backed ticketing store, for hosting where the local disk does not persist."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from google.api_core.exceptions import Conflict
+from pydantic import BaseModel
+
+from voice_agent.contracts import DeviceFault, DeviceFaultCreate, Ticket, TicketCreate
+from voice_agent.ticketing.store import (
+    FAULT_PREFIX,
+    TICKET_PREFIX,
+    format_id,
+    new_fault,
+    new_ticket,
+    parse_id,
+)
+
+TICKETS = "tickets"
+FAULTS = "faults"
+
+_MAX_ATTEMPTS = 20
+
+
+class FirestoreTicketStore:
+    """Implements `contracts.TicketStore` on two Firestore collections.
+
+    The document id is the record id ("TKT-0001"). A new record takes the number after the
+    highest one stored and is written with `create`, which fails if that id is already
+    taken; then the next number is tried. So ids stay sequential and unique even when
+    several server instances write at once, without a separate counter to keep in step.
+    """
+
+    def __init__(self, client: Any) -> None:
+        self._db = client
+
+    # -- tickets -----------------------------------------------------------
+
+    def create_ticket(self, data: TicketCreate) -> Ticket:
+        ticket = new_ticket(data)
+        ticket.id = self._create(TICKETS, TICKET_PREFIX, ticket)
+        return ticket
+
+    def get_ticket(self, ticket_id: str) -> Ticket | None:
+        fields = self._get(TICKETS, TICKET_PREFIX, ticket_id)
+        return Ticket(**fields) if fields else None
+
+    def list_tickets(self) -> list[Ticket]:
+        return [Ticket(**fields) for fields in self._list(TICKETS)]
+
+    # -- device faults -----------------------------------------------------
+
+    def log_fault(self, data: DeviceFaultCreate) -> DeviceFault:
+        fault = new_fault(data)
+        fault.id = self._create(FAULTS, FAULT_PREFIX, fault)
+        return fault
+
+    def get_fault(self, fault_id: str) -> DeviceFault | None:
+        fields = self._get(FAULTS, FAULT_PREFIX, fault_id)
+        return DeviceFault(**fields) if fields else None
+
+    def list_faults(self) -> list[DeviceFault]:
+        return [DeviceFault(**fields) for fields in self._list(FAULTS)]
+
+    # -- shared ------------------------------------------------------------
+
+    def _create(self, collection: str, prefix: str, record: BaseModel) -> str:
+        col = self._db.collection(collection)
+        fields = record.model_dump(mode="json", exclude={"id", "created_at"})
+        fields["created_at"] = record.created_at  # type: ignore[attr-defined]  # a real timestamp
+        for _ in range(_MAX_ATTEMPTS):
+            newest = list(col.order_by("seq", direction="DESCENDING").limit(1).stream())
+            seq = int(newest[0].to_dict()["seq"]) + 1 if newest else 1
+            record_id = format_id(prefix, seq)
+            try:
+                col.document(record_id).create({**fields, "seq": seq})
+            except Conflict:
+                continue  # another writer took this number; take the next one
+            return record_id
+        raise RuntimeError(f"could not allocate an id in {collection}")
+
+    def _get(self, collection: str, prefix: str, record_id: str) -> dict[str, Any] | None:
+        seq = parse_id(prefix, record_id)
+        if seq is None:
+            return None
+        snapshot = self._db.collection(collection).document(format_id(prefix, seq)).get()
+        return _fields(snapshot) if snapshot.exists else None
+
+    def _list(self, collection: str) -> list[dict[str, Any]]:
+        query = self._db.collection(collection).order_by("seq", direction="DESCENDING")
+        return [_fields(snapshot) for snapshot in query.stream()]
+
+
+def _fields(snapshot: Any) -> dict[str, Any]:
+    fields = dict(snapshot.to_dict())
+    fields.pop("seq", None)
+    return {**fields, "id": snapshot.id}

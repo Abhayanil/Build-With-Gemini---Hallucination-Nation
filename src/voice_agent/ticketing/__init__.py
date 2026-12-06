@@ -1,4 +1,4 @@
-"""Mock ticketing system: SQLite store and REST routes."""
+"""Mock ticketing system: SQLite and Firestore stores and REST routes."""
 
 from voice_agent.ticketing.router import build_router
 from voice_agent.ticketing.store import SqliteTicketStore, build_ticket_store

@@ -1,0 +1,104 @@
+# Hosting on Google Cloud
+
+The app runs as one Cloud Run service. Nothing is stored on the service's disk:
+
+| Piece | Where it lives |
+|---|---|
+| Web page, API and voice WebSocket | Cloud Run (scales to zero when idle) |
+| Knowledge entries and search index | Inside the container image, read-only |
+| Tickets, device faults | Firestore collections `tickets`, `faults` |
+| Unanswered questions, captured tips | Firestore collections `gaps`, `tips` |
+| Gemini Live, text and embedding models | Vertex AI, through the service account |
+| Sign-in | Identity-Aware Proxy (IAP) on the service |
+
+`STORAGE_BACKEND=firestore` switches the stores; the image sets it. Local development keeps
+the default, `local` (SQLite and files).
+
+## One-time setup
+
+Run these once per project, signed in with `gcloud auth login`.
+
+```bash
+export PROJECT=your-project-id
+export REGION=asia-south1
+```
+
+Enable the services:
+
+```bash
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com aiplatform.googleapis.com firestore.googleapis.com iap.googleapis.com --project "$PROJECT"
+```
+
+Create the Firestore database (Native mode):
+
+```bash
+gcloud firestore databases create --location="$REGION" --project "$PROJECT"
+```
+
+Create the account the service runs as, with access to Vertex AI and Firestore only:
+
+```bash
+gcloud iam service-accounts create voice-agent-run --display-name "Voice agent (Cloud Run)" --project "$PROJECT"
+```
+
+```bash
+gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:voice-agent-run@${PROJECT}.iam.gserviceaccount.com" --role roles/aiplatform.user
+```
+
+```bash
+gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:voice-agent-run@${PROJECT}.iam.gserviceaccount.com" --role roles/datastore.user
+```
+
+## Deploy
+
+The script validates the entries, builds the search index with your own credentials
+(`gcloud auth application-default login`), then builds the image with Cloud Build and
+deploys it. Run it again after any change to the code or the knowledge entries.
+
+```bash
+PROJECT=your-project-id scripts/deploy.sh
+```
+
+Optional settings: `REGION` (default `asia-south1`), `SERVICE` (default `voice-agent`),
+`LIVE_REGION` (default `us-central1`), `TEXT_REGION` (default `asia-south1`),
+`MAX_SESSION_SECONDS` (default `180`).
+
+## Who can open it
+
+The service is deployed with IAP on and public access off, so nobody can use it until you
+grant access. Enabling IAP directly on Cloud Run needs the project to belong to a Google
+Cloud organisation.
+
+Let IAP call the service (once; the project number is shown by
+`gcloud projects describe "$PROJECT" --format="value(projectNumber)"`):
+
+```bash
+gcloud run services add-iam-policy-binding voice-agent --region "$REGION" --project "$PROJECT" --member "serviceAccount:service-PROJECT_NUMBER@gcp-sa-iap.iam.gserviceaccount.com" --role roles/run.invoker
+```
+
+Then give a person, group or whole domain access:
+
+```bash
+gcloud iap web add-iam-policy-binding --resource-type cloud-run --service voice-agent --region "$REGION" --project "$PROJECT" --member "user:someone@example.com" --role roles/iap.httpsResourceAccessor
+```
+
+Open the service URL that the deploy prints. The browser asks for a Google sign-in, then
+for microphone access.
+
+## Costs to watch
+
+- **Vertex AI** is the real spend, mainly the Live voice model, billed for session time.
+  `MAX_SESSION_SECONDS` caps each session.
+- **Cloud Run** bills only while a request (a voice session) is open; `--max-instances 2`
+  in the deploy script caps how far it scales.
+- **Firestore** bills per read and write; this app makes a handful per session.
+
+Set a budget alert on the project in Billing so a surprise shows up early.
+
+## Notes
+
+- The index is built from the entries at deploy time. Editing an entry needs a redeploy.
+- Index and app must use the same embedding model, so build the index with Vertex AI
+  credentials (the default in `.env.example`), not a Gemini API key.
+- Records made in local development (`data/ticketing.db`, `data/gaps.jsonl`,
+  `knowledge/drafts/`) are not uploaded or migrated.

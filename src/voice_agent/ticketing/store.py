@@ -8,7 +8,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from voice_agent.config import Settings
-from voice_agent.contracts import DeviceFault, DeviceFaultCreate, Ticket, TicketCreate
+from voice_agent.contracts import (
+    DeviceFault,
+    DeviceFaultCreate,
+    Ticket,
+    TicketCreate,
+    TicketStore,
+)
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS tickets (
@@ -33,20 +39,29 @@ CREATE TABLE IF NOT EXISTS faults (
 );
 """
 
-_TICKET_PREFIX = "TKT"
-_FAULT_PREFIX = "FLT"
+TICKET_PREFIX = "TKT"
+FAULT_PREFIX = "FLT"
 
 
-def _format_id(prefix: str, seq: int) -> str:
+def format_id(prefix: str, seq: int) -> str:
     return f"{prefix}-{seq:04d}"
 
 
-def _parse_id(prefix: str, record_id: str) -> int | None:
+def parse_id(prefix: str, record_id: str) -> int | None:
     """Return the row number behind an id like 'TKT-0001', or None if malformed."""
     head, _, digits = record_id.partition("-")
     if head != prefix or not (digits.isascii() and digits.isdigit()):
         return None
     return int(digits)
+
+
+def new_ticket(data: TicketCreate) -> Ticket:
+    """A ticket stamped with the current time; the store fills in the id."""
+    return Ticket(**data.model_dump(), id="", created_at=datetime.now(UTC))
+
+
+def new_fault(data: DeviceFaultCreate) -> DeviceFault:
+    return DeviceFault(**data.model_dump(), id="", created_at=datetime.now(UTC))
 
 
 class SqliteTicketStore:
@@ -71,7 +86,7 @@ class SqliteTicketStore:
     # -- tickets -----------------------------------------------------------
 
     def create_ticket(self, data: TicketCreate) -> Ticket:
-        ticket = Ticket(**data.model_dump(), id="", created_at=datetime.now(UTC))
+        ticket = new_ticket(data)
         with self._lock, self._conn:
             cursor = self._conn.execute(
                 "INSERT INTO tickets"
@@ -88,11 +103,11 @@ class SqliteTicketStore:
                 ),
             )
         assert cursor.lastrowid is not None
-        ticket.id = _format_id(_TICKET_PREFIX, cursor.lastrowid)
+        ticket.id = format_id(TICKET_PREFIX, cursor.lastrowid)
         return ticket
 
     def get_ticket(self, ticket_id: str) -> Ticket | None:
-        seq = _parse_id(_TICKET_PREFIX, ticket_id)
+        seq = parse_id(TICKET_PREFIX, ticket_id)
         if seq is None:
             return None
         with self._lock:
@@ -107,7 +122,7 @@ class SqliteTicketStore:
     # -- device faults -----------------------------------------------------
 
     def log_fault(self, data: DeviceFaultCreate) -> DeviceFault:
-        fault = DeviceFault(**data.model_dump(), id="", created_at=datetime.now(UTC))
+        fault = new_fault(data)
         with self._lock, self._conn:
             cursor = self._conn.execute(
                 "INSERT INTO faults"
@@ -124,11 +139,11 @@ class SqliteTicketStore:
                 ),
             )
         assert cursor.lastrowid is not None
-        fault.id = _format_id(_FAULT_PREFIX, cursor.lastrowid)
+        fault.id = format_id(FAULT_PREFIX, cursor.lastrowid)
         return fault
 
     def get_fault(self, fault_id: str) -> DeviceFault | None:
-        seq = _parse_id(_FAULT_PREFIX, fault_id)
+        seq = parse_id(FAULT_PREFIX, fault_id)
         if seq is None:
             return None
         with self._lock:
@@ -143,15 +158,24 @@ class SqliteTicketStore:
 
 def _ticket_from_row(row: sqlite3.Row) -> Ticket:
     fields = dict(row)
-    return Ticket(id=_format_id(_TICKET_PREFIX, fields.pop("seq")), **fields)
+    return Ticket(id=format_id(TICKET_PREFIX, fields.pop("seq")), **fields)
 
 
 def _fault_from_row(row: sqlite3.Row) -> DeviceFault:
     fields = dict(row)
-    return DeviceFault(id=_format_id(_FAULT_PREFIX, fields.pop("seq")), **fields)
+    return DeviceFault(id=format_id(FAULT_PREFIX, fields.pop("seq")), **fields)
 
 
-def build_ticket_store(settings: Settings) -> SqliteTicketStore:
-    """Open (creating if needed) the ticket database under `settings.data_dir`."""
+def build_ticket_store(settings: Settings) -> TicketStore:
+    """The ticket store for these settings.
+
+    "local" opens (creating if needed) the SQLite database under `settings.data_dir`;
+    "firestore" uses Firestore, for hosting where the local disk does not persist.
+    """
+    if settings.storage_backend == "firestore":
+        from voice_agent.firestore_client import make_firestore_client
+        from voice_agent.ticketing.firestore_store import FirestoreTicketStore
+
+        return FirestoreTicketStore(make_firestore_client(settings))
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     return SqliteTicketStore(settings.data_dir / "ticketing.db")

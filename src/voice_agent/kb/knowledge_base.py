@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from voice_agent.config import Settings
 from voice_agent.contracts import ContentGap, EntryStatus, RetrievedChunk, TipDraft
@@ -89,11 +90,62 @@ class LocalKnowledgeBase:
         )
 
 
+class FirestoreRecordsKnowledgeBase(LocalKnowledgeBase):
+    """The local knowledge base, with what it writes at runtime kept in Firestore.
+
+    Entries and the index are read-only while serving, so they stay as files. Unanswered
+    questions and captured tips are new records, and on a host whose disk is wiped on
+    restart they would be lost, so they go to the `gaps` and `tips` collections instead.
+    """
+
+    def __init__(
+        self, knowledge_dir: Path, data_dir: Path, embedder: Embedder, client: Any
+    ) -> None:
+        super().__init__(knowledge_dir, data_dir, embedder)
+        self._db = client
+
+    def log_gap(self, question: str, *, language: str, session_id: str | None = None) -> ContentGap:
+        gap = ContentGap(
+            id=f"gap-{uuid.uuid4().hex[:12]}",
+            question=question,
+            language=language,
+            session_id=session_id,
+            created_at=datetime.now(UTC),
+        )
+        self._db.collection("gaps").document(gap.id).set(gap.model_dump(exclude={"id"}))
+        return gap
+
+    def capture_tip(self, text: str, *, language: str, session_id: str | None = None) -> TipDraft:
+        now = datetime.now(UTC)
+        tip = TipDraft(
+            id=f"tip-{now:%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:6]}",
+            text=text,
+            language=language,
+            session_id=session_id,
+            path="",
+            created_at=now,
+        )
+        tip.path = f"firestore:tips/{tip.id}"
+        self._db.collection("tips").document(tip.id).set(
+            {**tip.model_dump(exclude={"id", "path"}), "status": EntryStatus.DRAFT.value}
+        )
+        return tip
+
+
 def build_knowledge_base(settings: Settings) -> LocalKnowledgeBase:
     """Knowledge base for these settings; builds the index if there is none yet.
 
     Uses Gemini embeddings when `settings.genai_configured`, else the offline embedder."""
-    kb = LocalKnowledgeBase(settings.knowledge_dir, settings.data_dir, make_embedder(settings))
+    embedder = make_embedder(settings)
+    kb: LocalKnowledgeBase
+    if settings.storage_backend == "firestore":
+        from voice_agent.firestore_client import make_firestore_client
+
+        kb = FirestoreRecordsKnowledgeBase(
+            settings.knowledge_dir, settings.data_dir, embedder, make_firestore_client(settings)
+        )
+    else:
+        kb = LocalKnowledgeBase(settings.knowledge_dir, settings.data_dir, embedder)
     if not kb.index.exists():
         kb.rebuild_index()
     return kb

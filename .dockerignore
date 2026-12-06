@@ -1,0 +1,16 @@
+.git
+.venv
+.env
+.claude
+__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+.DS_Store
+tests
+evals
+docs
+# Local runtime records stay on this machine; only the search index ships.
+data/ticketing.db
+data/gaps.jsonl
+knowledge/drafts

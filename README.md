@@ -61,6 +61,11 @@ Open http://127.0.0.1:8000 and allow microphone access.
 Rebuild the index (`scripts/build_index.py`) whenever entries change or you switch
 Gemini credentials or embedding model.
 
+## Host
+
+To run it on Google Cloud (Cloud Run, Firestore, sign-in through IAP), see
+[docs/deploy.md](docs/deploy.md).
+
 ## Measure
 
 ```bash
