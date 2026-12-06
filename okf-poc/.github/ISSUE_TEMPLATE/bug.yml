@@ -1,0 +1,11 @@
+name: Bug
+description: Something behaves wrongly
+labels: [bug]
+body:
+  - type: textarea
+    id: repro
+    attributes: {label: Steps to reproduce, description: Commands, input, expected vs actual}
+    validations: {required: true}
+  - type: textarea
+    id: evidence
+    attributes: {label: Evidence, description: Failing test, eval query id, log excerpt}

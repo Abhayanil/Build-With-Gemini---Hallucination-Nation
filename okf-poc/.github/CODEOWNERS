@@ -1,0 +1,8 @@
+# Replace OWNER with real GitHub handles when the repo is created.
+# Architect-owned contracts: changes need the architect's review.
+/okf/            @OWNER
+/openapi/        @OWNER
+/evals/          @OWNER
+/tests/contract/ @OWNER
+# KB content: area owners review their own topics (example layout)
+/kb/             @OWNER

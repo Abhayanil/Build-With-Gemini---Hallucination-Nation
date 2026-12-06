@@ -1,0 +1,21 @@
+name: Spike (time-boxed research)
+description: Answer a question before a decision is made
+labels: [spike]
+body:
+  - type: input
+    id: timebox
+    attributes: {label: Time box, placeholder: "2 hours"}
+    validations: {required: true}
+  - type: textarea
+    id: question
+    attributes: {label: Question}
+    validations: {required: true}
+  - type: textarea
+    id: sources
+    attributes: {label: Primary sources to read first}
+  - type: textarea
+    id: criteria
+    attributes: {label: Success and kill criteria, description: "What result picks option A; what result abandons the approach"}
+    validations: {required: true}
+  - type: markdown
+    attributes: {value: "Output: a decision record in docs/decisions/, with sources and measured numbers."}

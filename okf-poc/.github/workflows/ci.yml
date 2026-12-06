@@ -1,0 +1,27 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+      - name: Validate kb entries
+        run: python -c "from okf import load_corpus, validate_corpus; es=load_corpus('kb'); p=validate_corpus(es); print(len(es),'entries'); assert not p, p"
+      - name: Eval (dev, reference KB) - informational until okf_tools.search exists
+        run: |
+          python evals/build_reference_kb.py /tmp/ref-kb
+          python evals/run_eval.py --kb /tmp/ref-kb || [ $? -eq 2 ]
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: gitleaks/gitleaks-action@v2
+        env: {GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}
