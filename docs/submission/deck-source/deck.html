@@ -31,6 +31,8 @@ h1 { font-size:40px; line-height:1.15; font-weight:700; letter-spacing:-.01em; m
 .lab { font-size:15px; color:var(--mute); margin-top:8px; line-height:1.35; }
 .pill { display:inline-block; background:var(--pale); color:var(--green); border-radius:999px; padding:6px 14px; font-size:15px; font-weight:600; margin:0 6px 8px 0; }
 .note { font-size:13.5px; color:var(--mute); margin-top:14px; }
+.tight { margin-top:22px; gap:16px; } .tight .card { padding:14px 18px; } .tight .card h3 { font-size:17px; margin-bottom:5px; } .tight .card p, .tight .card li { font-size:14.5px; line-height:1.4; }
+table.small { font-size:14.5px; } table.small td, table.small th { padding:8px 10px; } table.small tr:last-child td { border-bottom:0; }
 table { border-collapse:collapse; width:100%; font-size:16px; }
 td, th { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
 th { font-size:12.5px; text-transform:uppercase; letter-spacing:.08em; color:var(--mute); }
@@ -75,7 +77,7 @@ td { color:var(--mute); } td:first-child { color:var(--ink); }
     <div class="card"><h3>Speak naturally</h3><p>Real-time audio in and out on the Gemini Live API. Mix languages, and interrupt the agent mid-answer.</p></div>
     <div class="card"><h3>One approved source</h3><p>Answers come only from a human-approved, versioned knowledge base. Each reply shows its source entry and version.</p></div>
     <div class="card"><h3>Honest unknowns</h3><p>A verifier checks each draft before it is spoken. If it fails, Bolo says "I don't know" and logs the question as a content gap.</p></div>
-    <div class="card"><h3>Confirmed actions</h3><p>Bolo reads the details back, waits for a yes, then raises a ticket, logs a device fault or books an engineer visit.</p></div>
+    <div class="card"><h3>Confirmed actions</h3><p>Bolo reads the plan back, waits for a yes, then runs the whole job: an engineer visit with part and slot, a product return or a consumables order.</p></div>
   </div>
   <div class="foot"><span>Bolo · Hallucination Nation</span><span>3</span></div>
 </section>
@@ -118,14 +120,21 @@ td { color:var(--mute); } td:first-child { color:var(--ink); }
 <section class="s">
   <div class="k">From answer to action</div>
   <h1>The model proposes. The server decides.</h1>
-  <div class="sub">The Live model fills in details and speaks. Checks, entitlement and writes are plain Python with no model call.</div>
-  <div class="body">
-    <div class="card"><div class="n">1</div><h3>Plan</h3><p>Details are checked against records: a serial against the asset register, a fault code against the knowledge base. Warranty cover is worked out from dated facts.</p></div>
-    <div class="card"><div class="n">2</div><h3>Confirm</h3><p>The server runs a write only after it has seen the agent read the plan back and the user say yes to exactly that plan.</p></div>
-    <div class="card"><div class="n">3</div><h3>Execute</h3><p>Steps run in order under idempotency keys. If a critical step fails, finished steps are undone.</p></div>
-    <div class="card"><div class="n">4</div><h3>Audit</h3><p>A create-only, hash-chained log per plan cites the knowledge entries and versions each decision used.</p></div>
+  <div class="body tight">
+    <div class="card"><h3>1. Plan</h3><p>Serial, fault code and clinic are checked against records. Warranty cover and prices come from dated facts.</p></div>
+    <div class="card"><h3>2. Confirm</h3><p>A write runs only after the server saw the plan read back and the user say yes to exactly that plan.</p></div>
+    <div class="card"><h3>3. Execute</h3><p>Steps run in order under idempotency keys. If a critical step fails, finished steps are undone, newest first.</p></div>
+    <div class="card"><h3>4. Audit</h3><p>A create-only, hash-chained log per plan cites the knowledge entries and versions each decision used.</p></div>
   </div>
-  <div class="note">In the prototype the ticketing system, asset register, parts stock, engineer diary and SMS outbox are mocks.</div>
+  <div class="card" style="flex:none; margin-top:16px; padding:4px 14px">
+    <table class="small">
+      <tr><th>One spoken yes</th><th>Writes the server then makes, in order</th><th>Safeguard</th></tr>
+      <tr><td>Fault to engineer visit</td><td>Log fault → check warranty and service-plan cover → create ticket → reserve spare part → book engineer slot → message the clinic</td><td>Part hold and slot are released and the ticket cancelled on failure</td></tr>
+      <tr><td>Product return</td><td>Check return entitlement → create ticket → create return record → reserve replacement → schedule courier pickup → message the clinic</td><td>A refund waits for a supervisor's sign-off</td></tr>
+      <tr><td>Consumables reorder</td><td>Price each item from the dated price list → check stock → create order → message the clinic</td><td>A field engineer's order above ₹20,000 waits for sign-off</td></tr>
+    </table>
+  </div>
+  <div class="note">All three run in the prototype and are covered by automated tests. The systems they write to (ticketing, asset register, parts stock, engineer diary, courier, SMS outbox) are mocks on Firestore, and approver identity is a placeholder until sign-in exists.</div>
   <div class="foot"><span>Bolo · Hallucination Nation</span><span>6</span></div>
 </section>
 
@@ -146,43 +155,49 @@ td { color:var(--mute); } td:first-child { color:var(--ink); }
 <section class="s">
   <div class="k">Built for real conditions</div>
   <h1>Noisy rooms, weak networks, phones</h1>
-  <div class="body">
-    <div class="card"><h3>Languages</h3><p style="margin-bottom:12px">Spoken questions and answers in:</p>
-      <span class="pill">English</span><span class="pill">Hindi</span><span class="pill">Bengali</span><span class="pill">Marathi</span><span class="pill">Tamil</span><span class="pill">Kannada</span><span class="pill">Malayalam</span><span class="pill">Odia</span>
-      <p style="margin-top:8px">Konkani and Bhojpuri are best effort.</p></div>
+  <div class="body tight">
     <div class="card"><h3>Listening modes</h3><ul>
-      <li><b>Hold to talk</b> (default): background voices never start a turn.</li>
-      <li><b>Noisy:</b> a cough does not interrupt, and a 900 ms pause to read a serial number does not end the turn.</li>
+      <li><b>Hold to talk</b> (default): the server's speech detection is off and the button marks each utterance, so background voices never start a turn.</li>
+      <li><b>Noisy:</b> low start and end sensitivity, 300 ms lead-in, 900 ms of silence to end a turn. A cough does not interrupt; a pause to read a serial does not end the turn.</li>
       <li><b>Quiet</b> and <b>Auto</b> for desks and headsets.</li></ul></div>
+    <div class="card"><h3>When noise gets through</h3><ul>
+      <li>The microphone asks the browser for noise suppression, automatic gain and voice isolation.</li>
+      <li>An interruption with no words in the next 1.5 s is counted as a false one, shown on screen, and the agent says "Sorry, go on" once.</li>
+      <li>Serials and fault codes are never trusted as heard: each is checked against the records, and a near miss gets "did you mean…?".</li>
+      <li>Every write is read back and needs a yes, by voice or by button.</li></ul></div>
     <div class="card"><h3>Weak networks and phones</h3><ul>
       <li>A dropped connection resumes the same conversation on both links.</li>
       <li>A pending confirmation is never carried over a reconnect.</li>
       <li>Phone layout with loudspeaker playback.</li>
       <li>If the text model is slow, a lighter model is asked.</li></ul></div>
+    <div class="card" style="flex:.8"><h3>Languages</h3><p style="margin-bottom:10px">Spoken questions and answers in:</p>
+      <span class="pill">English</span><span class="pill">Hindi</span><span class="pill">Bengali</span><span class="pill">Marathi</span><span class="pill">Tamil</span><span class="pill">Kannada</span><span class="pill">Malayalam</span><span class="pill">Odia</span>
+      <p style="margin-top:6px">Konkani and Bhojpuri are best effort.</p></div>
   </div>
+  <div class="note">Not measured yet: recognition accuracy and false-interruption rate in recorded clinic noise. The app counts false interruptions per session, so a pilot can report them.</div>
   <div class="foot"><span>Bolo · Hallucination Nation</span><span>8</span></div>
 </section>
 
 <section class="s">
   <div class="k">Architecture</div>
   <h1>Google Cloud and Gemini, end to end</h1>
-  <div class="body">
-    <div class="card" style="flex:1.5; padding:10px 14px">
-      <table>
-        <tr><th>Part</th><th>What it does</th></tr>
-        <tr><td>Gemini Live API</td><td>Real-time audio dialogue, interruptions and tool calling</td></tr>
-        <tr><td>Gemini text models</td><td>Draft answers, verify them, structure uploaded documents</td></tr>
-        <tr><td>Gemini embeddings</td><td>Vector index over approved entries (RAG)</td></tr>
-        <tr><td>Vertex AI</td><td>Model access for the deployed app</td></tr>
-        <tr><td>Cloud Run</td><td>FastAPI backend, WebSocket bridge and static web client</td></tr>
-        <tr><td>Firestore</td><td>Tickets, faults, plans, audit log, content gaps</td></tr>
-        <tr><td>GitHub</td><td>Versioned knowledge with pull-request approval</td></tr>
+  <div class="body tight">
+    <div class="card" style="flex:1.5; padding:6px 14px">
+      <table class="small">
+        <tr><th>Part</th><th>What it does, and where</th></tr>
+        <tr><td>Gemini Live API</td><td>Real-time audio dialogue, interruptions and tool calling. Gemini 3.8 Live on Vertex AI, us-central1</td></tr>
+        <tr><td>Gemini text models</td><td>Gemini 3.5 Flash drafts answers and structures documents; 3.5 Flash-Lite verifies. asia-south1</td></tr>
+        <tr><td>Gemini embeddings</td><td>Vector index over approved entries (RAG), built into the container image</td></tr>
+        <tr><td>Cloud Run</td><td>One service in asia-south1 (Mumbai): FastAPI backend, WebSocket bridge and web client. 0 to 2 instances, 1 GiB</td></tr>
+        <tr><td>Firestore</td><td>Tickets, faults, plans, orders, returns, audit log, content gaps</td></tr>
+        <tr><td>GitHub + Actions</td><td>Versioned knowledge with pull-request approval. A merge rebuilds the index and deploys through Workload Identity Federation, with no stored key</td></tr>
+        <tr><td>Identity</td><td>The service runs as its own service account. Public for judging; Identity-Aware Proxy is supported by the deploy script</td></tr>
       </table>
     </div>
-    <div class="col" style="flex:1">
-      <div class="card" style="flex:none"><h3>Browser client</h3><p>Static web app, no build step. Microphone in at 16 kHz, speaker out at 24 kHz, transcript and sources.</p></div>
-      <div class="card" style="flex:none"><h3>Backend</h3><p>Session bridge, tool dispatch, answer pipeline, plan engine and confirmation gate. Components meet only in one app file.</p></div>
-      <div class="card" style="flex:none"><h3>Sign-in</h3><p>Public for judging. Identity-Aware Proxy is supported by the deploy script.</p></div>
+    <div class="col" style="flex:1; gap:14px">
+      <div class="card" style="flex:none"><h3>Agent design</h3><p>One Live agent with a system instruction and eight function tools: grounded answer, ticket, fault log, propose, execute and cancel a plan, status, capture a tip. The answer pipeline and every write are deterministic server code, not model calls.</p></div>
+      <div class="card" style="flex:none"><h3>Agent Development Kit (ADK)</h3><p>Not used yet: the prototype calls the google-genai SDK directly. The agent and its tools map one to one onto an ADK agent with function tools; our hand-written streaming loop is the part an ADK runner would replace. The server-side confirmation rule stays either way. Planned, not started.</p></div>
+      <div class="card" style="flex:none"><h3>Browser client</h3><p>Static web app, no build step. Microphone in at 16 kHz, speaker out at 24 kHz.</p></div>
     </div>
   </div>
   <div class="foot"><span>Bolo · Hallucination Nation</span><span>9</span></div>
@@ -197,8 +212,36 @@ td { color:var(--mute); } td:first-child { color:var(--ink); }
     <div class="card"><div class="big">2.0 s</div><div class="lab"><b>Median knowledge lookup</b><br>retrieve, draft and verify. 90th percentile 2.8 s. 610 automated tests pass.</div></div>
     <div class="card"><h3>Measured in the app</h3><ul><li>Time to first audio</li><li>Lookup time</li><li>False interruptions</li><li>Token and audio usage per session</li></ul><h3 style="margin-top:14px">Cost controls</h3><ul><li>Session cap (180 s) and idle close (60 s)</li><li>Hold to talk sends audio only while pressed</li><li>Lighter model for the verifier pass</li></ul></div>
   </div>
-  <div class="note">Source: scripts/run_eval.py on the 39 questions in evals/questions.yaml against Vertex AI, 6 December 2026 (text and embedding calls, no audio). Still to measure in a pilot: task completion rate, time saved per lookup and cost per resolved query.</div>
+  <div class="note">Source: scripts/run_eval.py on the 39 questions in evals/questions.yaml against Vertex AI, 6 December 2026 (text and embedding calls, no audio). Still to measure in a pilot: task completion rate and time saved per lookup.</div>
   <div class="foot"><span>Bolo · Hallucination Nation</span><span>10</span></div>
+</section>
+
+<section class="s">
+  <div class="k">Unit economics</div>
+  <h1>About 1.5 US cents per answered question</h1>
+  <div class="body tight">
+    <div class="card" style="flex:1.35; padding:6px 14px">
+      <table class="small">
+        <tr><th>One spoken question, answered</th><th>Measured tokens</th><th>Cost (USD)</th></tr>
+        <tr><td>Live model, text in</td><td>8,000 (instruction and tools, two passes)</td><td>0.0060</td></tr>
+        <tr><td>Live model, audio out</td><td>290 (11.5 s of speech)</td><td>0.0035</td></tr>
+        <tr><td>Live model, audio in</td><td>150 (6 s held)</td><td>0.0005</td></tr>
+        <tr><td>Draft, 3.5 Flash</td><td>1,400 in, 80 out</td><td>0.0031</td></tr>
+        <tr><td>Verify, 3.5 Flash-Lite</td><td>700 in, 30 out</td><td>0.0003</td></tr>
+        <tr><td>Cloud Run</td><td>45 s of 1 vCPU, 1 GiB</td><td>0.0012</td></tr>
+        <tr><td>Total</td><td></td><td><b style="color:var(--ink)">≈ 0.015</b></td></tr>
+      </table>
+    </div>
+    <div class="col" style="flex:1; gap:14px">
+      <div class="card" style="flex:none"><h3>At scale</h3><p>100 field staff asking 20 questions each working day is 44,000 questions a month: about <b style="color:var(--ink)">$660 a month, or $6.60 per user</b>. Cloud Run scales to zero, so there is almost no fixed cost. A multi-step action adds about 1 cent for the read-back and two more model passes (estimate), and no text-model call.</p></div>
+      <div class="card" style="flex:none"><h3>What moves the number</h3><ul>
+        <li>40% is the instruction and tool list resent on each pass: shortening them is the biggest lever.</li>
+        <li>The Live API bills earlier turns again on each new turn, so sessions are capped at 180 s and close after 60 s idle.</li>
+        <li>The verifier already runs on the cheaper model.</li></ul></div>
+    </div>
+  </div>
+  <div class="note">Token counts measured in real sessions, 6 December 2026 (typed questions; audio seconds are typical values at the published 25 tokens per second). Gemini prices from the Vertex AI pricing page on the same day: Live $0.75 text in, $3 audio in, $12 audio out; Flash $1.65 in, $9.90 out; Flash-Lite $0.33 in, $2.75 out, per million tokens. Cloud Run price is an assumption. Working in docs/unit-economics.md.</div>
+  <div class="foot"><span>Bolo · Hallucination Nation</span><span>11</span></div>
 </section>
 
 <section class="s">
@@ -211,17 +254,17 @@ td { color:var(--mute); } td:first-child { color:var(--ink); }
       <li>Fewer calls to seniors and fewer inconsistent answers to customers.</li>
       <li>A confirmed voice action closes the loop without switching systems.</li></ul></div>
     <div class="card"><h3>Not built yet</h3><ul>
-      <li>Connection to a real ticketing system (mocks today).</li>
-      <li>Returns and consumables reorder workflows.</li>
-      <li>Roles, supervisor approval and per-user access.</li>
-      <li>A worker that sends the queued customer messages.</li></ul></div>
+      <li>Connections to real ticketing, stock, courier and SMS systems (mocks today).</li>
+      <li>Sign-in and per-user access: roles and approvals run on placeholder identities.</li>
+      <li>A move to the Agent Development Kit.</li>
+      <li>Tests in recorded clinic noise.</li></ul></div>
     <div class="card"><h3>Next</h3><ul>
       <li>Pilot with a field team and measure time saved per lookup and task completion.</li>
-      <li>Replace assumed prices with measured cost per resolved query.</li>
+      <li>Shorten the instruction and tool list to cut cost per question, and measure spoken sessions.</li>
       <li>Grow the knowledge base from logged content gaps.</li></ul>
       <p style="margin-top:14px"><b style="color:var(--ink)">Team Hallucination Nation</b><br>Sunil Morries J · Abhay P A</p></div>
   </div>
-  <div class="foot"><span>Bolo · Hallucination Nation</span><span>11</span></div>
+  <div class="foot"><span>Bolo · Hallucination Nation</span><span>12</span></div>
 </section>
 
 </body></html>

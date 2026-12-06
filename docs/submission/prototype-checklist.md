@@ -16,21 +16,22 @@ All seven fields are required. Text fields take at most 1024 characters.
   The repository is public (checked 6 December).
 - [ ] **Demo video link** (text): NOT READY. No video exists in the repo. Record it, upload it (YouTube unlisted or Drive with "anyone with the link"), and test the link in a private window. Narration is drafted: text in [video/narration.json](video/narration.json), one MP3 per scene in `video/voiceover/` (83 s in total, Google Cloud Text-to-Speech). To change a line, edit the JSON and run `scripts/make_voiceover.py`. A first cut (88 s, title cards and still screenshots, no live demo footage yet) builds from [video/bolo-video](video/bolo-video/README.md) with `npm run render`; the app recordings still have to be made and dropped in.
 - [ ] **Share your build journey** (text, 1024 max): draft below. Review and paste.
-- [ ] **Upload your prototype deck** (PDF only, 5 MB max): drafted, [Bolo-prototype-deck.pdf](Bolo-prototype-deck.pdf), 11 slides, 0.5 MB. Review it, then upload. To change it, edit `deck-source/deck.html` and print to PDF from Chrome (page size is set in the file).
+- [ ] **Upload your prototype deck** (PDF only, 5 MB max): drafted, [Bolo-prototype-deck.pdf](Bolo-prototype-deck.pdf), 12 slides, 0.6 MB. Review it, then upload. To change it, edit `deck-source/deck.html` and print to PDF from Chrome (page size is set in the file).
+  Slides 6, 8, 9 and 11 answer the reviewers' feedback on the idea: multi-step actions (slide 6), noise handling (8), cloud architecture and where ADK stands (9), and cost per answered question (11). The cost figure uses Gemini prices read from the Vertex AI pricing page on 6 December and token counts from typed sessions; see section 9 of [unit-economics.md](../unit-economics.md) for what is estimated.
   The measurement slide uses `scripts/run_eval.py` on `evals/questions.yaml`, run 6 December: 36/39 correct (92%), 7/7 out-of-scope questions refused, no wrong answers, median lookup 2.0 s. The three misses: two refusals after failed verification (Pulse-3 weight, Hub battery in March 2027) and one E62 answer that did not say "Wi-Fi". `evals/questions-cardiora.yaml` is for the test-flow entries, not the knowledge on main, so do not use it for the live app.
 
 ## Before pressing Submit
 
-- [ ] Open the prototype link on a phone and a laptop in a private window, allow the microphone, ask one sample question, raise one ticket.
+- [ ] Open the prototype link on a phone and a laptop in a private window, allow the microphone, ask one sample question, raise one ticket, and run one multi-step action (report a fault and ask for an engineer visit).
 - [ ] Check that Vertex AI quota and credits will last through judging.
 - [ ] Open the video link in a private window.
 - [ ] Check the deck PDF is under 5 MB.
 - [ ] Merge anything still on a branch into `main`, so the repository matches the demo.
 - [ ] The form shows no "save draft" button: have all seven items ready, then fill and submit in one sitting.
 
-## Draft: Prototype Brief (990 characters)
+## Draft: Prototype Brief (1017 characters)
 
-Bolo ("speak" in Hindi) is a voice-to-voice knowledge and decision agent for field and support teams, built on the Gemini Live API. Users ask in English, Hindi, Bengali, Marathi, Tamil, Kannada, Malayalam or Odia, can interrupt mid-answer, and hear the answer in their own language even when the source document is in English. Answers come only from a human-approved, versioned knowledge base: every reply cites its source, a verifier model checks the draft before it is spoken, and the agent says "I don't know" instead of guessing. After a spoken read-back and a yes, it acts: raises a ticket, logs a device fault or books an engineer visit. Unanswered questions are logged as content gaps, and a Knowledge page turns uploaded documents into draft entries that go through pull-request review. It runs on Cloud Run with Vertex AI and Firestore, has hold-to-talk and noisy-room modes, resumes dropped sessions, and ships with an evaluation script for accuracy, refusal rate and lookup time.
+Bolo ("speak" in Hindi) is a voice-to-voice knowledge and decision agent for field and support teams on the Gemini Live API. Users ask in English, Hindi, Bengali, Marathi, Tamil, Kannada, Malayalam or Odia, interrupt mid-answer, and hear answers in their language. Answers come only from a human-approved, Git-versioned knowledge base: each cites its source, a verifier model checks it, and the agent says "I don't know" instead of guessing. After a read-back and a yes, the server runs multi-step actions with undo, supervisor sign-off and an audit log: a fault to an engineer visit (ticket, part, slot, clinic message), a product return, or a consumables order. Target systems are mocks. Built for noise: hold-to-talk, a noisy-room mode, false-interruption recovery and checked serial numbers. Runs on Cloud Run, Vertex AI and Firestore, with deploys from GitHub; it uses the google-genai SDK and ADK is planned. Measured: 92% of 39 test questions correct, 7 of 7 refusals, about 1.5 US cents per answered question.
 
 ## Draft: Share your build journey (about 965 characters)
 
@@ -42,10 +43,10 @@ We began with the problem our own field teams face: product and pricing knowledg
 2. Ask a question in Hindi or Kannada, hear the answer with its source.
 3. Interrupt the agent mid-answer.
 4. Ask something outside the knowledge base, hear "I don't know".
-5. Raise a ticket by voice with the read-back and confirmation.
+5. Report a device fault and ask for an engineer visit: show the read-back, the yes, and the steps (ticket, part, slot, clinic message) appearing in the evidence panel. This is the multi-step action the reviewers asked for.
 6. Upload a document on the Knowledge page and show the pull request.
 7. Architecture slide and the measured numbers (10 to 20 seconds).
 
 ## Suggested deck outline (PDF)
 
-Problem, solution, live demo screenshots, architecture ([architecture.md](../architecture.md)), how answers are kept trustworthy, measured results from `scripts/run_eval.py`, cost per conversation ([unit-economics.md](../unit-economics.md), prices there are assumptions until checked), team, next steps.
+Problem, solution, live demo screenshots, architecture ([architecture.md](../architecture.md)), how answers are kept trustworthy, measured results from `scripts/run_eval.py`, cost per answered question ([unit-economics.md](../unit-economics.md), section 9), team, next steps.

@@ -3,12 +3,12 @@
 What one voice conversation costs, written as formulas over quantities the app measures,
 so the numbers can be replaced with real ones.
 
-**Read this first.** Every price in this document is an ASSUMPTION, labelled as one and
-dated. None was checked against a pricing page while writing this, and model prices change
-often. Before quoting any figure from here, replace the prices in section 3 with the current
-ones from the official pages listed there, and replace the estimated quantities in section 4
-with the measured ones from the usage logs (section 2). Nothing in this document was
-measured against live Gemini.
+**Read this first.** The Gemini prices in section 3 were checked against the Vertex AI
+pricing page on 6 December 2026; the Cloud Run and Firestore prices were not, and stay
+ASSUMPTIONS. Model prices change often, so check them again before quoting a figure.
+Sections 4 and 5 were written before any measurement and use estimated quantities; section 8
+has the measured token counts and section 9 the cost per answered question that follows
+from them.
 
 ## 1. What is paid for
 
@@ -84,9 +84,13 @@ Not logged yet:
 
 ## 3. Prices: ASSUMPTIONS to replace
 
-All values below are placeholders copied from the audit note in GitHub issue #7, which
-dated them 2026-12-06. They were **not verified** for this document. Replace each one from
-the official page, for the model and region actually deployed, and write the date next to it.
+The values below came from the audit note in GitHub issue #7. On 6 December 2026 the
+Gemini rows (the Live model, both text models, the embedding model and `R_audio`) were
+checked against https://cloud.google.com/vertex-ai/generative-ai/pricing and match: Gemini
+3.8 Live API at 0.75 text in, 3.00 audio in, 4.50 text out and 12.00 audio out; Gemini 3.5
+Flash, non-global, at 1.65 in and 9.90 out; Gemini 3.5 Flash-Lite, non-global, at 0.33 in
+and 2.75 out (the verify call runs on this model); Gemini Embedding at 0.15; 25 tokens per
+second of audio. The Cloud Run, Firestore and Cloud Build rows were **not verified**.
 
 | Symbol | Meaning | ASSUMPTION (USD, dated 2026-12-06, unverified) | Replace from |
 |---|---|---|---|
@@ -108,9 +112,10 @@ Other assumptions the model rests on, also unverified:
 
 - Text tokens are estimated as characters divided by 4 wherever a size is taken from the
   code rather than from a log.
-- How the Live API bills a multi-turn session (whether earlier turns are billed again as
-  input on each new turn, and whether transcripts are billed as text output) is not
-  established here. Section 4 keeps it as an explicit factor, `K_live`.
+- How the Live API bills a multi-turn session: the pricing page (read 6 December 2026) says
+  each turn is charged for every token in the session context window, so tokens from
+  earlier turns are billed again on each new turn, and that transcription text is charged
+  at the text output rate. Section 4 keeps the effect as an explicit factor, `K_live`.
 - Free tiers, credits and committed-use discounts are ignored.
 - The Cloud Run service is assumed to have 1 vCPU; `scripts/deploy.sh` sets 1 GiB of memory
   and does not set CPU or concurrency, so the platform defaults apply.
@@ -317,3 +322,38 @@ What the numbers say:
 - Text calls: about 1,400 prompt tokens for a draft and 700 for a verify. With the verify
   call on `gemini-3.5-flash-lite` the eval scored 38 of 39, with all 7 refusals correct and
   no wrong answer given. The one miss is an answer that left out an expected word.
+
+## 9. Cost per answered question, from the measurements
+
+Section 8's token counts priced with the checked Gemini prices in section 3. One spoken
+question, answered, first in its session, with hold-to-talk:
+
+| Part | Tokens | Basis | USD |
+|---|---|---|---|
+| Live model, text in | 8,000 | measured (section 8) | 0.0060 |
+| Live model, audio out | 290 | ESTIMATE: 11.5 s of speech at 25 tokens/s | 0.0035 |
+| Live model, audio in | 150 | ESTIMATE: 6 s held at 25 tokens/s | 0.0005 |
+| Draft, `gemini-3.5-flash` | 1,400 in, 80 out | prompt measured, output ESTIMATE | 0.0031 |
+| Verify, `gemini-3.5-flash-lite` | 700 in, 30 out | prompt measured, output ESTIMATE | 0.0003 |
+| Query embedding | 20 | ESTIMATE | 0.000003 |
+| Cloud Run | 45 s of 1 vCPU and 1 GiB | ASSUMPTION (price and duration) | 0.0012 |
+| **Total** | | | **about 0.015** |
+
+What is and is not in this figure:
+
+- The measurements used typed questions, so the audio rows are estimates and no spoken
+  session has been priced from its own log yet. Transcription text is not included.
+- A second question in the same session carried about 1,500 more prompt tokens (section
+  8), which adds about $0.001. Longer sessions cost more per question for the same reason.
+- With an open microphone instead of hold-to-talk, audio in is billed for the whole
+  session: 45 s is 1,125 tokens, about $0.003 more.
+- A multi-step action (for example fault to visit) makes no text-model call. It adds the
+  propose and execute passes and about 15 s of read-back; at the same per-pass size that is
+  roughly $0.01. This is an ESTIMATE; no action session has been measured.
+
+Illustration of scale: 100 users asking 20 questions on each of 22 working days is 44,000
+questions a month, about $660 a month or $6.60 per user. Fixed cost is near zero while
+`--min-instances` is 0. Free tiers, credits and taxes are ignored.
+
+About 40% of the figure is the system instruction and tool declarations sent on each Live
+pass, so shortening them (section 7, open) is the lever with the most effect.

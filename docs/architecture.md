@@ -59,7 +59,17 @@ The Live model fills slots and speaks. Everything else is plain Python in `workf
 
 Tickets and plain fault logs take the same path as one-step plans. The asset register, parts stock, engineer diary and SMS outbox are mocks (`workflows/backends.py`) stored through one small document store that runs on SQLite and on Firestore.
 
-Not built yet: the `rma` and `consumables_reorder` workflows, roles and supervisor approval, and a worker that sends the queued messages.
+Three multi-step workflows run through this engine (`workflows/catalog.py`):
+
+| Workflow | Steps, in order | Sign-off |
+|---|---|---|
+| `fault_to_visit` | log fault, check entitlement, create ticket, reserve part, book visit, notify clinic | none |
+| `rma` (product return) | check entitlement, create ticket, create RMA, reserve replacement, schedule pickup, notify clinic | a refund waits for a supervisor |
+| `consumables_reorder` | price lookup, check stock, create order, notify clinic | a field engineer's order above ₹20,000 waits for a supervisor |
+
+Roles and supervisor approval are enforced by the engine (`workflows/roles.py`, `workflows/approvals.py`), but the app has no sign-in, so the requester and the approver are placeholder identities marked `verified: false`; approving is a server command, not a web route. A worker (`workflows/worker.py`) expires part holds and marks queued messages sent; with the default sender no message leaves the server.
+
+Not built yet: connections to real systems, and sign-in to put real identities behind the roles.
 
 ## Guardrails
 
@@ -230,7 +240,7 @@ use before relying on them.
 | ADK concept | What this repository has today | In a move to ADK |
 |---|---|---|
 | An agent: a model, an instruction and a set of tools | `build_live_config` in `live/session.py` assembles the Live model, the system instruction (`live/prompts.py`) and the tool declarations (`live/tools.py`) | Becomes one agent definition. The instruction and tool descriptions carry over |
-| Function tools | Four declared functions: `answer_from_knowledge`, `create_ticket`, `log_device_fault`, `capture_tip`. `ToolDispatcher` validates arguments and runs them | The Python functions are wrapped as tools. The grounded answerer stays one tool, not a sub-agent, because its draft and verify calls run on a text model, not the Live model |
+| Function tools | Eight declared functions: `answer_from_knowledge`, `create_ticket`, `log_device_fault`, `propose_plan`, `execute_plan`, `cancel_plan`, `get_status`, `capture_tip`. `ToolDispatcher` validates arguments and runs them | The Python functions are wrapped as tools. The grounded answerer stays one tool, not a sub-agent, because its draft and verify calls run on a text model, not the Live model |
 | A runner that drives a bidirectional streaming session | `_Bridge` in `live/session.py`: relays audio both ways, runs tool calls as tasks, handles interruption and tool-call cancellation; `run_live_session` enforces the time limit | This hand-written loop is the part ADK would replace. The browser protocol in [contracts.md](contracts.md) can stay the same |
 | Session and state | One in-memory object per WebSocket: the session id, pending confirmations, running lookups. Nothing about a session is stored after it ends | A session service could hold this. Persisting sessions is not needed for the current features |
 | Callbacks around tool calls | The holding-phrase guard in `_Bridge._dispatch`, and usage logging | Would move to hooks that run before and after a tool |
