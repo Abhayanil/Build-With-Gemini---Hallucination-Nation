@@ -9,7 +9,7 @@ The app runs as one Cloud Run service. Nothing is stored on the service's disk:
 | Tickets, device faults | Firestore collections `tickets`, `faults` |
 | Unanswered questions, captured tips | Firestore collections `gaps`, `tips` |
 | Gemini Live, text and embedding models | Vertex AI, through the service account |
-| Sign-in | Identity-Aware Proxy (IAP) on the service |
+| Sign-in | None (`ACCESS=public`) or Identity-Aware Proxy (`ACCESS=iap`) |
 
 `STORAGE_BACKEND=firestore` switches the stores; the image sets it. Local development keeps
 the default, `local` (SQLite and files).
@@ -74,8 +74,19 @@ Optional settings: `REGION` (default `asia-south1`), `SERVICE` (default `voice-a
 
 ## Who can open it
 
-The service is deployed with IAP on and public access off, so nobody can use it until you
-grant access. Enabling IAP directly on Cloud Run needs the project to belong to a Google
+`ACCESS` in the deploy script decides:
+
+- `public` (the default for now): anyone with the link can open the app. There is no
+  sign-in, so anyone who has the link can start voice sessions billed to the project and
+  can read the ticket API. Share the link only with people you trust, and keep the budget
+  alert on.
+- `iap`: only Google accounts you grant access to get in, as described below.
+
+```bash
+ACCESS=iap PROJECT=your-project-id scripts/deploy.sh
+```
+
+With `iap`, nobody can use the app until you grant access. Enabling IAP directly on Cloud Run needs the project to belong to a Google
 Cloud organisation.
 
 Let IAP call the service (once; the project number is shown by
