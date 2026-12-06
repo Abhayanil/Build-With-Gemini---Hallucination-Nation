@@ -16,3 +16,5 @@ docs
 data/ticketing.db
 data/gaps.jsonl
 knowledge/drafts
+# A separate proof of concept, not part of the app
+okf-poc
