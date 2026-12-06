@@ -24,6 +24,7 @@ import yaml
 from pydantic import ValidationError
 
 from okf import Entry, dump_entry, load_corpus
+from okf_tools.bookkeeper import relevant_entries
 from okf_tools.llm import LLM
 
 PROMPT = (Path(__file__).parent / "prompts" / "structurer.md").read_text(encoding="utf-8")
@@ -196,7 +197,8 @@ def structure(document: bytes, doc_path: str, llm: LLM | None, existing: list[En
                 raise EntriesInvalid(str(e)) from e
     if llm is None:
         raise NoModel("this document needs Gemini, which is not set up")
-    prompt = _catalog(existing or []) + f"\n\nSource document path: {doc_path}"
+    doc_text = None if mime == "application/pdf" else document.decode("utf-8", errors="replace")
+    prompt = _catalog(relevant_entries(existing or [], doc_text)) + f"\n\nSource document path: {doc_path}"
     feedback, last_err = "", ""
     for _ in range(MAX_ATTEMPTS):
         warnings: list[str] = []
