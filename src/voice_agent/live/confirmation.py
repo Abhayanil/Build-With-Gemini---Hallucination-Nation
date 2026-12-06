@@ -19,43 +19,90 @@ from typing import Any
 CONFIRM_TTL_SECONDS = 120.0
 
 # Speech transcripts arrive in the user's own script, so each list carries Latin and native
-# spellings for English and the Indian languages on offer. Single words match whole words only.
+# spellings for English and the Indian languages on offer. Single words match whole words
+# only; phrases match whole-word runs. Words common inside ordinary sentences ("ji", Hindi
+# "ho", "hmm"-like "हँ") are left out on purpose: a missed yes only means asking again, a
+# false yes saves a record the user never agreed to.
 _YES = frozenset(
     {"yes", "yeah", "yep", "yup", "ok", "okay", "sure", "confirm", "confirmed", "correct"}
-    | {"proceed", "haan", "han", "haa", "ji", "sahi", "bilkul", "kardo", "howdu", "haudu"}
+    | {"proceed", "haan", "han", "haa", "sahi", "bilkul", "kardo", "howdu", "haudu"}
     | {"sari", "maadi", "madi", "aamaa", "aama", "aamam", "seri", "pannunga"}
-    | {"हाँ", "हां", "जी", "ठीक", "सही", "बिल्कुल", "ಹೌದು", "ಸರಿ", "ಮಾಡಿ"}
+    | {"हाँ", "हां", "ठीक", "सही", "बिल्कुल", "ಹೌದು", "ಸರಿ", "ಮಾಡಿ"}
     | {"ஆமா", "ஆமாம்", "சரி", "பண்ணுங்க", "செய்யுங்க"}
     # Marathi, Bengali, Malayalam, Odia, Konkani and Bhojpuri
-    # ("ho" alone is left out: in Hindi it turns up in ordinary sentences.)
-    | {"hoy", "hyan", "athe", "sheri", "hau", "thik"}
-    | {"होय", "हय", "हँ", "হ্যাঁ", "হাঁ", "ঠিক", "അതെ", "ശരി", "ହଁ", "ଠିକ୍"}
+    | {"hoy", "hyan", "athe", "sheri", "hau", "thik", "chalel", "barobar"}
+    | {"होय", "हय", "बरोबर", "चालेल", "হ্যাঁ", "হাঁ", "ঠিক", "അതെ", "ശരി", "ചെയ്തോളൂ"}
+    | {"ହଁ", "ଠିକ୍", "ଠିକ"}
 )
-_YES_PHRASES = ("go ahead", "do it", "please do", "theek hai", "thik hai", "kar do", "कर दो")
+_YES_PHRASES = (
+    "go ahead",
+    "do it",
+    "please do",
+    "theek hai",
+    "thik hai",
+    "kar do",
+    "कर दो",
+    "kar di",
+    "कर दीं",
+    "ठीक है",
+    "ଠିକ ଅଛି",
+    "ଠିକ୍ ଅଛି",
+)
 _NO = frozenset(
     {"no", "nope", "not", "don't", "dont", "cancel", "stop", "wait", "hold", "change", "wrong"}
     | {"nahi", "nahin", "mat", "ruko", "illa", "beda", "venda", "vendam"}
     | {"नहीं", "नही", "मत", "रुको", "रुकिए", "गलत", "ಇಲ್ಲ", "ಬೇಡ", "ತಪ್ಪು"}
     | {"இல்லை", "வேண்டாம்", "தப்பு"}
-    # Marathi, Bengali, Malayalam, Odia, Konkani and Bhojpuri
-    # (Hindi "na" is left out: "kar do na" is a yes.)
-    | {"nako", "naka"}
-    | {"नको", "नाही", "नाका", "না", "নয়", "ভুল", "വേണ്ട", "അല്ല", "തെറ്റ്", "ନା", "ନାହିଁ", "ଭୁଲ୍"}
+    # Marathi, Bengali, Malayalam, Odia, Konkani and Bhojpuri. Plain "na"/"ना" is left out
+    # because Hindi "kar do na" is a yes; its negating uses are caught as phrases below.
+    | {"nako", "naka", "nuhen", "nei"}
+    | {"नको", "नाही", "नाका", "না", "নয়", "নেই", "ভুল", "വേണ്ട", "അല്ല", "തെറ്റ്"}
+    | {"ନା", "ନାହିଁ", "ନୁହେଁ", "ଭୁଲ୍"}
 )
-_NO_PHRASES = ("ek minute", "one minute", "hang on")
+_NO_PHRASES = (
+    "ek minute",
+    "one minute",
+    "hang on",
+    "thik na",
+    "theek na",
+    "sahi na",
+    "ok na",
+    "ठीक ना",
+    "सही ना",
+    "correct the",
+)
+# A question is never a yes, even with an agreeing word in it ("sahi hai kya?"). Ambiguous
+# particles that are also everyday words (Hindi "ki", "ka", "का") are not listed.
+_QUESTION_WORDS = frozenset(
+    {"what", "how", "why", "when", "where", "which", "who", "kya", "kyun", "kyon", "kaise"}
+    | {"kab", "kahan", "kitna", "kitne", "kaun", "enna", "enu", "yenu", "enthu", "kay", "kasa"}
+    | {"क्या", "क्यों", "कैसे", "कब", "कहाँ", "कितना", "कौन", "काय", "कसे", "कसा"}
+    | {"কী", "কেন", "কিভাবে", "কত", "ಏನು", "ಯಾಕೆ", "ಹೇಗೆ", "என்ன", "ஏன்", "எப்படி"}
+    | {"എന്ത്", "എന്താണ്", "എങ്ങനെ", "എന്തിന്", "କଣ", "କିଏ", "କାହିଁକି", "କିପରି"}
+)
 
 # Split on spaces and punctuation only: Indic vowel signs are not "word characters" to the
 # regex engine, so \w would cut Hindi, Kannada and Tamil words into pieces.
 _SEPARATORS = re.compile(r"[\s,.!?;:\"()।॥…-]+")
 
 
+def _has_phrase(spoken: str, phrases: tuple[str, ...]) -> bool:
+    """True if any phrase occurs as whole words ("kar do" matches, "kar doge" does not)."""
+    padded = f" {spoken} "
+    return any(f" {phrase} " in padded for phrase in phrases)
+
+
 def said_yes(text: str) -> bool:
-    """True if the words are a clear yes: an agreeing word and nothing that takes it back."""
+    """True if the words are a clear yes: an agreeing word, no question, nothing taking it back."""
+    if "?" in text:
+        return False
     words = [word for word in _SEPARATORS.split(text.casefold()) if word]
     spoken = " ".join(words)
-    if _NO.intersection(words) or any(phrase in spoken for phrase in _NO_PHRASES):
+    if _NO.intersection(words) or _has_phrase(spoken, _NO_PHRASES):
         return False
-    return bool(_YES.intersection(words)) or any(phrase in spoken for phrase in _YES_PHRASES)
+    if _QUESTION_WORDS.intersection(words):
+        return False
+    return bool(_YES.intersection(words)) or _has_phrase(spoken, _YES_PHRASES)
 
 
 @dataclass
@@ -101,7 +148,8 @@ class ConfirmationGate:
     def user_said(self, text: str) -> None:
         """Words from the user. They count only once the details have been read back."""
         if self.pending is not None and self.pending.read_back:
-            self.pending.heard += text
+            # Separate pieces stay separate words: "theek hai" + "nahi" is not "hainahi".
+            self.pending.heard = f"{self.pending.heard} {text}".strip()
 
     def press(self, proposal_id: str, *, accept: bool) -> bool:
         """The Confirm or Cancel button. Returns False if that proposal is no longer open."""

@@ -362,10 +362,59 @@ async def test_a_write_cut_off_by_the_user_still_finishes_and_reports(kb, events
         ("வேண்டாம்", False),
         ("yesterday the printer jammed", False),
         ("what is the warranty?", False),
+        # The other six languages
+        ("hoy kara", True),
+        ("होय, चालेल", True),
+        ("হ্যাঁ করুন", True),
+        ("അതെ", True),
+        ("ହଁ", True),
+        ("ଠିକ ଅଛି", True),
+        ("kar do na", True),
+        ("nako", False),
+        ("না", False),
+        ("വേണ്ട", False),
+        ("ନାହିଁ", False),
+        ("nahi, ruko", False),
+        ("haan nahi", False),
+        ("हो का?", False),
+        # Questions and ordinary sentences are not a yes
+        ("sahi hai kya?", False),
+        ("kya ye sahi hai", False),
+        ("theek hai kya", False),
+        ("is that correct?", False),
+        ("ji, ek sawal hai", False),
+        ("ok so what about the warranty", False),
+        ("how do items get replaced", False),
+        ("kar doge kya", False),
+        ("sari, aana price enna", False),
+        ("correct the serial", False),
+        # Negated "right"
+        ("ঠিক নেই", False),
+        ("ଠିକ୍ ନୁହେଁ", False),
+        ("thik nuhen", False),
+        ("ठीक ना बा", False),
+        ("thik na", False),
     ],
 )
 def test_said_yes(words: str, expected: bool):
     assert said_yes(words) is expected
+
+
+def test_yes_and_no_word_lists_do_not_overlap():
+    from voice_agent.live.confirmation import _NO, _YES
+
+    assert not _YES & _NO
+
+
+def test_gate_keeps_separate_utterances_apart():
+    from voice_agent.live.confirmation import ConfirmationGate
+
+    gate = ConfirmationGate()
+    proposal = gate.propose("create_ticket", {})
+    gate.agent_spoke()
+    gate.user_said("theek hai")
+    gate.user_said("nahi")
+    assert gate.check("create_ticket", proposal.id)[0] is None
 
 
 async def test_capture_tip(kb: FakeKB, tickets, events):

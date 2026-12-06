@@ -233,6 +233,52 @@ async def test_auto_language_leaves_speech_locale_unset():
     await finish(task)
 
 
+@pytest.mark.parametrize(
+    ("code", "name", "locale"),
+    [
+        ("hi", "Hindi", "hi-IN"),
+        ("mr", "Marathi", "mr-IN"),
+        ("bn", "Bengali", "bn-IN"),
+        ("ml", "Malayalam", "ml-IN"),
+        ("or", "Odia", "or-IN"),
+        ("kok", "Konkani", None),
+        ("bho", "Bhojpuri", None),
+    ],
+)
+def test_live_config_per_language(code, name, locale):
+    config = build_live_config(code)
+    assert f"The user prefers {name}." in config.system_instruction
+    if locale is None:
+        assert config.speech_config is None
+    else:
+        assert config.speech_config.language_code == locale
+
+
+@pytest.mark.parametrize("language", ["xx", 5, ["hi"], "a" * 1000, "", "HI"])
+async def test_unknown_language_hint_becomes_auto(language):
+    ws, upstream = FakeWebSocket(), FakeUpstream()
+    ws.push_json(type="start", language=language)
+    task = start(ws, upstream)
+    await ws.next_of_type("ready")
+    assert upstream.config.speech_config is None
+    assert "The user prefers" not in upstream.config.system_instruction
+    ws.disconnect()
+    await finish(task)
+
+
+def test_language_lists_match_web_client():
+    import re as _re
+    from pathlib import Path
+
+    from voice_agent.live.prompts import LANGUAGE_NAMES
+
+    web = Path(__file__).resolve().parents[2] / "web"
+    listed = _re.search(r"const LANGUAGES = \[([^\]]*)\]", (web / "app.js").read_text()).group(1)
+    in_app = set(_re.findall(r'"([a-z]+)"', listed)) - {"auto"}
+    radios = set(_re.findall(r'name="lang" value="([a-z]+)"', (web / "index.html").read_text()))
+    assert in_app == set(LANGUAGE_NAMES) == radios - {"auto"}
+
+
 async def test_browser_audio_and_text_are_forwarded_up():
     ws, upstream = FakeWebSocket(), FakeUpstream()
     ws.push_json(type="start", language="auto")

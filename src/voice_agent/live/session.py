@@ -23,7 +23,7 @@ from voice_agent.contracts import KnowledgeBase, TextModel, TicketStore
 from voice_agent.genai_client import make_client
 from voice_agent.live import usage
 from voice_agent.live.answering import GroundedAnswerer
-from voice_agent.live.prompts import build_system_instruction
+from voice_agent.live.prompts import LANGUAGE_NAMES, build_system_instruction
 from voice_agent.live.tools import Emit, ToolDispatcher, live_tools
 from voice_agent.workflows.engine import PlanEngine
 
@@ -661,7 +661,8 @@ async def _wait_for_start(websocket: BrowserSocket) -> _Start | None:
         raise SessionError('The first frame must be {"type": "start"}.')
     language, profile, resume = frame.get("language"), frame.get("profile"), frame.get("resume")
     return _Start(
-        language=language if isinstance(language, str) and language else "auto",
+        # Only known codes: the hint is stored with every gap and tip, so nothing else gets in.
+        language=language if isinstance(language, str) and language in LANGUAGE_NAMES else "auto",
         profile=profile if isinstance(profile, str) and profile in VOICE_PROFILES else None,
         resume=resume if isinstance(resume, str) and 0 < len(resume) <= MAX_HANDLE_CHARS else None,
     )
