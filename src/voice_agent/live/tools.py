@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
@@ -17,11 +18,23 @@ from voice_agent.contracts import (
     TicketCreate,
     TicketStore,
 )
+from voice_agent.live.confirmation import ConfirmationGate
 
 logger = logging.getLogger(__name__)
 
 Emit = Callable[[dict[str, Any]], Awaitable[None]]
 
+_CONFIRM_FIRST = (
+    "Nothing has been saved yet. Read these details back to the user in their language and "
+    "ask if you should go ahead. When they clearly say yes, call this tool again with only "
+    "the confirmation_id. If they want a change, call it again with the new details and no "
+    "confirmation_id. If they say no, do not call it."
+)
+_NOT_CONFIRMED = (
+    "Not saved: the user has not clearly said yes. Read the details back, ask them to say "
+    "yes or press Confirm on the screen, wait for their answer, then call again with the "
+    "confirmation_id."
+)
 TOOL_FAILED = "The tool failed. Tell the user it did not work and offer to try again."
 
 
@@ -58,6 +71,11 @@ def _string(description: str) -> dict[str, str]:
     return {"type": "string", "description": description}
 
 
+_CONFIRMATION_ID = (
+    "Step 2 only: the confirmation_id from step 1. The saved details are used, so the "
+    "other arguments are ignored."
+)
+
 FUNCTION_DECLARATIONS: list[types.FunctionDeclaration] = [
     _declaration(
         "answer_from_knowledge",
@@ -73,9 +91,11 @@ FUNCTION_DECLARATIONS: list[types.FunctionDeclaration] = [
     ),
     _declaration(
         "create_ticket",
-        "Raise a support ticket. Call ONLY after reading the details back to the user and "
-        "hearing an explicit yes.",
+        "Raise a support ticket, in two steps. Step 1: call with the details; nothing is "
+        "saved, and the result has a confirmation_id and the details to read back. Step 2: "
+        "after the user clearly says yes, call again with that confirmation_id.",
         {
+            "confirmation_id": _string(_CONFIRMATION_ID),
             "summary": _string("One-line summary of the issue, in English."),
             "description": _string("Details of the issue, in English."),
             "customer": _string("Customer name or id, if the user gave one."),
@@ -85,19 +105,21 @@ FUNCTION_DECLARATIONS: list[types.FunctionDeclaration] = [
                 "description": "Priority; use medium if the user did not say.",
             },
         },
-        ["summary"],
+        [],
     ),
     _declaration(
         "log_device_fault",
-        "Log a device fault. Call ONLY after reading the details back to the user and "
-        "hearing an explicit yes.",
+        "Log a device fault, in two steps. Step 1: call with the details; nothing is "
+        "saved, and the result has a confirmation_id and the details to read back. Step 2: "
+        "after the user clearly says yes, call again with that confirmation_id.",
         {
+            "confirmation_id": _string(_CONFIRMATION_ID),
             "device_id": _string("Identifier of the faulty device."),
             "fault_code": _string("Fault or error code shown, if any."),
             "description": _string("What is wrong with the device, in English."),
             "location": _string("Where the device is, if the user said."),
         },
-        ["device_id", "description"],
+        [],
     ),
     _declaration(
         "capture_tip",
@@ -130,6 +152,9 @@ class ToolDispatcher:
         self._session_id = session_id
         self._language = language
         self._emit = emit
+        self.confirmations = ConfirmationGate()
+        # Writes that must finish even if the call that started them is cancelled.
+        self._writes: set[asyncio.Task[dict[str, Any]]] = set()
         self._handlers: dict[str, Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]] = {
             "answer_from_knowledge": self._answer_from_knowledge,
             "create_ticket": self._create_ticket,
@@ -175,18 +200,84 @@ class ToolDispatcher:
         return result
 
     async def _create_ticket(self, args: dict[str, Any]) -> dict[str, Any]:
-        data = TicketCreate.model_validate({**args, "session_id": self._session_id})
-        ticket = await asyncio.to_thread(self._tickets.create_ticket, data)
-        record = ticket.model_dump(mode="json")
-        await self._emit({"type": "action", "kind": "ticket", "record": record})
-        return {"ok": True, "ticket": record}
+        return await self._confirmed_write("create_ticket", "ticket", TicketCreate, args)
 
     async def _log_device_fault(self, args: dict[str, Any]) -> dict[str, Any]:
-        data = DeviceFaultCreate.model_validate({**args, "session_id": self._session_id})
-        fault = await asyncio.to_thread(self._tickets.log_fault, data)
-        record = fault.model_dump(mode="json")
-        await self._emit({"type": "action", "kind": "fault", "record": record})
-        return {"ok": True, "fault": record}
+        return await self._confirmed_write("log_device_fault", "fault", DeviceFaultCreate, args)
+
+    async def _confirmed_write(
+        self, tool: str, kind: str, model: type[BaseModel], args: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Propose a write, or run one the user has confirmed (see live/confirmation.py)."""
+        gate = self.confirmations
+        proposal_id = str(args.pop("confirmation_id", None) or "").strip()
+        if proposal_id:
+            if (saved := gate.already_done(proposal_id)) is not None:
+                return saved  # a repeated call never writes twice
+            proposal, reason = gate.check(tool, proposal_id)
+            if proposal is not None:
+                await self._emit(
+                    {"type": "confirm_done", "id": proposal.id, "outcome": "confirmed"}
+                )
+                return await self._finish_even_if_cancelled(self._write(kind, proposal))
+            if reason in ("not_read_back", "no_clear_yes"):
+                return {
+                    "status": "not_confirmed",
+                    "confirmation_id": proposal_id,
+                    "instruction": _NOT_CONFIRMED,
+                }
+            if reason == "expired":
+                await self._emit({"type": "confirm_done", "id": proposal_id, "outcome": "expired"})
+            # An unknown or expired id: start again from the details in this call.
+
+        data = model.model_validate({**args, "session_id": self._session_id})
+        proposal = gate.propose(tool, data.model_dump(mode="json"))
+        details = {
+            key: value
+            for key, value in proposal.args.items()
+            if key != "session_id" and value not in (None, "")
+        }
+        await self._emit(
+            {
+                "type": "confirm",
+                "id": proposal.id,
+                "kind": kind,
+                "details": details,
+                "expires_in": int(gate.ttl),
+            }
+        )
+        return {
+            "status": "confirmation_required",
+            "confirmation_id": proposal.id,
+            "details": details,
+            "instruction": _CONFIRM_FIRST,
+        }
+
+    async def _finish_even_if_cancelled(self, write: Any) -> dict[str, Any]:
+        # The user can talk over the agent while a write runs, which cancels the tool
+        # call. The record is being saved either way, so let the write finish and report
+        # itself instead of leaving a record nobody was told about.
+        task = asyncio.create_task(write)
+        self._writes.add(task)
+        task.add_done_callback(self._writes.discard)
+        return await asyncio.shield(task)
+
+    async def _write(self, kind: str, proposal: Any) -> dict[str, Any]:
+        if kind == "ticket":
+            ticket = await asyncio.to_thread(
+                self._tickets.create_ticket, TicketCreate.model_validate(proposal.args)
+            )
+            record = ticket.model_dump(mode="json")
+        else:
+            fault = await asyncio.to_thread(
+                self._tickets.log_fault, DeviceFaultCreate.model_validate(proposal.args)
+            )
+            record = fault.model_dump(mode="json")
+        result = {"ok": True, kind: record}
+        self.confirmations.remember(proposal.id, result)
+        with contextlib.suppress(Exception):  # the browser may be gone by now
+            await self._emit({"type": "action", "kind": kind, "record": record})
+        return result
 
     async def _capture_tip(self, args: dict[str, Any]) -> dict[str, Any]:
         text = _TipArgs.model_validate(args).text

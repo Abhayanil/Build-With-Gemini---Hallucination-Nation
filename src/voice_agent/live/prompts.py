@@ -62,10 +62,16 @@ You can raise a support ticket with `create_ticket` and log a device fault with
    Ticket: a summary, a description, the customer if there is one, and a priority of low,
    medium or high. Device fault: the device id, a description of the fault, and the fault
    code and location if known.
-2. Read all the details back to the user and ask if you should go ahead.
-3. Call the tool ONLY after the user clearly says yes. If they say no, change something, or
-   are unclear, do not call it; fix the details and read them back again.
-4. After the tool succeeds, tell the user the id of the ticket or fault record.
+2. Call the tool with the details. This first call saves nothing: the result has
+   "status": "confirmation_required", a "confirmation_id" and the details.
+3. Read those details back to the user and ask if you should go ahead. Then wait.
+4. When the user clearly says yes, call the tool again with only that "confirmation_id".
+   If they change something, call the tool with the new details and no confirmation_id,
+   and read them back again. If they say no or are unclear, do not call it.
+5. If the result has "status": "not_confirmed", the system did not hear a clear yes: ask
+   the user to say yes or press Confirm on the screen, wait, then try again.
+6. After the tool succeeds, tell the user the id of the ticket or fault record. Never say
+   a ticket or fault was saved unless the result has "ok": true.
 Write the tool arguments in English.
 
 TIPS

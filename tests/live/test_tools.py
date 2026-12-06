@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import json
+import threading
 from typing import Any
 
 import pytest
@@ -8,6 +10,7 @@ from conftest import FakeKB, FakeTickets
 
 from voice_agent.contracts import GroundedAnswer, Source
 from voice_agent.live import ToolDispatcher
+from voice_agent.live.confirmation import said_yes
 from voice_agent.live.tools import FUNCTION_DECLARATIONS, TOOL_FAILED
 
 SOURCE = Source(entry_id="returns-policy", title="Returns Policy", version="1.2.0", path="p.md")
@@ -79,11 +82,43 @@ async def test_unanswered_question_emits_gap(kb, tickets, events):
     assert statuses(events) == ["started", "done"]
 
 
-async def test_create_ticket_goes_through_the_store(kb, tickets: FakeTickets, events):
-    result = await make(kb, tickets, events).dispatch(
-        "create_ticket",
-        {"summary": "Printer jam", "description": "Paper stuck", "priority": "high"},
-    )
+TICKET = {"summary": "Printer jam", "description": "Paper stuck", "priority": "high"}
+
+
+async def propose(tools: ToolDispatcher, name: str = "create_ticket", args=None) -> str:
+    result = await tools.dispatch(name, dict(TICKET if args is None else args))
+    assert result["status"] == "confirmation_required"
+    return result["confirmation_id"]
+
+
+def agree(tools: ToolDispatcher, words: str = "Yes, go ahead.") -> None:
+    """The agent reads the details back, then the user answers."""
+    tools.confirmations.agent_spoke()
+    tools.confirmations.user_said(words)
+
+
+async def test_first_call_only_proposes_and_saves_nothing(kb, tickets: FakeTickets, events):
+    tools = make(kb, tickets, events)
+
+    result = await tools.dispatch("create_ticket", dict(TICKET))
+
+    assert tickets.tickets == []
+    assert result["status"] == "confirmation_required"
+    assert result["details"] == TICKET  # what to read back; no session id
+    card = next(e for e in events if e["type"] == "confirm")
+    assert card["id"] == result["confirmation_id"] and card["kind"] == "ticket"
+    assert card["details"] == TICKET
+    assert not [e for e in events if e["type"] == "action"]
+    json.dumps(result)
+
+
+async def test_confirmed_ticket_goes_through_the_store(kb, tickets: FakeTickets, events):
+    tools = make(kb, tickets, events)
+    proposal_id = await propose(tools)
+    agree(tools)
+
+    # Step 2 carries only the id: the saved details are what gets written.
+    result = await tools.dispatch("create_ticket", {"confirmation_id": proposal_id})
 
     assert len(tickets.tickets) == 1
     stored = tickets.tickets[0]
@@ -91,25 +126,193 @@ async def test_create_ticket_goes_through_the_store(kb, tickets: FakeTickets, ev
     assert result["ok"] is True and result["ticket"]["id"] == "TKT-0001"
     action = next(e for e in events if e["type"] == "action")
     assert action["kind"] == "ticket" and action["record"]["id"] == "TKT-0001"
-    assert statuses(events) == ["started", "done"]
+    done = next(e for e in events if e["type"] == "confirm_done")
+    assert done == {"type": "confirm_done", "id": proposal_id, "outcome": "confirmed"}
+    assert statuses(events) == ["started", "done", "started", "done"]
     json.dumps(result)
 
 
+@pytest.mark.parametrize(
+    "answer",
+    [
+        None,  # the model calls again without waiting for the user
+        "No, wait.",
+        "Change the priority to low.",
+        "Hmm, what did you say?",
+        "नहीं, रुको",
+    ],
+)
+async def test_without_a_clear_yes_nothing_is_saved(kb, tickets: FakeTickets, events, answer):
+    tools = make(kb, tickets, events)
+    proposal_id = await propose(tools)
+    tools.confirmations.agent_spoke()
+    if answer is not None:
+        tools.confirmations.user_said(answer)
+
+    result = await tools.dispatch("create_ticket", {"confirmation_id": proposal_id})
+
+    assert result["status"] == "not_confirmed" and tickets.tickets == []
+    # The refusal asks for a fresh read-back: a yes heard before it does not count...
+    tools.confirmations.user_said("yes")
+    again = await tools.dispatch("create_ticket", {"confirmation_id": proposal_id})
+    assert again["status"] == "not_confirmed" and tickets.tickets == []
+    # ...but a yes after the agent asks again does.
+    agree(tools, "ठीक है, कर दो")
+    final = await tools.dispatch("create_ticket", {"confirmation_id": proposal_id})
+    assert final["ok"] is True and len(tickets.tickets) == 1
+
+
+async def test_a_yes_before_the_read_back_does_not_count(kb, tickets: FakeTickets, events):
+    tools = make(kb, tickets, events)
+    proposal_id = await propose(tools)
+    tools.confirmations.user_said("yes yes yes")  # the agent has not read anything back yet
+
+    result = await tools.dispatch("create_ticket", {"confirmation_id": proposal_id})
+
+    assert result["status"] == "not_confirmed" and tickets.tickets == []
+
+
+async def test_repeating_a_confirmed_call_never_writes_twice(kb, tickets: FakeTickets, events):
+    tools = make(kb, tickets, events)
+    proposal_id = await propose(tools)
+    agree(tools)
+
+    first = await tools.dispatch("create_ticket", {"confirmation_id": proposal_id})
+    second = await tools.dispatch("create_ticket", {"confirmation_id": proposal_id})
+
+    assert second == first and len(tickets.tickets) == 1
+
+
+async def test_changed_details_need_their_own_yes(kb, tickets: FakeTickets, events):
+    tools = make(kb, tickets, events)
+    old_id = await propose(tools)
+    agree(tools)  # yes to the first version...
+    new_id = await propose(tools, args={**TICKET, "priority": "low"})  # ...then a change
+
+    stale = await tools.dispatch("create_ticket", {"confirmation_id": old_id, **TICKET})
+    assert stale["status"] == "confirmation_required" and tickets.tickets == []
+    assert stale["confirmation_id"] not in (old_id, new_id)
+
+    agree(tools)
+    result = await tools.dispatch("create_ticket", {"confirmation_id": stale["confirmation_id"]})
+    assert result["ok"] is True and tickets.tickets[0].priority == "high"
+
+
+async def test_a_confirmation_id_cannot_run_a_different_tool(kb, tickets: FakeTickets, events):
+    tools = make(kb, tickets, events)
+    proposal_id = await propose(tools)
+    agree(tools)
+
+    result = await tools.dispatch("log_device_fault", {"confirmation_id": proposal_id})
+
+    assert "Invalid arguments" in result["error"]
+    assert tickets.tickets == [] and tickets.faults == []
+
+
+async def test_a_proposal_expires(kb, tickets: FakeTickets, events):
+    tools = make(kb, tickets, events)
+    now = [0.0]
+    tools.confirmations.clock = lambda: now[0]
+    proposal_id = await propose(tools)
+    agree(tools)
+    now[0] = tools.confirmations.ttl + 1
+
+    result = await tools.dispatch("create_ticket", {"confirmation_id": proposal_id, **TICKET})
+
+    assert result["status"] == "confirmation_required" and tickets.tickets == []
+    assert {"type": "confirm_done", "id": proposal_id, "outcome": "expired"} in events
+
+
+async def test_confirm_button_counts_as_yes_and_cancel_drops_it(kb, tickets: FakeTickets, events):
+    tools = make(kb, tickets, events)
+    proposal_id = await propose(tools)
+    assert tools.confirmations.press("someone-elses-id", accept=True) is False
+    assert tools.confirmations.press(proposal_id, accept=True) is True
+    result = await tools.dispatch("create_ticket", {"confirmation_id": proposal_id})
+    assert result["ok"] is True
+
+    cancelled = await propose(tools)
+    assert tools.confirmations.press(cancelled, accept=False) is True
+    agree(tools)
+    result = await tools.dispatch("create_ticket", {"confirmation_id": cancelled, **TICKET})
+    assert result["status"] == "confirmation_required" and len(tickets.tickets) == 1
+
+
 async def test_log_device_fault(kb, tickets: FakeTickets, events):
-    result = await make(kb, tickets, events).dispatch(
-        "log_device_fault",
-        {
-            "device_id": "POS-17",
-            "fault_code": "E42",
-            "description": "No power",
-            "location": "Hubli",
-        },
-    )
+    tools = make(kb, tickets, events)
+    fault = {
+        "device_id": "POS-17",
+        "fault_code": "E42",
+        "description": "No power",
+        "location": "Hubli",
+    }
+    proposal_id = await propose(tools, "log_device_fault", fault)
+    assert tickets.faults == []
+    assert next(e for e in events if e["type"] == "confirm")["kind"] == "fault"
+    agree(tools, "howdu, maadi")
+
+    result = await tools.dispatch("log_device_fault", {"confirmation_id": proposal_id})
 
     assert tickets.faults[0].device_id == "POS-17"
     assert result["fault"]["id"] == "FLT-0001"
     action = next(e for e in events if e["type"] == "action")
     assert action["kind"] == "fault" and action["record"]["fault_code"] == "E42"
+
+
+async def test_a_write_cut_off_by_the_user_still_finishes_and_reports(kb, events):
+    """Talking over the agent cancels the tool call. The record must not be saved silently."""
+    release = threading.Event()
+
+    class SlowTickets(FakeTickets):
+        def create_ticket(self, data):
+            release.wait(timeout=2)
+            return super().create_ticket(data)
+
+    tickets = SlowTickets()
+    tools = make(kb, tickets, events)
+    proposal_id = await propose(tools)
+    agree(tools)
+
+    call = asyncio.create_task(tools.dispatch("create_ticket", {"confirmation_id": proposal_id}))
+    await asyncio.sleep(0.05)  # the write is now running in its thread
+    call.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await call
+    release.set()
+    async with asyncio.timeout(2):
+        while not [e for e in events if e["type"] == "action"]:
+            await asyncio.sleep(0.01)
+
+    assert len(tickets.tickets) == 1
+    # The model can ask again and gets the saved record, not a second ticket.
+    again = await tools.dispatch("create_ticket", {"confirmation_id": proposal_id})
+    assert again["ticket"]["id"] == "TKT-0001" and len(tickets.tickets) == 1
+
+
+@pytest.mark.parametrize(
+    ("words", "expected"),
+    [
+        ("Yes", True),
+        ("yeah go ahead", True),
+        ("OK.", True),
+        ("haan ji, kar do", True),
+        ("हाँ", True),
+        ("ठीक है", True),
+        ("ಹೌದು, ಮಾಡಿ", True),
+        ("ஆமா, சரி", True),
+        ("", False),
+        ("no", False),
+        ("yes... no wait", False),
+        ("not ok", False),
+        ("nahi", False),
+        ("ಬೇಡ", False),
+        ("வேண்டாம்", False),
+        ("yesterday the printer jammed", False),
+        ("what is the warranty?", False),
+    ],
+)
+def test_said_yes(words: str, expected: bool):
+    assert said_yes(words) is expected
 
 
 async def test_capture_tip(kb: FakeKB, tickets, events):

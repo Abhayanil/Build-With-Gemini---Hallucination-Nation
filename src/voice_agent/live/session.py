@@ -174,7 +174,10 @@ class _Bridge:
                             }
                         )
                     elif text:
+                        self._tools.confirmations.user_said(text)
                         await self._upstream.send_realtime_input(text=text)
+                elif kind == "confirm" and isinstance(frame.get("id"), str):
+                    await self._confirm_pressed(frame["id"], accept=frame.get("accept") is True)
 
     # -- Gemini -> browser ---------------------------------------------------
 
@@ -198,7 +201,10 @@ class _Bridge:
                 for part in content.model_turn.parts or []:
                     if part.inline_data and part.inline_data.data:
                         self._spoke_this_turn = True
+                        self._tools.confirmations.agent_spoke()
                         await self._ws.send_bytes(part.inline_data.data)
+            if content.input_transcription and content.input_transcription.text:
+                self._tools.confirmations.user_said(content.input_transcription.text)
             await self._transcript("user", content.input_transcription)
             await self._transcript("agent", content.output_transcription)
             if content.turn_complete:
@@ -225,6 +231,20 @@ class _Bridge:
                 "text": transcription.text or "",
                 "final": bool(transcription.finished),
             }
+        )
+
+    async def _confirm_pressed(self, proposal_id: str, *, accept: bool) -> None:
+        """The Confirm or Cancel button on the browser's confirmation card."""
+        if not self._tools.confirmations.press(proposal_id, accept=accept):
+            await self.emit(
+                {"type": "notice", "message": "That request is no longer waiting for an answer."}
+            )
+            return
+        if not accept:
+            await self.emit({"type": "confirm_done", "id": proposal_id, "outcome": "declined"})
+        # Tell the model what the user chose, as if they had said it.
+        await self._upstream.send_realtime_input(
+            text="Yes, go ahead." if accept else "No, cancel that."
         )
 
     def _end_turn(self) -> None:

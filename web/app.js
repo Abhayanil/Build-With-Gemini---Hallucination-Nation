@@ -425,6 +425,48 @@ function actionNode(kind, record) {
   return item;
 }
 
+// A write the agent wants to make. The server saves nothing until the user says yes or
+// presses Confirm here; the buttons help when the room is too noisy for a spoken yes.
+let confirmCard = null; // { id, item, buttons }
+const CONFIRM_OUTCOMES = { declined: "Cancelled", expired: "Timed out, nothing saved", replaced: "Replaced by new details" };
+
+function showConfirm(s, msg) {
+  const id = str(msg.id);
+  if (!id || !msg.details || typeof msg.details !== "object") return;
+  if (confirmCard) closeConfirm(confirmCard.id, "replaced");
+  const kind = msg.kind === "fault" ? "fault" : "ticket";
+  const item = actionNode(kind, msg.details);
+  item.classList.add("logged", "confirm-card");
+  item.prepend(el("div", "logged-head", kind === "fault" ? "Log this device fault?" : "Raise this ticket?"));
+  const buttons = el("div", "confirm-buttons");
+  const yes = el("button", "confirm-yes", "Confirm");
+  const no = el("button", "confirm-no", "Cancel");
+  yes.type = no.type = "button";
+  const press = (accept) => {
+    yes.disabled = no.disabled = true;
+    if (session === s) sendJson(s, { type: "confirm", id, accept });
+  };
+  yes.addEventListener("click", () => press(true));
+  no.addEventListener("click", () => press(false));
+  buttons.append(yes, no);
+  item.append(buttons, el("p", "action-meta", "Say yes, or press Confirm. Nothing is saved until you do."));
+  confirmCard = { id, item, buttons };
+  appendTranscriptItem(item);
+}
+
+function closeConfirm(id, outcome) {
+  if (!confirmCard || confirmCard.id !== id) return;
+  const { item, buttons } = confirmCard;
+  confirmCard = null;
+  // A confirmed write shows up as its own "Confirmed and raised" card, so drop this one.
+  if (outcome === "confirmed") item.remove();
+  else {
+    buttons.remove();
+    item.classList.add("confirm-card--closed");
+    item.lastElementChild.textContent = CONFIRM_OUTCOMES[outcome] || "Closed, nothing saved";
+  }
+}
+
 /** @returns {boolean} true if the record was new */
 function addAction(kind, record, { prepend }) {
   if (!record || typeof record !== "object") return false;
@@ -741,6 +783,12 @@ function onServerText(s, raw) {
       }
       break;
     }
+    case "confirm":
+      showConfirm(s, msg);
+      break;
+    case "confirm_done":
+      closeConfirm(str(msg.id), str(msg.outcome));
+      break;
     case "gap":
       onGap();
       break;
@@ -780,6 +828,7 @@ function teardown(s) {
   closeBubble("user");
   closeBubble("agent");
   hideTool();
+  if (confirmCard) closeConfirm(confirmCard.id, "expired");
 }
 
 function stop() {

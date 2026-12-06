@@ -295,22 +295,98 @@ async def test_tool_call_round_trip():
     await finish(task)
 
 
-async def test_create_ticket_tool_call_reaches_store_with_session_id():
+def ticket_call(call_id: str, **args: Any) -> types.LiveServerMessage:
+    call = types.FunctionCall(id=call_id, name="create_ticket", args=args)
+    return types.LiveServerMessage(tool_call=types.LiveServerToolCall(function_calls=[call]))
+
+
+def user_says(text: str) -> types.LiveServerMessage:
+    return content(input_transcription=types.Transcription(text=text, finished=True))
+
+
+async def test_ticket_is_saved_only_after_the_user_is_heard_saying_yes():
     ws, upstream, tickets = FakeWebSocket(), FakeUpstream(), FakeTickets()
     ws.push_json(type="start", language="en")
     task = start(ws, upstream, tickets=tickets)
     ready = await ws.next_of_type("ready")
 
-    call = types.FunctionCall(id="c2", name="create_ticket", args={"summary": "Printer jam"})
-    upstream.push(
-        types.LiveServerMessage(tool_call=types.LiveServerToolCall(function_calls=[call]))
-    )
+    # Step 1: the model proposes. The browser gets a card; nothing is saved.
+    upstream.push(ticket_call("c1", summary="Printer jam"))
+    card = await ws.next_of_type("confirm")
+    proposed = (await asyncio.wait_for(upstream.tool_responses.get(), timeout=2))[0].response
+    assert proposed["status"] == "confirmation_required" and tickets.tickets == []
+    assert card["details"] == {"summary": "Printer jam", "priority": "medium"}
 
+    # The model claims a yes it never got: refused.
+    upstream.push(ticket_call("c2", confirmation_id=proposed["confirmation_id"]))
+    refused = (await asyncio.wait_for(upstream.tool_responses.get(), timeout=2))[0].response
+    assert refused["status"] == "not_confirmed" and tickets.tickets == []
+
+    # The agent reads the details back, the user says yes, and the second call goes through.
+    upstream.push(
+        spoken_audio(),
+        user_says("Yes, go ahead."),
+        ticket_call("c3", confirmation_id=proposed["confirmation_id"]),
+    )
     action = await ws.next_of_type("action")
     assert action["kind"] == "ticket" and action["record"]["id"] == "TKT-0001"
-    responses = await asyncio.wait_for(upstream.tool_responses.get(), timeout=2)
-    assert responses[0].response["ticket"]["id"] == "TKT-0001"
+    saved = (await asyncio.wait_for(upstream.tool_responses.get(), timeout=2))[0].response
+    assert saved["ticket"]["id"] == "TKT-0001"
     assert tickets.tickets[0].session_id == ready["session_id"]
+
+    ws.push_json(type="end")
+    await finish(task)
+
+
+async def test_confirm_and_cancel_buttons():
+    ws, upstream, tickets = FakeWebSocket(), FakeUpstream(), FakeTickets()
+    ws.push_json(type="start", language="en")
+    task = start(ws, upstream, tickets=tickets)
+    await ws.next_of_type("ready")
+
+    # Cancel: the proposal is dropped and the model is told.
+    upstream.push(ticket_call("c1", summary="Printer jam"))
+    card = await ws.next_of_type("confirm")
+    ws.push_json(type="confirm", id=card["id"], accept=False)
+    assert (await ws.next_of_type("confirm_done"))["outcome"] == "declined"
+    assert await asyncio.wait_for(upstream.texts.get(), timeout=2) == "No, cancel that."
+
+    # Confirm: no speech needed, which helps in a noisy ward.
+    await upstream.tool_responses.get()
+    upstream.push(ticket_call("c2", summary="Printer jam"))
+    card = await ws.next_of_type("confirm")
+    ws.push_json(type="confirm", id=card["id"], accept=True)
+    assert await asyncio.wait_for(upstream.texts.get(), timeout=2) == "Yes, go ahead."
+    await upstream.tool_responses.get()
+    upstream.push(ticket_call("c3", confirmation_id=card["id"]))
+    assert (await ws.next_of_type("action"))["record"]["id"] == "TKT-0001"
+
+    # A press for a card that is no longer open changes nothing.
+    ws.push_json(type="confirm", id=card["id"], accept=True)
+    assert "no longer waiting" in (await ws.next_of_type("notice"))["message"]
+    assert len(tickets.tickets) == 1
+
+    ws.push_json(type="end")
+    await finish(task)
+
+
+async def test_a_typed_yes_confirms():
+    ws, upstream, tickets = FakeWebSocket(), FakeUpstream(), FakeTickets()
+    ws.push_json(type="start", language="en")
+    task = start(ws, upstream, tickets=tickets)
+    await ws.next_of_type("ready")
+
+    upstream.push(ticket_call("c1", summary="Printer jam"))
+    card = await ws.next_of_type("confirm")
+    await upstream.tool_responses.get()
+    upstream.push(spoken_audio())
+    while await ws.next() != b"\x10\x20":  # wait until the read-back audio has passed through
+        pass
+    ws.push_json(type="text", text="yes")
+    assert await asyncio.wait_for(upstream.texts.get(), timeout=2) == "yes"
+    upstream.push(ticket_call("c2", confirmation_id=card["id"]))
+
+    assert (await ws.next_of_type("action"))["record"]["id"] == "TKT-0001"
 
     ws.push_json(type="end")
     await finish(task)

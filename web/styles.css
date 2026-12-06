@@ -1127,3 +1127,38 @@ body[data-state="error"] .status {
     max-width: 44rem;
   }
 }
+
+/* Confirmation card: a write waiting for the user's yes. */
+.confirm-card {
+  border-style: dashed;
+}
+
+.confirm-buttons {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 8px;
+}
+
+.confirm-buttons button {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  font-weight: 600;
+}
+
+.confirm-buttons .confirm-yes {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.confirm-buttons button:disabled {
+  opacity: 0.55;
+}
+
+.confirm-card--closed {
+  border-color: var(--border);
+  opacity: 0.75;
+}

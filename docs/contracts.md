@@ -75,6 +75,7 @@ Endpoint: `GET /ws/live` (WebSocket).
 | text | `{"type": "start", "language": "hi"}`. First frame. `language` is a hint: `hi`, `kn`, `ta`, `en` or `auto`. |
 | binary | Microphone audio: raw PCM, 16-bit little-endian, mono, 16 kHz. Any chunk size. |
 | text | `{"type": "text", "text": "..."}`. Typed question (debugging aid). At most 500 characters; a longer one is dropped and answered with a `notice`. |
+| text | `{"type": "confirm", "id": "...", "accept": true \| false}`. The Confirm or Cancel button for the open proposal with that id. |
 | text | `{"type": "end"}`. Close the session. |
 
 ### Server to client
@@ -88,6 +89,8 @@ Endpoint: `GET /ws/live` (WebSocket).
 | text | `{"type": "turn_complete"}` |
 | text | `{"type": "tool", "name": "...", "status": "started" \| "done" \| "failed"}` |
 | text | `{"type": "sources", "sources": [{"entry_id", "title", "version", "path", "source_type", "source_ref"}]}` |
+| text | `{"type": "confirm", "id": "...", "kind": "ticket" \| "fault", "details": {...}, "expires_in": 120}`. The agent proposes a write. Nothing is saved until the user says yes or the browser answers with a `confirm` frame. A new `confirm` replaces the previous one. |
+| text | `{"type": "confirm_done", "id": "...", "outcome": "confirmed" \| "declined" \| "expired"}`. That proposal is closed. |
 | text | `{"type": "action", "kind": "ticket" \| "fault", "record": {...}}`. A confirmed action was taken. |
 | text | `{"type": "gap", "question": "..."}`. An unanswered question was logged. |
 | text | `{"type": "notice", "message": "..."}`. Something the user should see; the session carries on. |
