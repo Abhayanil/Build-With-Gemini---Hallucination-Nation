@@ -26,6 +26,7 @@ class Intake:
     conflicts: list[Conflict]
     problems: list[str]
     warnings: list[str]
+    flagged: dict[str, list[str]] = field(default_factory=dict)  # draft id -> fact keys to check
     files: dict[str, bytes] = field(default_factory=dict)  # path relative to the okf-poc root -> content
 
     @property
@@ -66,7 +67,7 @@ def run_intake(document: bytes, filename: str, kb_dir: str | Path, llm: LLM) -> 
     files = {doc_name: document}
     files |= {f"kb/{d.type.value}/{d.id}.md": dump_entry(d).encode() for d in res.entries}
     files |= {f"kb/{kb[new.id][0]}": dump_entry(new).encode() for _, new in updates}
-    return Intake(doc_name, res.entries, updates, conflicts, problems, res.warnings, files)
+    return Intake(doc_name, res.entries, updates, conflicts, problems, res.warnings, res.flagged, files)
 
 
 def _fmt(v) -> str:

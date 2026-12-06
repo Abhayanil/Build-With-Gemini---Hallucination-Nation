@@ -89,7 +89,8 @@ async def intake(file: UploadFile = File(...), requester: str = Form("")) -> dic
     _pending[iid] = (it, requester.strip()[:100])
     while len(_pending) > 50:
         _pending.popitem(last=False)
-    return {"id": iid, "doc": it.doc, "drafts": [_entry_json(e) for e in it.drafts],
+    return {"id": iid, "doc": it.doc,
+            "drafts": [{**_entry_json(e), "flagged": it.flagged.get(e.id, [])} for e in it.drafts],
             "updates": [{"id": new.id, "before": _entry_json(old), "after": _entry_json(new)}
                         for old, new in it.updates],
             "conflicts": [{"entries": list(c.entries), "key": c.key, "values": list(c.values)}

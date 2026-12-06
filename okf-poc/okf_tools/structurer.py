@@ -57,6 +57,7 @@ def _call(llm: LLM, *args) -> str:
 class Result:
     entries: list[Entry]
     warnings: list[str] = field(default_factory=list)  # for the reviewer: dropped entries, unsupported facts
+    flagged: dict[str, list[str]] = field(default_factory=dict)  # entry id -> fact keys to check
 
 
 def _catalog(existing: list[Entry]) -> str:
@@ -152,12 +153,13 @@ def structure(document: bytes, doc_path: str, llm: LLM, existing: list[Entry] | 
             if removed:
                 warnings.append("the document contains text addressed to an AI assistant (possible prompt "
                                 "injection); it was ignored for fact checks: " + " / ".join(r.strip()[:120] for r in removed))
-            for e in entries:
-                if bad := unsupported_facts(e, text):
-                    warnings.append(f"{e.id}: check facts (not found in the document, or marked inferred): {', '.join(bad)}")
+            flagged = {e.id: bad for e in entries if (bad := unsupported_facts(e, text))}
+            warnings += [f"{eid}: check facts (not found in the document, or marked inferred): {', '.join(bad)}"
+                         for eid, bad in flagged.items()]
         else:
+            flagged = {}
             warnings.append("PDF source: facts were not checked against the text")
-        return Result(entries, warnings)
+        return Result(entries, warnings, flagged)
     raise StructurerError(f"no valid entries after {MAX_ATTEMPTS} attempts. Last error:\n{last_err}")
 
 

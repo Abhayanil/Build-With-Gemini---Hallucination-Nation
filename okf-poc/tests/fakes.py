@@ -1,4 +1,5 @@
 """Fake LLM for tests: answers with the gold entries for the document it is given."""
+import copy
 import json
 from pathlib import Path
 
@@ -11,7 +12,7 @@ def gold_for(doc_basename: str) -> list[dict]:
     out = []
     for e in GOLD["entries"]:
         if Path(e["source"]["doc"]).name == doc_basename:
-            e = {k: v for k, v in e.items() if k not in ("status", "version", "source")}
+            e = {k: copy.deepcopy(v) for k, v in e.items() if k not in ("status", "version", "source")}
             out.append(e)
     return out
 
