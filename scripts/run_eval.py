@@ -83,10 +83,15 @@ class _NoGapLog:
 async def run(cases: list[dict[str, Any]]) -> list[Outcome]:
     from voice_agent.kb import build_knowledge_base
     from voice_agent.live import GeminiTextModel, GroundedAnswerer
+    from voice_agent.live.answering import verifier_from_settings
 
     settings = get_settings()
+    # Same verifier choices as the app, so a cheaper verifier is measured before it is used.
     answerer = GroundedAnswerer(
-        _NoGapLog(build_knowledge_base(settings)), GeminiTextModel(settings)
+        _NoGapLog(build_knowledge_base(settings)),
+        GeminiTextModel(settings),
+        verifier_model=verifier_from_settings(settings),
+        number_check=settings.verifier_number_check,
     )
     outcomes = []
     for case in cases:

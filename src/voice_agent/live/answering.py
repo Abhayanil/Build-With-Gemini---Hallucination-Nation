@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from typing import Any
 
 from google import genai
@@ -98,6 +99,25 @@ def _format_passages(passages: dict[str, RetrievedChunk]) -> str:
     )
 
 
+# A number as written in an answer or a passage: digits, with "," or "." between digits.
+_NUMBER = re.compile(r"[0-9]+(?:[.,][0-9]+)*")
+
+
+def _numbers(text: str) -> set[str]:
+    """Every number in the text, with thousands separators removed ("1,500" is "1500")."""
+    return {match.replace(",", "") for match in _NUMBER.findall(text)}
+
+
+def unsupported_numbers(answer: str, passages: dict[str, RetrievedChunk]) -> set[str]:
+    """Numbers the answer states that appear nowhere in the passages it cites.
+
+    A deterministic part of verification: a figure that is in no cited passage cannot be
+    supported by them, so the draft can be refused without asking the verifier model. It
+    never accepts anything: a draft that passes still goes to the verifier.
+    """
+    return _numbers(answer) - _numbers(_format_passages(passages))
+
+
 def _sources(chunks: list[RetrievedChunk]) -> list[Source]:
     """One Source per entry, in first-use order."""
     seen: dict[str, Source] = {}
@@ -124,11 +144,17 @@ class GroundedAnswerer:
         kb: KnowledgeBase,
         text_model: TextModel,
         *,
+        verifier_model: TextModel | None = None,
+        number_check: bool = False,
         top_k: int = 4,
         min_score: float = DEFAULT_MIN_SCORE,
     ) -> None:
         self._kb = kb
         self._text_model = text_model
+        # The verifier can be a cheaper model than the one that drafts. It is never
+        # skipped for an answer that is spoken: no verdict, no answer.
+        self._verifier_model = verifier_model or text_model
+        self._number_check = number_check
         self._top_k = top_k
         self._min_score = min_score
 
@@ -167,7 +193,13 @@ class GroundedAnswerer:
             return GroundedAnswer(answered=False, reason="The draft answer cited no passage.")
         used = {pid: passages[pid] for pid in dict.fromkeys(used_ids)}
 
-        verdict = await self._text_model.generate_json(
+        if self._number_check and (missing := unsupported_numbers(answer, used)):
+            # Refusing is always safe, and it saves the verifier call.
+            logger.info("draft refused before the verifier: numbers not in passages %s", missing)
+            return GroundedAnswer(
+                answered=False, reason="The draft answer failed verification against its sources."
+            )
+        verdict = await self._verifier_model.generate_json(
             _VERIFY_PROMPT.format(
                 question=question, answer=answer, passages=_format_passages(used)
             ),
@@ -191,10 +223,12 @@ class GroundedAnswerer:
 class GeminiTextModel:
     """`contracts.TextModel` backed by google-genai structured JSON output."""
 
-    def __init__(self, settings: Settings, *, client: genai.Client | None = None) -> None:
+    def __init__(
+        self, settings: Settings, *, model: str = "", client: genai.Client | None = None
+    ) -> None:
         self._settings = settings
         default = DEFAULT_VERTEX_TEXT_MODEL if settings.use_vertexai else DEFAULT_TEXT_MODEL
-        self._model = settings.text_model or default
+        self._model = model or settings.text_model or default
         self._client = client
 
     async def generate_json(self, prompt: str, *, schema: dict[str, Any]) -> dict[str, Any]:
@@ -217,3 +251,10 @@ class GeminiTextModel:
         if not isinstance(data, dict):
             raise TypeError("text model did not return a JSON object")
         return data
+
+
+def verifier_from_settings(settings: Settings) -> TextModel | None:
+    """The separate verifier model if VERIFIER_MODEL names one; None: use the text model."""
+    if not settings.verifier_model:
+        return None
+    return GeminiTextModel(settings, model=settings.verifier_model)
