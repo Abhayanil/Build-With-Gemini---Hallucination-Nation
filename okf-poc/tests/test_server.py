@@ -41,6 +41,14 @@ def test_upload_then_open_pr(client, monkeypatch):
     assert client.post(f"/api/intake/{d['id']}/pr").status_code == 404  # one PR per submission
 
 
+def test_flagged_facts_are_returned_per_draft(client):
+    entries = gold_for(DOC.name)
+    entries[0]["facts"][0]["value"] = 99999  # not in the document
+    server.app.state.llm = FakeLLM(entries)
+    d = client.post("/api/intake", files={"file": (DOC.name, DOC.read_bytes())}).json()
+    assert [x["flagged"] for x in d["drafts"]] == [["list_price_inr"], [], []]
+
+
 def test_rejects_unsupported_file_type(client):
     assert client.post("/api/intake", files={"file": ("x.exe", b"MZ")}).status_code == 415
 
