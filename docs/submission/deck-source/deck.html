@@ -223,29 +223,29 @@ td { color:var(--mute); } td:first-child { color:var(--ink); }
 
 <section class="s">
   <div class="k">Unit economics</div>
-  <h1>About 1.5 US cents per answered question</h1>
+  <h1>About 1.5 US cents (₹1.40) per answered question</h1>
   <div class="body tight">
     <div class="card" style="flex:1.35; padding:6px 14px">
       <table class="small">
-        <tr><th>One spoken question, answered</th><th>Measured tokens</th><th>Cost (USD)</th></tr>
-        <tr><td>Live model, text in</td><td>8,000 (instruction and tools, two passes)</td><td>0.0060</td></tr>
-        <tr><td>Live model, audio out</td><td>290 (11.5 s of speech)</td><td>0.0035</td></tr>
-        <tr><td>Live model, audio in</td><td>150 (6 s held)</td><td>0.0005</td></tr>
-        <tr><td>Draft, 3.5 Flash</td><td>1,400 in, 80 out</td><td>0.0031</td></tr>
-        <tr><td>Verify, 3.5 Flash-Lite</td><td>700 in, 30 out</td><td>0.0003</td></tr>
-        <tr><td>Cloud Run</td><td>45 s of 1 vCPU, 1 GiB</td><td>0.0012</td></tr>
-        <tr><td>Total</td><td></td><td><b style="color:var(--ink)">≈ 0.015</b></td></tr>
+        <tr><th>One spoken question, answered</th><th>Measured tokens</th><th>Cost (USD)</th><th>Cost (INR)</th></tr>
+        <tr><td>Live model, text in</td><td>8,000 (instruction and tools, two passes)</td><td>0.0060</td><td>₹0.57</td></tr>
+        <tr><td>Live model, audio out</td><td>290 (11.5 s of speech)</td><td>0.0035</td><td>₹0.33</td></tr>
+        <tr><td>Live model, audio in</td><td>150 (6 s held)</td><td>0.0005</td><td>₹0.05</td></tr>
+        <tr><td>Draft, 3.5 Flash</td><td>1,400 in, 80 out</td><td>0.0031</td><td>₹0.29</td></tr>
+        <tr><td>Verify, 3.5 Flash-Lite</td><td>700 in, 30 out</td><td>0.0003</td><td>₹0.03</td></tr>
+        <tr><td>Cloud Run</td><td>45 s of 1 vCPU, 1 GiB</td><td>0.0012</td><td>₹0.11</td></tr>
+        <tr><td>Total</td><td></td><td><b style="color:var(--ink)">≈ 0.015</b></td><td><b style="color:var(--ink)">≈ ₹1.40</b></td></tr>
       </table>
     </div>
     <div class="col" style="flex:1; gap:14px">
-      <div class="card" style="flex:none"><h3>At scale</h3><p>100 field staff asking 20 questions each working day is 44,000 questions a month: about <b style="color:var(--ink)">$660 a month, or $6.60 per user</b>. Cloud Run scales to zero, so there is almost no fixed cost. A multi-step action adds about 1 cent for the read-back and two more model passes (estimate), and no text-model call.</p></div>
+      <div class="card" style="flex:none"><h3>At scale</h3><p>100 field staff asking 20 questions each working day is 44,000 questions a month: about <b style="color:var(--ink)">$660 (₹62,700) a month, or $6.60 (₹627) per user</b>. Cloud Run scales to zero, so there is almost no fixed cost. A multi-step action adds about 1 cent (₹1) for the read-back and two more model passes (estimate), and no text-model call.</p></div>
       <div class="card" style="flex:none"><h3>What moves the number</h3><ul>
         <li>40% is the instruction and tool list resent on each pass: shortening them is the biggest lever.</li>
         <li>The Live API bills earlier turns again on each new turn, so sessions are capped at 180 s and close after 60 s idle.</li>
         <li>The verifier already runs on the cheaper model.</li></ul></div>
     </div>
   </div>
-  <div class="note">Token counts measured in real sessions, 6 December 2026 (typed questions; audio seconds are typical values at the published 25 tokens per second). Gemini prices from the Vertex AI pricing page on the same day: Live $0.75 text in, $3 audio in, $12 audio out; Flash $1.65 in, $9.90 out; Flash-Lite $0.33 in, $2.75 out, per million tokens. Cloud Run price is an assumption. Working in docs/unit-economics.md.</div>
+  <div class="note">Token counts measured in real sessions, 6 December 2026 (typed questions; audio seconds are typical values at the published 25 tokens per second). Gemini prices from the Vertex AI pricing page on the same day: Live $0.75 text in, $3 audio in, $12 audio out; Flash $1.65 in, $9.90 out; Flash-Lite $0.33 in, $2.75 out, per million tokens. Cloud Run price is an assumption. Rupee figures use an assumed ₹95 per US dollar. Working in docs/unit-economics.md.</div>
   <div class="foot"><span>Bolo · Hallucination Nation</span><span>11</span></div>
 </section>
 
