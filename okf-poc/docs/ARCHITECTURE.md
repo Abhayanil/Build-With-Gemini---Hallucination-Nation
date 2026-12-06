@@ -27,7 +27,8 @@ Each type has required facts (see `okf/schema.py`).
   The old entry stays `approved`, so past dates still resolve correctly.
 - **Correction** (the old value was wrong): the old entry becomes `status: superseded`
   and is never served.
-- **Conflict**: two non-superseded entries with the same (`type`, `entity`, fact `key`),
+- **Conflict**: two non-superseded entries about the same subject (`type`, `entity`, plus
+  `fault_code` / `scheme_name` where present) sharing a fact `key`,
   overlapping windows, different values and no `supersedes` link between them. A conflict
   blocks merge and needs a human.
 
