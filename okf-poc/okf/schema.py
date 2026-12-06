@@ -124,3 +124,49 @@ class Entry(BaseModel):
             if f.key == key:
                 return f.value
         return None
+
+
+_SLUG = "lowercase letters, digits and hyphens, like vireo-ecg-3"
+_DATE = "must be a date written as YYYY-MM-DD"
+
+
+def _where(loc: tuple) -> str:
+    return " ".join(f"#{p + 1}" if isinstance(p, int) else str(p) for p in loc) or "entry"
+
+
+def _plain(err: dict) -> str:
+    kind, ctx, got = err["type"], err.get("ctx") or {}, err.get("input")
+    if kind == "missing":
+        return "is missing; add it"
+    if kind == "extra_forbidden":
+        return "is not a field this format knows; remove it or correct the spelling"
+    if kind == "string_pattern_mismatch":
+        ok = "lowercase letters, digits and underscores, like warranty_months" if err["loc"][-1] == "key" else _SLUG
+        return f"must be {ok} (got {got!r})"
+    if kind == "enum":
+        return f"must be one of: {str(ctx.get('expected', '')).replace(chr(39), '')} (got {got!r})"
+    if kind.startswith("date_"):
+        return f"{_DATE} (got {got!r})"
+    if kind == "string_too_short":
+        return "is empty or too short"
+    if kind in ("int_parsing", "int_type", "int_from_float"):
+        return f"must be a whole number (got {got!r})"
+    if kind == "greater_than_equal":
+        return f"must be {ctx.get('ge')} or more (got {got!r})"
+    if kind in ("string_type", "list_type", "dict_type", "model_type", "model_attributes_type"):
+        return f"has the wrong kind of value (got {got!r})"
+    return err["msg"].removeprefix("Value error, ")
+
+
+def plain_errors(exc) -> list[str]:
+    """A pydantic ValidationError as short sentences a non-developer can act on: 'field: what to do'."""
+    out: list[str] = []
+    for err in exc.errors():
+        loc = tuple(err["loc"])
+        if "value" in loc and loc[0] == "facts" and loc[-1] != "value":  # one line for the value union
+            msg = f"{_where(loc[:loc.index('value') + 1])}: must be a number, true/false or text"
+        else:
+            msg = f"{_where(loc)}: {_plain(err)}"
+        if msg not in out:
+            out.append(msg)
+    return out
