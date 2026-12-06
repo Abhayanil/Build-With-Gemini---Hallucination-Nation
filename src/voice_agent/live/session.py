@@ -20,6 +20,7 @@ from google.genai import types
 from voice_agent.config import Settings
 from voice_agent.contracts import KnowledgeBase, TextModel, TicketStore
 from voice_agent.genai_client import make_client
+from voice_agent.live import usage
 from voice_agent.live.answering import GroundedAnswerer
 from voice_agent.live.prompts import build_system_instruction
 from voice_agent.live.tools import Emit, ToolDispatcher, live_tools
@@ -155,6 +156,7 @@ class _Bridge:
             if message.get("type") == "websocket.disconnect":
                 return
             if (audio := message.get("bytes")) is not None:
+                usage.record_audio_in(len(audio))
                 await self._upstream.send_realtime_input(
                     audio=types.Blob(data=audio, mime_type=INPUT_AUDIO_MIME)
                 )
@@ -193,6 +195,7 @@ class _Bridge:
                 return
 
     async def _handle(self, message: types.LiveServerMessage) -> None:
+        usage.record_live_message(message)
         if content := message.server_content:
             if content.interrupted:
                 self._end_turn()
@@ -339,6 +342,7 @@ async def run_live_session(
             connect = gemini_connect(settings)
 
         session_id = uuid.uuid4().hex
+        usage.start_session(session_id, live_model=default_live_model(settings))
         dispatcher = ToolDispatcher(
             kb, tickets, GroundedAnswerer(kb, text_model), session_id, language, emit
         )
@@ -362,5 +366,6 @@ async def run_live_session(
         with contextlib.suppress(Exception):  # the browser may already be gone
             await emit({"type": "error", "message": message})
     finally:
+        usage.end_session()
         with contextlib.suppress(Exception):
             await websocket.close()
