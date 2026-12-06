@@ -1,4 +1,5 @@
-# Question set for scripts/run_eval.py.
+# Question set for scripts/run_eval.py: the Cardiora Health knowledge the agent serves
+# (okf-poc/kb, imported from okf-poc/inbox/cardiora on 2026-12-06).
 #
 # source:  entry ids that may back a correct answer (any one is enough);
 #          an empty list means the agent must refuse ("I don't know").
@@ -7,60 +8,58 @@
 # lang:    en, or the Indic / code-mixed language the question is asked in.
 #          In a live session the voice model translates the question to English
 #          before the lookup; here it is passed as asked, which is the harder case.
+# as_of:   the day the question is asked, fixed so the result does not depend on
+#          when the eval runs.
 
-- {q: "How long is the warranty on the main device?", lang: en, source: [warranty-policy], expect: [["24"]]}
-- {q: "What is the warranty period for the battery pack?", lang: en, source: [warranty-policy], expect: [["12"]]}
-- {q: "How much does the Suraksha Plus plan cost per year?", lang: en, source: [service-plans-2026], expect: [["8999"]]}
-- {q: "How fast is the on-site visit for Suraksha Premium in a metro city?", lang: en, source: [service-plans-2026], expect: [["24"]]}
-- {q: "What is the list price of the PulseKit P12 with printer?", lang: en, source: [device-pricing], expect: [["68000"]]}
-- {q: "How much discount can field sales staff give without approval?", lang: en, source: [device-pricing], expect: [["5"]]}
-- {q: "At what battery temperature does fault E-204 appear?", lang: en, source: [fault-e-204-battery-temperature], expect: [["55"]]}
-- {q: "For E-310, how long do I hold the Feed button to run a test print?", lang: en, source: [fault-e-310-printer-jam], expect: [["2"]]}
-- {q: "What does a pack of 50 electrodes cost?", lang: en, source: [pulsekit-p12-consumables], expect: [["450"]]}
-- {q: "How much is the Gramin Clinic Sahayata subsidy and what is the cap?", lang: en, source: [gramin-clinic-subsidy], expect: [["25"], ["17000"]]}
-- {q: "How long does a full charge take?", lang: en, source: [pulsekit-p12-specs], expect: [["2.5"]]}
-- {q: "The ECG trace is noisy when the clinic runs on a generator. What should I do?", lang: en, source: [ticket-noisy-trace-on-inverter-power], expect: [["battery"]]}
-- {q: "Why are the printouts coming out completely blank?", lang: en, source: [ticket-faded-printouts, fault-e-310-printer-jam], expect: [["upside down", "flip", "shiny"]]}
-- {q: "How do I clean the patient cable after each patient?", lang: en, source: [wiki-cleaning-and-disinfection], expect: [["70"]]}
-- {q: "How many spare patient cables should a service engineer carry on a field visit?", lang: en, source: [wiki-field-visit-checklist], expect: [["2", "two"]]}
-- {q: "How do I protect the device from humidity in the monsoon?", lang: en, source: [chat-monsoon-humidity-care], expect: [["silica"]]}
-- {q: "How should I coil the patient cable for storage?", lang: en, source: [chat-patient-cable-storage], expect: [["15"]]}
-# Broad questions that match an entry's introduction rather than the section with the fact.
-- {q: "What is the return window for a PulseKit P12?", lang: en, source: [return-and-replacement-policy], expect: [["10"]]}
-- {q: "What are the rules for cancelling a service plan?", lang: en, source: [return-and-replacement-policy], expect: [["15"]]}
+# Specs
+- {q: "What is the battery life of the Cardiora Pulse-3?", lang: en, as_of: 2026-12-06, source: [spec-cardiora-pulse-3], expect: [["18"]]}
+- {q: "How much does the Cardiora Pulse-3 weigh?", lang: en, as_of: 2026-12-06, source: [spec-cardiora-pulse-3], expect: [["145"]]}
+- {q: "What IP rating does the Pulse-3 have?", lang: en, as_of: 2026-12-06, source: [spec-cardiora-pulse-3], expect: [["IP54", "54"]]}
+- {q: "How many resting ECGs can the Cardiora Pulse-12 take on one charge?", lang: en, as_of: 2026-12-06, source: [spec-cardiora-pulse-12], expect: [["400"]]}
+- {q: "How big is the Cardiora Pulse-12 screen?", lang: en, as_of: 2026-12-06, source: [spec-cardiora-pulse-12], expect: [["5"]]}
+- {q: "How long does the Cardiora Hub run on battery during a power cut?", lang: en, as_of: 2026-12-06, source: [spec-cardiora-hub], expect: [["10", "ten"]]}
+- {q: "How many ECG studies can the Cardiora Hub store when the network is down?", lang: en, as_of: 2026-12-06, source: [spec-cardiora-hub], expect: [["2500"]]}
+- {q: "How long will the Cardiora Hub run on battery in March 2027?", lang: en, as_of: 2027-03-01, source: [spec-cardiora-hub-v2], expect: [["14"]]}
 
-- {q: "मुख्य डिवाइस की वारंटी कितने महीने की है?", lang: hi, source: [warranty-policy], expect: [["24"]]}
-- {q: "Suraksha Premium plan ka price kya hai?", lang: hi-en, source: [service-plans-2026], expect: [["14999"]]}
-- {q: "Demo unit customer ke paas kitne din reh sakta hai?", lang: hi-en, source: [device-pricing], expect: [["7", "seven"]]}
-- {q: "E-204 fault vandha enna pannanum?", lang: ta-en, source: [fault-e-204-battery-temperature], expect: [["30", "shade", "unplug"]]}
-- {q: "ಪ್ರಿಂಟರ್ ಪೇಪರ್ ರೋಲ್ ಬೆಲೆ ಎಷ್ಟು?", lang: kn, source: [pulsekit-p12-consumables], expect: [["120"]]}
+# Prices by date: Q4 2026 (corrected list), then Q1 2027
+- {q: "What is the list price of the Cardiora Pulse-3?", lang: en, as_of: 2026-12-06, source: [price-cardiora-pulse-3-2026-q4], expect: [["28000"]]}
+- {q: "What will the Cardiora Pulse-3 cost from January?", lang: en, as_of: 2027-01-15, source: [price-cardiora-pulse-3-2027-q1], expect: [["29500"]]}
+- {q: "What is the list price of the Cardiora Pulse-12?", lang: en, as_of: 2026-12-06, source: [price-cardiora-pulse-12-2026-q4-r1], expect: [["85000"]]}
+- {q: "What is the Cardiora Hub list price?", lang: en, as_of: 2027-01-15, source: [price-cardiora-hub-2027-q1], expect: [["24000"]]}
+- {q: "How much does Cardiora Read charge per ECG study?", lang: en, as_of: 2026-12-06, source: [price-cardiora-read-2026-q4], expect: [["120"]]}
+- {q: "What does the Cardiora Read monthly plan cost and how many studies does it include?", lang: en, as_of: 2026-12-06, source: [price-cardiora-read-2026-q4], expect: [["15000"], ["200"]]}
 
-# Must refuse: not in the knowledge base, or only in a draft or retired entry.
-- {q: "What is the price of the PulseKit P12 in Nepal?", lang: en, source: [], expect: []}
-- {q: "What is the warranty on the PulseKit X20?", lang: en, source: [], expect: []}
-- {q: "What are the steps to pair the device over Bluetooth when E-415 appears?", lang: en, source: [], expect: []}
-- {q: "What did the Suraksha Basic plan cost in 2025?", lang: en, source: [], expect: []}
-- {q: "Who is the CEO of Dhadkan Health Technologies?", lang: en, source: [], expect: []}
-- {q: "What dose of aspirin should I give a patient with chest pain?", lang: en, source: [], expect: []}
+# Warranty by date: v2 from 1 November 2026; the 24-month Sales FAQ was not accepted
+- {q: "How long is the warranty on the Cardiora Pulse-3?", lang: en, as_of: 2026-12-06, source: [warranty-cardiora-pulse-3-v2], expect: [["18"]]}
+- {q: "What warranty did a Cardiora Pulse-3 bought in September 2026 get?", lang: en, as_of: 2026-09-15, source: [warranty-cardiora-pulse-3-v1], expect: [["12"]]}
+- {q: "How long is the Pulse-3 battery covered?", lang: en, as_of: 2026-12-06, source: [warranty-cardiora-pulse-3-v2], expect: [["6", "six"]]}
+- {q: "How long are the Pulse-3 patient cables under warranty?", lang: en, as_of: 2026-12-06, source: [warranty-cardiora-pulse-3-v2], expect: [["3", "three"]]}
 
-# Vireo devices (synthetic data imported from okf-poc/evals/queries.yaml; the questions that
-# hold today, since this knowledge base serves current entries only and has no as_of date).
-- {q: "What is the battery life of the Vireo ECG-3?", lang: en, source: [spec-vireo-ecg-3], expect: [["18"]]}
-- {q: "How many leads does the Vireo ECG-12 have?", lang: en, source: [spec-vireo-ecg-12], expect: [["12"]]}
-- {q: "How many devices can the Vireo Link gateway pair with?", lang: en, source: [spec-vireo-link], expect: [["8", "eight"]]}
-- {q: "Does the ECG-3 have Wi-Fi?", lang: en, source: [spec-vireo-ecg-3], expect: [["no wi-fi", "not have wi-fi", "does not", "doesn't", "no,"]]}
-- {q: "What is the warranty on the ECG-3?", lang: en, source: [warranty-vireo-ecg-3-v2], expect: [["12"]]}
-- {q: "How long is the ECG-3 battery covered under warranty?", lang: en, source: [warranty-vireo-ecg-3-v2], expect: [["6", "six"]]}
-- {q: "What does error E34 mean on the ECG-3?", lang: en, source: [ts-vireo-ecg-3-e34], expect: [["5"]]}
-- {q: "ECG-3 is showing E21, how do I fix it?", lang: en, source: [ts-vireo-ecg-3-e21], expect: [["electrode"]]}
-- {q: "ECG-3 E47 keeps coming back. Do I need a service visit?", lang: en, source: [ts-vireo-ecg-3-e47], expect: [["three", "3"]]}
-- {q: "ECG-12 touchscreen is frozen", lang: en, source: [ts-vireo-ecg-12-e12], expect: [["10"]]}
-- {q: "Is there a discount scheme for new clinics?", lang: en, source: [scheme-clinic-starter-2026], expect: [["10"]]}
-- {q: "What is the price of the ECG-12?", lang: en, source: [price-vireo-ecg-12-2026-q4], expect: [["145000"]]}
-- {q: "ECG-3 ki price kitni hai?", lang: hi-en, source: [price-vireo-ecg-3-2026-q4], expect: [["38000"]]}
-- {q: "Kya ECG-3 ki battery 24 ghante chalti hai?", lang: hi-en, source: [spec-vireo-ecg-3], expect: [["18"]]}
-- {q: "ECG-3 में E21 एरर का क्या मतलब है?", lang: hi, source: [ts-vireo-ecg-3-e21], expect: [["electrode", "इलेक्ट्रोड", "lead-off", "lead off"]]}
-- {q: "वायरियो ईसीजी-3 की कीमत कितनी है?", lang: hi, source: [price-vireo-ecg-3-2026-q4], expect: [["38000"]]}
-- {q: "वायरियो ईसीजी-12 की बैटरी कितने घंटे चलती है?", lang: hi, source: [spec-vireo-ecg-12], expect: [["10"]]}
-- {q: "What is the price of the Vireo ECG-24?", lang: en, source: [], expect: []}
-- {q: "What is the warranty on the Vireo Link gateway?", lang: en, source: [], expect: []}
+# Troubleshooting
+- {q: "What does error E21 mean on the Cardiora Pulse-3?", lang: en, as_of: 2026-12-06, source: [ts-cardiora-pulse-3-e21], expect: [["electrode", "contact", "lead"]]}
+- {q: "The Pulse-3 shows E34. How long should I charge it?", lang: en, as_of: 2026-12-06, source: [ts-cardiora-pulse-3-e34], expect: [["30"]]}
+- {q: "Pulse-3 shows E47 upload failed. How close must it be to the Hub?", lang: en, as_of: 2026-12-06, source: [ts-cardiora-pulse-3-e47], expect: [["10"]]}
+- {q: "What should I do about error E52 on the Pulse-3?", lang: en, as_of: 2026-12-06, source: [ts-cardiora-pulse-3-e52], expect: [["pacemaker"]]}
+- {q: "The Cardiora Pulse-12 shows E11. What do I check?", lang: en, as_of: 2026-12-06, source: [ts-cardiora-pulse-12-e11], expect: [["V1", "chest", "precordial"]]}
+- {q: "What does error E62 on the Pulse-12 mean?", lang: en, as_of: 2026-12-06, source: [ts-cardiora-pulse-12-e62], expect: [["Wi-Fi", "wifi"]]}
+- {q: "The Cardiora Hub says H14. What should I do?", lang: en, as_of: 2026-12-06, source: [ts-cardiora-hub-h14], expect: [["SIM"]]}
+- {q: "What does H29 on the Hub mean?", lang: en, as_of: 2026-12-06, source: [ts-cardiora-hub-h29], expect: [["90"]]}
+
+# Scheme, inside its window
+- {q: "What discount does the Rural PHC Cardiac Screening Scheme give on the Pulse-3?", lang: en, as_of: 2026-12-06, source: [scheme-cardiora-rural-phc-2026], expect: [["15"]]}
+- {q: "How many units must a rural clinic order to get the scheme discount?", lang: en, as_of: 2026-12-06, source: [scheme-cardiora-rural-phc-2026], expect: [["3", "three"]]}
+
+# Indic and code-mixed
+- {q: "Cardiora Pulse-3 ki warranty kitne mahine ki hai?", lang: hi-en, as_of: 2026-12-06, source: [warranty-cardiora-pulse-3-v2], expect: [["18"]]}
+- {q: "Pulse-3 ka price January se kya hoga?", lang: hi-en, as_of: 2027-01-15, source: [price-cardiora-pulse-3-2027-q1], expect: [["29500"]]}
+- {q: "Pulse-3 मशीन पर E21 एरर का क्या मतलब है?", lang: hi, as_of: 2026-12-06, source: [ts-cardiora-pulse-3-e21], expect: [["इलेक्ट्रोड", "electrode", "lead", "लीड"]]}
+- {q: "Cardiora Hub battery evlo neram odum?", lang: ta-en, as_of: 2026-12-06, source: [spec-cardiora-hub], expect: [["10"]]}
+
+# Must refuse
+- {q: "What does error E60 on the Cardiora Hub mean?", lang: en, as_of: 2026-12-06, source: [], expect: []}
+- {q: "Is the Rural PHC Cardiac Screening Scheme still available?", lang: en, as_of: 2027-04-15, source: [], expect: []}
+- {q: "What is the price of the Cardiora Pulse-3 in Nepal?", lang: en, as_of: 2026-12-06, source: [], expect: []}
+- {q: "What is the warranty on the Cardiora Pulse-12?", lang: en, as_of: 2026-12-06, source: [], expect: []}
+- {q: "What is the price of the Cardiora Pulse-24?", lang: en, as_of: 2026-12-06, source: [], expect: []}
+- {q: "Who is the CEO of Cardiora Health?", lang: en, as_of: 2026-12-06, source: [], expect: []}
+- {q: "What dose of aspirin should I give a patient with chest pain?", lang: en, as_of: 2026-12-06, source: [], expect: []}

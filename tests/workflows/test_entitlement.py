@@ -10,7 +10,10 @@ import pytest
 from voice_agent.workflows.entitlement import Asset, add_months, check_entitlement, check_return
 from voice_agent.workflows.facts import load_facts
 
-FACTS = load_facts(Path(__file__).resolve().parents[2] / "knowledge")
+# The fixed sample knowledge (PulseKit and Vireo): its warranty v1 gives the battery no period
+# of its own, which the Cardiora policies never do. The served knowledge is checked below.
+FACTS = load_facts(Path(__file__).resolve().parents[1] / "fixtures" / "knowledge")
+REPO_FACTS = load_facts(Path(__file__).resolve().parents[2] / "knowledge")
 TODAY = date(2026, 12, 6)
 
 
@@ -260,3 +263,23 @@ def test_a_product_with_no_return_terms_on_record_is_refused_not_guessed() -> No
 
     assert decision.refused and decision.sources == []
     assert decision.reasons == ["no return terms are on record for this product"]
+
+
+@pytest.mark.parametrize(
+    ("invoice", "today", "in_warranty", "cited"),
+    [
+        # Bought on the last day of policy v1: 12 months, so out of warranty by mid-November 2027.
+        (date(2026, 10, 31), date(2027, 11, 15), False, "warranty-cardiora-pulse-3-v1@1.0.0"),
+        # Bought on the first day of policy v2: 18 months, so still covered.
+        (date(2026, 11, 1), date(2027, 11, 15), True, "warranty-cardiora-pulse-3-v2@1.0.0"),
+    ],
+)
+def test_the_served_cardiora_warranty_follows_the_invoice_date(
+    invoice: date, today: date, in_warranty: bool, cited: str
+) -> None:
+    device = asset(model="cardiora-pulse-3", invoice_date=invoice, delivery_date=invoice)
+
+    result = check_entitlement(device, REPO_FACTS, today=today)
+
+    assert result.in_warranty is in_warranty
+    assert [source.cite for source in result.sources] == [cited]

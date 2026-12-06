@@ -195,12 +195,12 @@ async def test_repository_price_question_gets_next_quarters_price_as_a_notice(tm
     # Lexical scores are lower than Gemini's, hence the lower bar.
     answerer = GroundedAnswerer(kb, model, min_score=0.2, today=lambda: TODAY)
 
-    await answerer.answer("Vireo ECG-3 list price", language="en", session_id="s1")
+    await answerer.answer("Cardiora Pulse-3 list price", language="en", session_id="s1")
 
     headers = [line for line in model.prompts[0].splitlines() if line.startswith("[P")]
-    assert headers[0].startswith("[P1] Vireo ECG-3 list price 2026 Q4")
+    assert headers[0].startswith("[P1] Cardiora Pulse-3 list price 2026 Q4")
     assert headers[0].endswith("in force until 31 December 2026)")
-    upcoming = [line for line in headers if "Vireo ECG-3 list price 2027 Q1" in line]
+    upcoming = [line for line in headers if "Cardiora Pulse-3 list price 2027 Q1" in line]
     assert len(upcoming) == 1
     assert upcoming[0].endswith(
         "NOT IN FORCE on 6 December 2026: applies only from 1 January 2027)"
@@ -448,14 +448,14 @@ def test_number_guard_does_not_refuse_the_expected_answer_to_any_eval_question()
                         if len(case["source"]) == 1:
                             assert missing == set(), (case["q"], entry_id, form)
                         checked += 1
-    assert len(cases) >= 40 and checked >= 50
+    assert len(cases) >= 30 and checked >= 35, (len(cases), checked)
 
 
 def test_number_guard_passes_every_line_of_every_real_entry_quoted_back():
     """An answer that only repeats its source can never be refused, whatever the entry
     writes: prices, dates, fault codes, version strings, ranges, phone numbers."""
     passages = _real_passages()
-    assert len(passages) >= 30
+    assert len(passages) >= 20
     for entry_id, passage in passages.items():
         for line in passage.text.splitlines():
             assert unsupported_numbers(line, {"P1": passage}, TODAY) == set(), (entry_id, line)

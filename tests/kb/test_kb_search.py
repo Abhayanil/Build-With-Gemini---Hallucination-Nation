@@ -437,16 +437,23 @@ def test_search_serves_only_entries_in_force_on_the_day(
     assert kb.search("quokka", category="pricing", as_of=date(2027, 1, 1)) == []
 
 
-def test_repository_knowledge_never_serves_an_expired_or_future_entry(sample_kb) -> None:
+def test_repository_knowledge_never_serves_an_expired_or_future_entry(repo_kb) -> None:
     def price_entries(day: str) -> set[str]:
-        hits = sample_kb.search("Vireo ECG-3 list price", top_k=50, as_of=date.fromisoformat(day))
-        return {hit.entry_id for hit in hits if hit.entry_id.startswith("price-vireo-ecg-3")}
+        hits = repo_kb.search(
+            "Cardiora Pulse-3 list price", top_k=50, as_of=date.fromisoformat(day)
+        )
+        return {hit.entry_id for hit in hits if hit.entry_id.startswith("price-cardiora-pulse-3")}
 
-    assert price_entries("2026-12-06") == {"price-vireo-ecg-3-2026-q4"}
-    assert price_entries("2027-01-15") == {"price-vireo-ecg-3-2027-q1"}
-    # The warranty that was replaced on 1 October 2026 is no longer served.
-    warranties = sample_kb.search("Vireo ECG-3 warranty", top_k=50, as_of=date(2026, 12, 6))
-    assert "warranty-vireo-ecg-3-v1" not in {hit.entry_id for hit in warranties}
+    assert price_entries("2026-12-06") == {"price-cardiora-pulse-3-2026-q4"}
+    assert price_entries("2027-01-15") == {"price-cardiora-pulse-3-2027-q1"}
+    # The warranty that was replaced on 1 November 2026 is no longer served.
+    warranties = repo_kb.search("Cardiora Pulse-3 warranty", top_k=50, as_of=date(2026, 12, 6))
+    assert "warranty-cardiora-pulse-3-v1" not in {hit.entry_id for hit in warranties}
+    # The Pulse-12 price with the typo was corrected, so it is never served.
+    for day in ("2026-10-15", "2026-12-06"):
+        hits = repo_kb.search("Cardiora Pulse-12 price", top_k=50, as_of=date.fromisoformat(day))
+        assert "price-cardiora-pulse-12-2026-q4" not in {hit.entry_id for hit in hits}
+        assert all("185000" not in hit.text for hit in hits)
 
 
 def test_results_carry_the_effective_window(
@@ -526,12 +533,14 @@ def test_results_carry_the_entrys_typed_facts(
         assert all(hit.fact_units == {"list_price_inr": "INR"} for hit in hits if hit.facts)
 
 
-def test_repository_price_entry_is_found_with_its_exact_price(sample_kb) -> None:
-    (top, *_rest) = sample_kb.search("Vireo ECG-3 list price", top_k=1, as_of=date(2026, 12, 6))
+def test_repository_price_entry_is_found_with_its_exact_price(repo_kb) -> None:
+    (top, *_rest) = repo_kb.search("Cardiora Pulse-3 list price", top_k=1, as_of=date(2026, 12, 6))
 
-    assert top.entry_id == "price-vireo-ecg-3-2026-q4"
-    assert top.facts == {"list_price_inr": 38000} and top.fact_units == {"list_price_inr": "INR"}
-    # An entry written by the team has no typed facts, and that is not an error.
+    assert top.entry_id == "price-cardiora-pulse-3-2026-q4"
+    assert top.facts == {"list_price_inr": 28000} and top.fact_units == {"list_price_inr": "INR"}
+
+
+def test_an_entry_written_by_hand_has_no_typed_facts_and_that_is_fine(sample_kb) -> None:
     (team, *_rest) = sample_kb.search("PulseKit P12 with printer list price", top_k=1)
     assert team.entry_id == "device-pricing" and team.facts == {}
 
@@ -573,21 +582,22 @@ def test_facts_that_are_not_a_mapping_are_reported_not_loaded(
     assert len(errors) == 1 and "bad.md: facts" in errors[0]
 
 
-def test_eval_questions_still_find_their_source_entry(sample_kb) -> None:
+def test_eval_questions_still_find_their_source_entry(repo_kb) -> None:
     """A guard on what the sync writes into entry bodies (the "About:" line, the Facts
-    section): with the offline embedder, 39 of the 41 answerable questions in
-    evals/questions.yaml had an accepted source in the top four entries before those
-    lines were added, 34 of them in first place. Says nothing about Gemini embeddings."""
+    section): with the offline embedder, most answerable questions in evals/questions.yaml
+    find an accepted source in the top four entries on the day they are asked. Says
+    nothing about Gemini embeddings."""
     import yaml
 
     file = REPO_KNOWLEDGE.parent / "evals" / "questions.yaml"
     cases = [case for case in yaml.safe_load(file.read_text(encoding="utf-8")) if case["source"]]
     found = first = 0
     for case in cases:
-        hits = sample_kb.search(case["q"], top_k=4, whole_entries=True, as_of=date(2026, 12, 6))
+        as_of = date.fromisoformat(str(case.get("as_of", "2026-12-06")))
+        hits = repo_kb.search(case["q"], top_k=4, whole_entries=True, as_of=as_of)
         ids = [hit.entry_id for hit in hits]
         found += any(entry_id in case["source"] for entry_id in ids)
         first += bool(ids) and ids[0] in case["source"]
 
-    assert len(cases) == 41
-    assert (found, first) >= (39, 34)
+    assert len(cases) == 32
+    assert (found, first) >= (28, 24), (found, first)

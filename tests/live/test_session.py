@@ -1302,7 +1302,7 @@ def test_vocabulary_file_is_read_without_comments_blanks_or_repeats(tmp_path: Pa
 
 def test_the_generated_vocabulary_of_this_repository_loads():
     terms = load_vocabulary(Path(__file__).resolve().parents[2] / "knowledge")
-    assert "E-204" in terms and not any(term.startswith("#") for term in terms)
+    assert "E21" in terms and not any(term.startswith("#") for term in terms)
 
 
 async def test_hints_reach_the_live_session_only_when_the_setting_is_on(tmp_path: Path):

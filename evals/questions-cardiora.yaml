@@ -1,4 +1,8 @@
 # Question set for the Cardiora test flow (docs/test-plan-cardiora.md, Track C).
+# NOTE: these values belong to the ready-made entries in okf-poc/inbox/test-flows, run on a
+# throwaway worktree. The knowledge the agent serves on main (okf-poc/kb, from the raw
+# documents in okf-poc/inbox/cardiora) has different figures; its questions are in
+# evals/questions.yaml.
 # Run after okf-poc/inbox/test-flows/ 01-08 and 10-11 are approved, 12 is merged as a draft only
 # (not approved) and 09 is rejected, then: scripts/sync_okf.py, scripts/build_index.py.
 #   uv run python scripts/run_eval.py --questions evals/questions-cardiora.yaml

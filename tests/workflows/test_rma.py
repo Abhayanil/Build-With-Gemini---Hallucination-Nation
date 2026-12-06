@@ -102,7 +102,7 @@ def test_a_dead_on_arrival_replacement_needs_the_box_question_answered(rig: Rig)
             {"serial": SUBSIDY, "reason": "unwanted", "sealed_box": True},
             "subsidy devices can be replaced if faulty, not refunded",
         ),
-        ({"serial": "VE3-100388", "reason": "doa"}, "no return terms are on record"),
+        ({"serial": "CP3-100388", "reason": "doa"}, "no return terms are on record"),
     ],
 )
 def test_a_return_the_policy_does_not_allow_is_refused_with_the_reason(
@@ -126,7 +126,7 @@ def test_a_refusal_with_no_terms_on_record_cites_nothing_and_others_cite_the_pol
     (event,) = rig.engine.audit.events(late["plan_id"])
 
     assert event["kb_sources"] == ["return-and-replacement-policy@1.2.0"]
-    assert propose(rig, {"serial": "VE3-100388", "reason": "doa"})["sources"] == []
+    assert propose(rig, {"serial": "CP3-100388", "reason": "doa"})["sources"] == []
 
 
 def test_a_refused_plan_can_be_corrected_and_then_goes_ahead(rig: Rig) -> None:

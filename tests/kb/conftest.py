@@ -8,6 +8,10 @@ import pytest
 from voice_agent.kb import HashingEmbedder, LocalKnowledgeBase
 
 REPO_KNOWLEDGE = Path(__file__).resolve().parents[2] / "knowledge"
+# The PulseKit and Vireo knowledge the agent served before it moved to Cardiora Health
+# (2026-12-06), kept as a fixed sample: it covers every source type (document, ticket,
+# wiki, chat), drafts and retired entries, which the search tests rely on.
+SAMPLE_KNOWLEDGE = Path(__file__).resolve().parents[1] / "fixtures" / "knowledge"
 
 WriteEntry = Callable[..., Path]
 
@@ -55,7 +59,15 @@ def write_entry(knowledge_dir: Path) -> WriteEntry:
 
 @pytest.fixture(scope="module")
 def sample_kb(tmp_path_factory: pytest.TempPathFactory) -> LocalKnowledgeBase:
-    """The repository's sample entries, indexed offline into a temporary data directory."""
+    """The fixed sample entries, indexed offline into a temporary data directory."""
+    kb = LocalKnowledgeBase(SAMPLE_KNOWLEDGE, tmp_path_factory.mktemp("data"), HashingEmbedder())
+    kb.rebuild_index()
+    return kb
+
+
+@pytest.fixture(scope="module")
+def repo_kb(tmp_path_factory: pytest.TempPathFactory) -> LocalKnowledgeBase:
+    """The knowledge the agent serves (knowledge/), indexed offline."""
     kb = LocalKnowledgeBase(REPO_KNOWLEDGE, tmp_path_factory.mktemp("data"), HashingEmbedder())
     kb.rebuild_index()
     return kb

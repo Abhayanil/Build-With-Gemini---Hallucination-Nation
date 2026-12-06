@@ -20,7 +20,7 @@ from voice_agent.workflows.facts import compact
 
 # Serial formats per product line: a model prefix and six digits, written "P12-483901".
 # These formats belong to the mock asset register; a real one would supply its own.
-SERIAL_PREFIXES = ("P12", "VE12", "VE3", "VL")
+SERIAL_PREFIXES = ("P12", "CP3", "CP12", "CH")  # PulseKit P12; Cardiora Pulse-3, Pulse-12, Hub
 SERIAL_DIGITS = 6
 _SERIAL = re.compile(rf"^({'|'.join(SERIAL_PREFIXES)})(\d{{{SERIAL_DIGITS}}})$")
 SERIAL_HINT = "A serial is a model prefix and six digits, for example P12-483901."

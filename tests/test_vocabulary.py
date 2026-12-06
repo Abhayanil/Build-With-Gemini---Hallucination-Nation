@@ -50,7 +50,7 @@ def test_the_repository_vocabulary_is_in_step() -> None:
         "run: uv run python scripts/build_vocabulary.py"
     )
     # The names a recogniser has never heard are there, written as the entries write them.
-    assert {"Vireo ECG-3", "ECG-12", "E21", "PulseKit P12", "Suraksha"} <= set(
+    assert {"Cardiora Pulse-3", "Cardiora Pulse-12", "Cardiora Hub", "E21", "H14"} <= set(
         build_vocabulary.load(target)
     )
 

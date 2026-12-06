@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from conftest import REPO_KNOWLEDGE, WriteEntry
+from conftest import REPO_KNOWLEDGE, SAMPLE_KNOWLEDGE, WriteEntry
 
 from voice_agent.contracts import EntryStatus
 from voice_agent.kb import chunk_entry, load_entries
@@ -112,8 +112,15 @@ def test_body_without_headings_is_one_chunk(knowledge_dir: Path, write_entry: Wr
     assert [chunk.text for chunk in chunk_entry(entry)] == ["# Title of flat\n\nOnly a paragraph."]
 
 
-def test_sample_knowledge_is_valid() -> None:
+def test_repository_knowledge_is_valid() -> None:
     entries, errors = load_entries(REPO_KNOWLEDGE)
+
+    assert errors == []
+    assert sum(entry.status == EntryStatus.APPROVED for entry in entries) >= 20
+
+
+def test_sample_knowledge_is_valid() -> None:
+    entries, errors = load_entries(SAMPLE_KNOWLEDGE)
 
     assert errors == []
     statuses = [entry.status for entry in entries]

@@ -11,11 +11,14 @@ from voice_agent.workflows.facts import COMPILED_FILE, SEED_FILE, load_facts
 
 ROOT = Path(__file__).resolve().parents[2]
 KNOWLEDGE = ROOT / "knowledge"
+# The PulseKit entries the seed mirrors are no longer served (the agent moved to Cardiora
+# Health on 2026-12-06); they are kept in the fixed sample knowledge.
+SAMPLE_KNOWLEDGE = ROOT / "tests" / "fixtures" / "knowledge"
 
 
 def test_every_seed_record_mirrors_an_entry_at_the_same_version() -> None:
     """Fails when a hand-written entry changes and the seed was not updated with it."""
-    entries, errors = load_entries(KNOWLEDGE)
+    entries, errors = load_entries(SAMPLE_KNOWLEDGE)
     assert errors == []
     by_id = {entry.id: entry for entry in entries}
 
@@ -44,13 +47,16 @@ def test_no_seed_record_duplicates_an_okf_entry() -> None:
 def test_warranty_terms_follow_the_invoice_date_across_a_policy_change() -> None:
     facts = load_facts(KNOWLEDGE)
 
-    before = facts.terms("warranty", "vireo-ecg-3", date(2026, 9, 30))
-    after = facts.terms("warranty", "vireo-ecg-3", date(2026, 10, 1))
+    before = facts.terms("warranty", "cardiora-pulse-3", date(2026, 10, 31))
+    after = facts.terms("warranty", "cardiora-pulse-3", date(2026, 11, 1))
 
-    assert (before.entry_id, before.facts["warranty_months"]) == ("warranty-vireo-ecg-3-v1", 24)
-    assert (after.entry_id, after.facts["warranty_months"]) == ("warranty-vireo-ecg-3-v2", 12)
-    assert after.source.cite == "warranty-vireo-ecg-3-v2@1.0.0"
-    assert facts.terms("warranty", "vireo-ecg-3", date(2024, 12, 31)) is None
+    assert (before.entry_id, before.facts["warranty_months"]) == (
+        "warranty-cardiora-pulse-3-v1",
+        12,
+    )
+    assert (after.entry_id, after.facts["warranty_months"]) == ("warranty-cardiora-pulse-3-v2", 18)
+    assert after.source.cite == "warranty-cardiora-pulse-3-v2@1.0.0"
+    assert facts.terms("warranty", "cardiora-pulse-3", date(2025, 12, 31)) is None
 
 
 def test_service_plan_terms_follow_the_plan_start_date() -> None:
@@ -69,7 +75,19 @@ def test_fault_codes_and_part_prices_come_from_both_files() -> None:
     today = date(2026, 12, 6)
 
     codes = facts.fault_codes(today)
-    assert {"E-101", "E-204", "E-310", "E21", "E34", "E47", "E12"} <= set(codes)
+    assert {
+        "E-101",
+        "E-204",
+        "E-310",
+        "E21",
+        "E34",
+        "E47",
+        "E52",
+        "E11",
+        "E62",
+        "H14",
+        "H29",
+    } <= set(codes)
     assert "E-415" not in codes  # its entry is still a draft
     record, price = facts.parts(today)["BP-52"]
     assert (record.entry_id, price) == ("pulsekit-p12-consumables", 2900)
