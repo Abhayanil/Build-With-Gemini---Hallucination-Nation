@@ -74,6 +74,9 @@ def test_a_page_without_the_expected_markers_is_shown_unchanged() -> None:
 def test_intake_and_voice_app_keep_their_own_health_routes(client: TestClient) -> None:
     assert "gemini_configured" in client.get("/api/health").json()
     assert "kb_entries" in client.get("/intake/api/health").json()
+    # The page's knowledge search and submission status resolve under the mount too.
+    assert client.get("/intake/search?q=price").json()["hits"] == []
+    assert client.get("/intake/api/submissions?n=1").json() == {"github": False, "submissions": []}
     # The voice client is still served at the root.
     assert "Bolo" in client.get("/").text
 
