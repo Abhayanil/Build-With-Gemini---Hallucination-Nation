@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bolo LinkedIn carousel</title>
+<!-- Seven slides, 1080 x 1350. Open with ?s=1 ... ?s=7 to show one slide; render.sh makes the PNGs. -->
+<style>
+@font-face { font-family: "Anek"; src: url("../../../web/fonts/anek-latin.woff2") format("woff2"); font-weight: 100 800; }
+@font-face { font-family: "Anek"; src: url("../../../web/fonts/anek-bangla.woff2") format("woff2"); font-weight: 100 800; unicode-range: U+0980-09FF; }
+:root {
+  --bg: #f5f2ea; --surface: #fffdf8; --border: #dcd6c6; --text: #16211d; --muted: #5a665f;
+  --accent: #0a6b5c; --accent-soft: #d9ece5; --deep: #0c2a25; --warn-bg: #fdf0cf; --warn: #7a4b00;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #888; font-family: "Anek", sans-serif; color: var(--text); }
+.slide {
+  width: 1080px; height: 1350px; background: var(--bg); position: relative; overflow: hidden;
+  padding: 76px 84px 84px; display: flex; flex-direction: column; margin: 0 auto 40px;
+}
+body.single { background: var(--bg); }
+body.single .slide { display: none; margin: 0; }
+body.single .slide.on { display: flex; }
+.top { display: flex; align-items: center; justify-content: space-between; font-size: 30px; font-weight: 600; }
+.brand { display: flex; align-items: center; gap: 16px; }
+.mark { width: 52px; height: 52px; }
+.mark rect { fill: var(--accent); }
+.mark path { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.count { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.foot { margin-top: auto; display: flex; justify-content: space-between; align-items: center; font-size: 26px; color: var(--muted); }
+.arrow { width: 64px; height: 64px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; }
+.arrow svg { width: 30px; height: 30px; stroke: #fff; fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+h1 { font-weight: 700; line-height: 1.04; letter-spacing: -0.02em; text-wrap: balance; }
+p { text-wrap: pretty; }
+.body { margin-top: 64px; display: flex; flex-direction: column; }
+.note { font-size: 24px; color: var(--muted); margin-top: 18px; }
+.shot { border-radius: 22px; border: 2px solid var(--border); background: var(--bg); overflow: hidden; box-shadow: 0 18px 50px rgba(22,33,29,.12); }
+.shot img { display: block; width: 100%; }
+em { font-style: normal; color: var(--accent); }
+
+/* dark slides */
+.dark { background: var(--deep); color: #f3f1e8; }
+.dark .count, .dark .foot { color: #9fbdb4; }
+.dark .mark rect { fill: #5ccdb6; } .dark .mark path { stroke: var(--deep); }
+.dark .arrow { background: #5ccdb6; } .dark .arrow svg { stroke: var(--deep); }
+.dark em { color: #5ccdb6; }
+.dark .note { color: #9fbdb4; }
+.dark .shot { border-color: #2c4a43; box-shadow: none; }
+
+/* 1 */
+.s1 h1 { font-size: 104px; }
+.s1 .shot { margin-top: 70px; }
+/* 2 */
+.s2 h1 { font-size: 92px; }
+.s2 .lead { font-size: 50px; line-height: 1.22; margin-top: 36px; font-weight: 500; max-width: 560px; }
+.s2 .phone { position: absolute; right: 70px; bottom: -40px; width: 370px; border-radius: 44px 44px 0 0; border: 10px solid var(--text); border-bottom: 0; overflow: hidden; background: var(--bg); }
+.s2 .phone img { display: block; width: 100%; }
+.s2 .body { max-width: 540px; }
+/* 3 */
+.s3 h1 { font-size: 76px; }
+.rows { margin-top: 44px; display: flex; flex-direction: column; gap: 20px; }
+.row { background: var(--surface); border: 2px solid var(--border); border-radius: 24px; padding: 30px 36px; }
+.row b { display: block; font-size: 32px; font-weight: 600; color: var(--accent); margin-bottom: 6px; }
+.row span { font-size: 50px; font-weight: 600; line-height: 1.12; }
+.s3 .close { font-size: 76px; font-weight: 700; margin-top: 44px; letter-spacing: -0.02em; }
+/* 4 */
+.s4 h1 { font-size: 76px; }
+.nums { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 48px; }
+.num { background: var(--surface); border: 2px solid var(--border); border-radius: 28px; padding: 30px 40px 36px; }
+.num strong { display: block; font-size: 220px; line-height: .95; font-weight: 700; letter-spacing: -0.04em; color: var(--accent); }
+.num span { font-size: 46px; font-weight: 600; }
+.s4 .lead { font-size: 52px; line-height: 1.2; font-weight: 500; margin-top: 48px; }
+/* 5 */
+.s5 h1 { font-size: 84px; }
+.s5 .lead { font-size: 48px; line-height: 1.24; font-weight: 500; margin-top: 30px; }
+.s5 .lead + .lead { margin-top: 22px; }
+.commit { margin-top: 44px; background: var(--deep); color: #dfe9e4; border-radius: 24px; padding: 34px 38px; font-size: 27px; line-height: 1.45; }
+.commit .id { font-family: ui-monospace, Menlo, monospace; font-size: 22px; color: #5ccdb6; margin-bottom: 12px; display: block; }
+.commit b { color: #fff; font-weight: 600; display: block; margin-bottom: 10px; font-size: 30px; }
+/* 6 */
+.s6 h1 { font-size: 76px; }
+.names { margin-top: 26px; font-size: 62px; font-weight: 600; line-height: 1.16; }
+.stat { margin-top: 44px; background: var(--accent-soft); border-radius: 28px; padding: 34px 40px; font-size: 48px; font-weight: 500; line-height: 1.18; }
+.stat strong { font-weight: 700; color: var(--accent); }
+.s6 .lead { margin-top: 44px; font-size: 54px; font-weight: 600; line-height: 1.16; }
+/* 7 */
+.s7 h1 { font-size: 104px; margin-top: 150px; }
+.s7 .note { font-size: 34px; margin-top: 56px; }
+
+/* review pass: fill the frame */
+.s3 .body, .s4 .body, .s5 .body, .s6 .body { flex: 1; justify-content: center; margin-top: 0; padding-bottom: 30px; }
+.s3 h1 { font-size: 88px; } .row { padding: 36px 40px; } .row b { font-size: 36px; } .row span { font-size: 58px; } .s3 .close { font-size: 96px; }
+.s4 h1 { font-size: 92px; } .num strong { font-size: 280px; } .num span { font-size: 54px; } .s4 .lead { font-size: 62px; margin-top: 60px; }
+.s5 h1 { font-size: 100px; } .s5 .lead { font-size: 56px; margin-top: 36px; } .commit { margin-top: 56px; font-size: 30px; padding: 40px 44px; } .commit b { font-size: 34px; } .commit .id { font-size: 25px; }
+.s6 h1 { font-size: 92px; } .names { font-size: 76px; } .stat { font-size: 58px; margin-top: 56px; } .s6 .lead { font-size: 62px; margin-top: 56px; }
+.s2 h1 { font-size: 104px; } .s2 .lead { font-size: 54px; max-width: 500px; } .s2 .body { max-width: 100%; } .s2 .phone { width: 440px; right: 60px; bottom: -60px; }
+.s7 h1 { font-size: 100px; margin-top: 130px; } .s7 em { white-space: nowrap; }
+.s3 h1 { font-size: 80px; } .row { padding: 30px 40px; } .row span { font-size: 54px; } .s3 .close { font-size: 86px; margin-top: 40px; }
+</style>
+</head>
+<body>
+
+<!-- Shared pieces are repeated per slide so each slide stands alone. -->
+
+<section class="slide dark s1" data-n="1">
+  <div class="top"><div class="brand"><svg class="mark" viewBox="0 0 32 32"><rect width="32" height="32" rx="9"/><path d="M5 17h6l2.5-6 4 12 3-9 1.5 3H27"/></svg>Bolo</div><div class="count">1 / 7</div></div>
+  <div class="body">
+    <h1>We asked our voice agent 7 questions it had no answer for. <em>It refused all 7.</em></h1>
+    <div class="shot"><img src="assets/refuse.png" alt="Bolo answering that it does not know the price of a product that is not in its knowledge base"></div>
+    <div class="note">From the app, typed question.</div>
+  </div>
+  <div class="foot"><span>Team Hallucination Nation · Build with Gemini prototype</span><div class="arrow"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div></div>
+</section>
+
+<section class="slide s2" data-n="2">
+  <div class="top"><div class="brand"><svg class="mark" viewBox="0 0 32 32"><rect width="32" height="32" rx="9"/><path d="M5 17h6l2.5-6 4 12 3-9 1.5 3H27"/></svg>Bolo</div><div class="count">2 / 7</div></div>
+  <div class="body">
+    <h1>Bolo means <em>“speak”</em> in Hindi.</h1>
+    <p class="lead">Ask out loud in any of 8 languages.</p>
+    <p class="lead">It answers out loud, in yours, only from documents a person approved.</p>
+  </div>
+  <div class="phone"><img src="assets/phone.png" alt="Bolo on a phone: the start screen with sample questions"></div>
+  <div class="foot"><span>Team Hallucination Nation</span></div>
+</section>
+
+<section class="slide s3" data-n="3">
+  <div class="top"><div class="brand"><svg class="mark" viewBox="0 0 32 32"><rect width="32" height="32" rx="9"/><path d="M5 17h6l2.5-6 4 12 3-9 1.5 3H27"/></svg>Bolo</div><div class="count">3 / 7</div></div>
+  <div class="body">
+    <h1>Three Gemini models on Vertex AI.</h1>
+    <div class="rows">
+      <div class="row"><b>Gemini 3.8 Live</b><span>listens and speaks.</span></div>
+      <div class="row"><b>3.5 Flash</b><span>drafts the answer from approved entries.</span></div>
+      <div class="row"><b>3.5 Flash-Lite</b><span>checks the draft.</span></div>
+    </div>
+    <p class="close">No pass, <em>no answer.</em></p>
+  </div>
+  <div class="foot"><span>Team Hallucination Nation · Build with Gemini prototype</span><div class="arrow"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div></div>
+</section>
+
+<section class="slide s4" data-n="4">
+  <div class="top"><div class="brand"><svg class="mark" viewBox="0 0 32 32"><rect width="32" height="32" rx="9"/><path d="M5 17h6l2.5-6 4 12 3-9 1.5 3H27"/></svg>Bolo</div><div class="count">4 / 7</div></div>
+  <div class="body">
+    <h1>39 test questions, typed.</h1>
+    <div class="nums">
+      <div class="num"><strong>36</strong><span>right.</span></div>
+      <div class="num"><strong>0</strong><span>wrong answers.</span></div>
+    </div>
+    <p class="lead">Two of the three misses were Bolo refusing a question it could have answered.</p>
+  </div>
+  <div class="foot"><span>Team Hallucination Nation · Build with Gemini prototype</span><div class="arrow"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div></div>
+</section>
+
+<section class="slide s5" data-n="5">
+  <div class="top"><div class="brand"><svg class="mark" viewBox="0 0 32 32"><rect width="32" height="32" rx="9"/><path d="M5 17h6l2.5-6 4 12 3-9 1.5 3H27"/></svg>Bolo</div><div class="count">5 / 7</div></div>
+  <div class="body">
+    <h1>What broke: <em>the yes-check.</em></h1>
+    <p class="lead">“Sahi hai kya?” (is that right?) counted as a yes. So did “theek hai” followed by “nahi”.</p>
+    <p class="lead"><strong>A question is never a yes now.</strong></p>
+    <div class="commit">
+      <span class="id">commit 6b5dce7</span>
+      <b>Stop questions and negations passing as a spoken yes</b>
+      The confirmation gate treated "sahi hai kya?", "is that correct?" and "ঠিক নেই" as agreement, matched phrases inside longer words ("kar doge"), and glued separate replies together ("theek hai" + "nahi").
+    </div>
+  </div>
+  <div class="foot"><span>Team Hallucination Nation · Build with Gemini prototype</span><div class="arrow"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div></div>
+</section>
+
+<section class="slide s6" data-n="6">
+  <div class="top"><div class="brand"><svg class="mark" viewBox="0 0 32 32"><rect width="32" height="32" rx="9"/><path d="M5 17h6l2.5-6 4 12 3-9 1.5 3H27"/></svg>Bolo</div><div class="count">6 / 7</div></div>
+  <div class="body">
+    <h1>Three of us:</h1>
+    <p class="names">Sunil Morries J,<br>Abhay P A,<br>Adarsh Jayaraj.</p>
+    <p class="stat">Claude Code co-authored <strong>130 of our 151 commits.</strong></p>
+    <p class="lead">We set the rules: approved sources only, no action without a yes.</p>
+  </div>
+  <div class="foot"><span>Team Hallucination Nation · Build with Gemini prototype</span><div class="arrow"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div></div>
+</section>
+
+<section class="slide dark s7" data-n="7">
+  <div class="top"><div class="brand"><svg class="mark" viewBox="0 0 32 32"><rect width="32" height="32" rx="9"/><path d="M5 17h6l2.5-6 4 12 3-9 1.5 3H27"/></svg>Bolo</div><div class="count">7 / 7</div></div>
+  <div class="body">
+    <h1>In your field, where would you rather hear <em>“I don’t know”</em> than a confident guess?</h1>
+    <p class="note">Tell us in the comments.</p>
+  </div>
+  <div class="foot"><span>Team Hallucination Nation · Build with Gemini prototype</span></div>
+</section>
+
+<script>
+  const n = new URLSearchParams(location.search).get("s");
+  if (n) {
+    document.body.classList.add("single");
+    document.querySelector(`.slide[data-n="${n}"]`)?.classList.add("on");
+  }
+</script>
+</body>
+</html>
