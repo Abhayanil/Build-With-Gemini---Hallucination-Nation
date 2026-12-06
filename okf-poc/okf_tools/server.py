@@ -14,11 +14,12 @@ from collections import OrderedDict
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 
 from okf_tools import github_pr, llm
 from okf_tools.intake import Intake, pr_body, run_intake
-from okf_tools.structurer import MIME, StructurerError
+from okf_tools.structurer import MIME, LLMError, StructurerError
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_BYTES = 5 * 1024 * 1024
@@ -29,7 +30,10 @@ def _load_dotenv(path: Path) -> None:
         for line in path.read_text().splitlines():
             if "=" in line and not line.lstrip().startswith("#"):
                 k, v = line.split("=", 1)
-                os.environ.setdefault(k.strip(), v.strip())
+                v = v.strip()
+                if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+                    v = v[1:-1]
+                os.environ.setdefault(k.strip(), v)
 
 
 _load_dotenv(ROOT / ".env")
@@ -75,8 +79,10 @@ async def intake(file: UploadFile = File(...), requester: str = Form("")) -> dic
         if not llm.configured():
             raise HTTPException(503, "Gemini is not configured on the server (GEMINI_API_KEY or Vertex AI)")
         app.state.llm = llm.gemini()
-    try:
-        it = run_intake(data, name, _kb_dir(), app.state.llm)
+    try:  # the Gemini call blocks; keep the event loop free for other users
+        it = await run_in_threadpool(run_intake, data, name, _kb_dir(), app.state.llm)
+    except LLMError:
+        raise HTTPException(502, "Gemini is busy or unreachable. Try again in a minute.")
     except StructurerError as e:
         raise HTTPException(422, f"Could not turn the document into valid entries. {e}")
     iid = uuid.uuid4().hex

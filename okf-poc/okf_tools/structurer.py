@@ -13,6 +13,7 @@ import argparse
 import json
 import re
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -27,7 +28,29 @@ MIME = {".pdf": "application/pdf", ".md": "text/markdown", ".txt": "text/plain"}
 
 
 class StructurerError(Exception):
-    pass
+    """The model kept returning output that is not valid entries."""
+
+
+class LLMError(StructurerError):
+    """The model could not be reached (rate limit, network, auth)."""
+
+
+_sleep = time.sleep  # tests replace this
+_BACKOFF = (1, 2)
+_PERMANENT = {400, 401, 403, 404}
+
+
+def _call(llm: LLM, *args) -> str:
+    """Call the model, retrying transient failures (429, 5xx, timeouts) with backoff."""
+    for delay in (*_BACKOFF, None):
+        try:
+            return llm(*args)
+        except Exception as e:  # SDK errors vary; anything raised by the call itself
+            code = getattr(e, "code", None)
+            if code in _PERMANENT or delay is None:
+                raise LLMError(f"Gemini request failed ({code or type(e).__name__})") from e
+            _sleep(delay)
+    raise AssertionError("unreachable")
 
 
 @dataclass
@@ -82,9 +105,14 @@ def unsupported_facts(entry: Entry, source_text: str) -> list[str]:
 def _parse(raw: str, doc: str, warnings: list[str]) -> list[Entry]:
     m = re.search(r"\{.*\}", raw, re.S)  # tolerate ```json fences
     data = json.loads(m.group(0) if m else raw)
-    items = data["entries"] if isinstance(data, dict) else data
+    items = data.get("entries") if isinstance(data, dict) else data
+    if not isinstance(items, list):
+        raise ValueError('expected {"entries": [...]}')
     entries, errors = [], []
     for i, item in enumerate(items):
+        if not isinstance(item, dict):
+            errors.append(f"entry {i}: expected an object, got {type(item).__name__}")
+            continue
         status = str(item.pop("status", "draft") or "draft").lower()
         approver = item.pop("approved_by", None)
         if status != "draft" or approver:
@@ -112,10 +140,10 @@ def structure(document: bytes, doc_path: str, llm: LLM, existing: list[Entry] | 
     feedback, last_err = "", ""
     for _ in range(MAX_ATTEMPTS):
         warnings: list[str] = []
-        raw = llm(PROMPT, prompt + feedback, document, mime)
+        raw = _call(llm, PROMPT, prompt + feedback, document, mime)
         try:
             entries = _parse(raw, doc_path, warnings)
-        except (ValueError, KeyError, TypeError) as e:  # JSONDecodeError is a ValueError
+        except (ValueError, KeyError, TypeError, AttributeError) as e:  # JSONDecodeError is a ValueError
             last_err = str(e)[:4000]
             feedback = f"\n\nYour previous output was invalid. Fix these errors and return the full JSON again:\n{last_err}"
             continue
