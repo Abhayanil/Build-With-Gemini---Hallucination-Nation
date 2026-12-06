@@ -318,6 +318,11 @@ body[data-state="connecting"] .conn::before {
   user-select: none;
 }
 
+a.icon-btn {
+  color: inherit;
+  text-decoration: none;
+}
+
 .icon-btn svg,
 .lang-menu > summary svg {
   width: 18px;

@@ -86,6 +86,13 @@ class Settings(BaseSettings):
     # sends queued messages. 0 turns it off.
     ops_sweep_seconds: float = Field(default=60, ge=0)
 
+    # Knowledge intake (/intake) opens its pull requests with these. The token needs
+    # Contents and Pull requests write on the repository. Empty: drafts can be checked on
+    # the page, but no pull request can be opened.
+    github_token: str = ""
+    github_repo: str = ""
+    github_base: str = "main"
+
     host: str = "127.0.0.1"
     port: int = 8000
 

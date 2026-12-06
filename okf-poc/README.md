@@ -47,6 +47,9 @@ pip install -e ".[server]"
 cp .env.example .env          # set GEMINI_API_KEY (or Vertex AI) and GITHUB_TOKEN / GITHUB_REPO
 uvicorn okf_tools.server:app --port 8100
 ```
+The voice agent also serves this page at `/intake/` (see `src/voice_agent/intake.py`), so a
+separate server is only needed when working on okf-poc alone.
+
 Open http://127.0.0.1:8100, upload a `.md`, `.txt` or `.pdf`. Gemini drafts entries; the bookkeeper
 checks them against `kb/` (run `git pull` first); you review the drafts, replacements, conflicts and
 warnings, then open a PR. The PR holds the source document (`inbox/submitted/`) and the new draft

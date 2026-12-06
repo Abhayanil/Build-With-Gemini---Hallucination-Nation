@@ -2071,6 +2071,9 @@ async function checkHealth() {
     if (!response.ok) return;
     const health = await response.json();
     if (health && health.gemini_configured === false) dom.health.hidden = false;
+    // The knowledge upload page is only served where okf-poc is installed.
+    const intakeLink = document.getElementById("intake-link");
+    if (intakeLink && health && health.intake === true) intakeLink.hidden = false;
   } catch (_) {
     /* health is advisory; starting a session reports real failures */
   }

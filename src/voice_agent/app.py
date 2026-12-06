@@ -8,9 +8,12 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, WebSocket
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from voice_agent.config import Settings, get_settings
+from voice_agent.intake import MOUNT_PATH as INTAKE_PATH
+from voice_agent.intake import build_intake_app
 from voice_agent.kb import build_knowledge_base
 from voice_agent.live import GeminiTextModel, run_live_session
 from voice_agent.live.answering import verifier_from_settings
@@ -37,6 +40,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     text_model = GeminiTextModel(settings)
     verifier_model = verifier_from_settings(settings)
     plans = build_plan_engine(settings, tickets)
+    intake = build_intake_app(settings)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -57,6 +61,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "status": "ok",
             "gemini_configured": settings.genai_configured,
             "backend": "vertexai" if settings.use_vertexai else "gemini-api",
+            # True when the knowledge upload page is served at /intake/.
+            "intake": intake is not None,
         }
 
     @app.websocket("/ws/live")
@@ -72,7 +78,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             plans=plans,
         )
 
-    # Mounted last so /api and /ws take precedence.
+    if intake is not None:
+        # The knowledge upload page and its API (voice_agent/intake.py).
+        app.mount(INTAKE_PATH, intake, name="intake")
+
+        @app.get(INTAKE_PATH, include_in_schema=False)
+        def intake_without_slash() -> RedirectResponse:
+            # The page's addresses are relative, so it must be opened with the slash.
+            return RedirectResponse(f"{INTAKE_PATH}/")
+
+    # Mounted last so /api, /ws and /intake take precedence.
     app.mount("/", _FreshStaticFiles(directory=WEB_DIR, html=True), name="web")
     return app
 

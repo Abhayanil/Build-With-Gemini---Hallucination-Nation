@@ -171,11 +171,13 @@ files with typed facts, an effective date window and a status.
 
 What exists:
 
-1. **Intake.** `okf-poc/okf_tools/server.py` is a small upload page and API, run locally. A
-   Gemini text call (the structurer) drafts entries from the uploaded document with status
-   forced to draft, the bookkeeper checks them against `okf-poc/kb` for conflicts and
-   replaced entries, and the tool opens a pull request. It is not deployed: `okf-poc/` is
-   excluded from the image and from the Cloud Run source upload.
+1. **Intake.** `okf-poc/okf_tools/server.py` is a small upload page and API. The app serves
+   it at `/intake/` when it runs from a checkout (`src/voice_agent/intake.py` mounts it and
+   passes on the Gemini and GitHub settings; the page header links to it). A Gemini text
+   call (the structurer) drafts entries from the uploaded document with status forced to
+   draft, the bookkeeper checks them against `okf-poc/kb` for conflicts and replaced
+   entries, and the tool opens a pull request. It is not deployed: `okf-poc/` is excluded
+   from the image and from the Cloud Run source upload, so the hosted app has no upload page.
 2. **Review.** A person reviews and merges the pull request. `.github/CODEOWNERS` names the
    owner of `okf-poc/`. CI (`.github/workflows/okf-poc.yml`) runs the OKF tests and
    validates `okf-poc/kb`.
