@@ -111,7 +111,7 @@
 
     <div id="updatesBox" class="hidden">
       <h2>Changes to existing entries</h2>
-      <div class="card"><p class="meta">These entries are replaced by the new document. They stay valid for past dates.</p>
+      <div class="card"><p class="meta">Applied when a maintainer approves. Replaced entries stay valid for past dates.</p>
         <ul id="updates" class="list"></ul></div>
     </div>
 
@@ -287,7 +287,7 @@ $("pr").addEventListener("click", async () => {
     const n = $("prStatus"); n.replaceChildren();
     const b = el("div", "Pull request opened: ", "banner ok");
     const a = el("a", url); a.href = url; a.target = "_blank"; a.rel = "noopener"; b.append(a, el("br"),
-      "A maintainer reviews and approves it on GitHub. After approval the voice agent can use these entries.");
+      "A maintainer reviews it and comments /approve, then merges. After that the voice agent can use these entries.");
     n.append(b); $("pr").classList.add("hidden");
   } catch (e) {
     setStatus("prStatus", e instanceof TypeError ? "Can't reach the intake server. Try again." : e.message, "bad");

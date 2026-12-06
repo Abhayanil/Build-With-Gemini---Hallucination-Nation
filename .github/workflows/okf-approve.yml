@@ -1,0 +1,80 @@
+name: okf-approve
+# A code owner comments "/approve" on a knowledge PR. This marks the PR's draft entries in
+# okf-poc/kb approved (approved_by, approved_on), applies their replacements and corrections,
+# and pushes that commit to the PR branch. Then the PR can be merged.
+#
+# Safety: the approval code is checked out from the default branch; the PR branch is only read
+# as data (YAML entries) and written back. Nothing from the PR is executed.
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: okf-approve-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  approve:
+    if: github.event.issue.pull_request && startsWith(github.event.comment.body, '/approve')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.issue.number }}
+      ACTOR: ${{ github.event.comment.user.login }}
+    steps:
+      - name: Trusted code from the default branch
+        uses: actions/checkout@v4
+        with: {path: base}
+
+      - name: Check the approver and the PR
+        id: pr
+        run: |
+          fail() { printf '/approve not applied: %s\n' "$1" | gh pr comment "$PR" -R "$REPO" --body-file -; echo "::error::$1"; exit 1; }
+          pr=$(gh api "repos/$REPO/pulls/$PR")
+          [ "$(jq -r .state <<<"$pr")" = open ] || fail "the pull request is not open."
+          author=$(jq -r .user.login <<<"$pr")
+          [ "${ACTOR,,}" != "${author,,}" ] || fail "@$ACTOR opened this pull request and cannot approve it. Ask another code owner."
+          [ "$(jq -r .head.repo.full_name <<<"$pr")" = "$REPO" ] || fail "the branch is in a fork; /approve can only update branches in this repository."
+          perm=$(gh api "repos/$REPO/collaborators/$ACTOR/permission" --jq .permission)
+          case "$perm" in admin|maintain|write) ;; *) fail "@$ACTOR needs write access to approve." ;; esac
+          grep -qiE "^/okf-poc/(kb/)?[[:space:]].*@${ACTOR}([[:space:]]|$)" base/.github/CODEOWNERS \
+            || fail "@$ACTOR is not a code owner of okf-poc/kb (see .github/CODEOWNERS)."
+          echo "ref=$(jq -r .head.ref <<<"$pr")" >> "$GITHUB_OUTPUT"
+
+      - name: PR branch (data only)
+        uses: actions/checkout@v4
+        with: {path: pr, ref: "${{ steps.pr.outputs.ref }}"}
+
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -e base/okf-poc
+
+      - name: Approve the PR's entries
+        working-directory: base/okf-poc
+        run: |
+          say() { printf '%s\n' "$1" | gh pr comment "$PR" -R "$REPO" --body-file -; }
+          files=$(gh pr diff "$PR" -R "$REPO" --name-only | grep -E '^okf-poc/kb/[a-z0-9_/-]+\.md$' || true)
+          if [ -z "$files" ]; then say "/approve: this pull request has no knowledge entries in okf-poc/kb."; exit 1; fi
+          paths=$(sed "s#^okf-poc/#$GITHUB_WORKSPACE/pr/okf-poc/#" <<<"$files")
+          if ! out=$(python -m okf_tools.approve "$GITHUB_WORKSPACE/pr/okf-poc/kb" --files $paths --by "$ACTOR" 2>&1); then
+            say "$(printf '/approve not applied:\n```\n%s\n```' "$out")"; exit 1
+          fi
+          python -m okf_tools.validate "$GITHUB_WORKSPACE/pr/okf-poc/kb"
+          echo "$out" > "$RUNNER_TEMP/approved.txt"
+
+      - name: Commit to the PR branch
+        working-directory: pr
+        run: |
+          git config user.name "okf-approve[bot]"
+          git config user.email "okf-approve@users.noreply.github.com"
+          git add okf-poc/kb
+          git diff --cached --quiet && { echo "nothing changed"; exit 0; }
+          git commit -q -m "Approve knowledge entries (/approve by @$ACTOR)"
+          git push -q
+          { echo "Approved by @$ACTOR:"; echo '```'; cat "$RUNNER_TEMP/approved.txt"; echo '```'; echo "Ready to merge."; } \
+            | gh pr comment "$PR" -R "$REPO" --body-file -

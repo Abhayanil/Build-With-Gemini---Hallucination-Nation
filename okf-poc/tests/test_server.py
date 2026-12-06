@@ -37,7 +37,7 @@ def test_upload_then_open_pr(client, monkeypatch):
     seen = {}
     monkeypatch.setattr(github_pr, "open_pr", lambda it, body: seen.setdefault("n", len(it.files)) and "https://pr/1")
     r = client.post(f"/api/intake/{d['id']}/pr")
-    assert r.json() == {"url": "https://pr/1"} and seen["n"] == 7  # source doc + 3 new + 3 closed
+    assert r.json() == {"url": "https://pr/1"} and seen["n"] == 4  # source doc + 3 drafts (Q4 prices are end-dated on approval)
     assert client.post(f"/api/intake/{d['id']}/pr").status_code == 404  # one PR per submission
 
 

@@ -87,6 +87,7 @@ class Entry(BaseModel):
     source: SourceRef
     review_by: date | None = None
     approved_by: str | None = None
+    approved_on: date | None = None  # set by the approval step (okf_tools/approve.py)
     languages: list[str] = Field(default_factory=lambda: ["en"])
     relations: list[Relation] = Field(default_factory=list)
     facts: list[Fact] = Field(default_factory=list)
@@ -107,8 +108,8 @@ class Entry(BaseModel):
             raise ValueError("effective_to is before effective_from")
         if self.status == Status.approved and not self.approved_by:
             raise ValueError("status=approved requires approved_by (set by human merge)")
-        if self.status == Status.draft and self.approved_by:
-            raise ValueError("draft entries must not carry approved_by")
+        if self.status == Status.draft and (self.approved_by or self.approved_on):
+            raise ValueError("draft entries must not carry approved_by or approved_on")
         if any(r.kind == RelationKind.supersedes and r.target == self.id for r in self.relations):
             raise ValueError("entry cannot supersede itself")
         keys = {f.key for f in self.facts}

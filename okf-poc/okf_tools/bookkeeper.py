@@ -56,10 +56,16 @@ def find_conflicts(entries: list[Entry]) -> list[Conflict]:
     return out
 
 
-def apply_supersession(entries: list[Entry]) -> list[Entry]:
-    """Return new entries with supersession applied; inputs are not mutated."""
+def apply_supersession(entries: list[Entry], sources: set[str] | None = None) -> list[Entry]:
+    """Return new entries with supersession applied; inputs are not mutated.
+
+    `sources`: only apply the `supersedes` links of these entry ids (None = all). The approval
+    step passes the ids being approved, so a draft never ends an approved entry on its own.
+    """
     by_id = {e.id: e for e in entries}
     for new in entries:
+        if sources is not None and new.id not in sources:
+            continue
         for r in new.relations:
             if r.kind != RelationKind.supersedes or r.target not in by_id:
                 continue
