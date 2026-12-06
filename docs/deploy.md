@@ -49,6 +49,15 @@ gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:voice
 gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:voice-agent-run@${PROJECT}.iam.gserviceaccount.com" --role roles/datastore.user
 ```
 
+Let Cloud Build build the image. Source deploys build as the project's default compute
+service account, which on newer projects cannot read the uploaded source until it has this
+role (the project number comes from
+`gcloud projects describe "$PROJECT" --format="value(projectNumber)"`):
+
+```bash
+gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:PROJECT_NUMBER-compute@developer.gserviceaccount.com" --role roles/run.builder
+```
+
 ## Deploy
 
 The script validates the entries, builds the search index with your own credentials
